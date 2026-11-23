@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* TODO: Sesuaikan token warna dasar dengan panduan desain Figma Kaktus Coffee */
+    --background: 0 0% 100%;
+    --foreground: 20 14% 4%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 20 14% 4%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 20 14% 4%;
+
+    /* TODO: Ganti palette primary dengan warna brand Kaktus Coffee (misal Forest Green / Coffee Earth Tone) */
+    --primary: 142 76% 36%;
+    --primary-foreground: 355 100% 97%;
+
+    --secondary: 60 4% 95%;
+    --secondary-foreground: 24 9% 10%;
+
+    --muted: 60 4% 95%;
+    --muted-foreground: 25 5% 45%;
+
+    --accent: 60 4% 95%;
+    --accent-foreground: 24 9% 10%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 60 9% 98%;
+
+    --border: 20 5% 90%;
+    --input: 20 5% 90%;
+    --ring: 142 76% 36%;
+
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    /* TODO: Definisikan dark mode tokens jika disetujui dalam spesifikasi desain */
+    --background: 20 14% 4%;
+    --foreground: 60 9% 98%;
+
+    --card: 20 14% 4%;
+    --card-foreground: 60 9% 98%;
+
+    --popover: 20 14% 4%;
+    --popover-foreground: 60 9% 98%;
+
+    --primary: 142 76% 36%;
+    --primary-foreground: 355 100% 97%;
+
+    --secondary: 12 6% 15%;
+    --secondary-foreground: 60 9% 98%;
+
+    --muted: 12 6% 15%;
+    --muted-foreground: 24 5% 65%;
+
+    --accent: 12 6% 15%;
+    --accent-foreground: 60 9% 98%;
+
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 60 9% 98%;
+
+    --border: 12 6% 15%;
+    --input: 12 6% 15%;
+    --ring: 142 76% 36%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* TODO: Sambungkan custom typography font dari Figma (misal Inter / Plus Jakarta Sans) */
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+  }
+}

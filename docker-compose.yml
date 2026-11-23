@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kaktus_coffee_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kaktus_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kaktus_secret_123}
+      POSTGRES_DB: ${POSTGRES_DB:-kaktus_coffee_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kaktus_admin} -d ${POSTGRES_DB:-kaktus_coffee_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

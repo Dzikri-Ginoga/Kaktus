@@ -1,0 +1,286 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MEMBER
+  ADMIN
+  WORKER
+}
+
+enum BookingStatus {
+  HOLD
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PointReason {
+  BOOKING_COMPLETED
+  VOUCHER_REDEEMED
+  ADJUSTMENT
+}
+
+enum RedemptionStatus {
+  ACTIVE
+  USED
+  EXPIRED
+}
+
+enum BookingEventType {
+  HOLD_CREATED
+  PAYMENT_REQUESTED
+  PAYMENT_CONFIRMED
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  COMPLETED
+  NOTE
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  phone        String   @unique
+  email        String?  @unique
+  passwordHash String
+  role         Role     @default(MEMBER)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  bookings    Booking[]
+  pointLedger PointLedger[]
+  redemptions VoucherRedemption[]
+  reviews     Review[]
+  shifts      WorkerShift[]
+  reports     MonitoringReport[]
+}
+
+model Room {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  capacity    Int
+  hourlyRate  Int
+  description String?
+  imageUrl    String?
+  isActive    Boolean @default(true)
+
+  bookingRooms BookingRoom[]
+  shifts       WorkerShift[]
+  reports      MonitoringReport[]
+}
+
+model Addon {
+  id       String  @id @default(cuid())
+  name     String
+  price    Int
+  isActive Boolean @default(true)
+
+  bookingAddons BookingAddon[]
+}
+
+model MenuItem {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  category    String
+  price       Int
+  imageUrl    String?
+  isAvailable Boolean @default(true)
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  code          String        @unique
+  userId        String?
+  guestName     String
+  guestPhone    String
+  guestEmail    String?
+  startsAt      DateTime      @db.Timestamptz(3)
+  endsAt        DateTime      @db.Timestamptz(3)
+  status        BookingStatus @default(HOLD)
+  holdExpiresAt DateTime?     @db.Timestamptz(3)
+  roomSubtotal  Int
+  addonSubtotal Int           @default(0)
+  discount      Int           @default(0)
+  total         Int
+  redemptionId  String?       @unique
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user       User?              @relation(fields: [userId], references: [id])
+  redemption VoucherRedemption? @relation(fields: [redemptionId], references: [id])
+  rooms      BookingRoom[]
+  addons     BookingAddon[]
+  events     BookingEvent[]
+  payments   Payment[]
+  review     Review?
+  points     PointLedger[]
+
+  @@index([status, holdExpiresAt])
+  @@index([userId, createdAt])
+  @@index([guestPhone])
+}
+
+// Satu baris per ruangan per booking. startsAt/endsAt/isActive adalah salinan dari Booking
+// agar database bisa menolak jadwal bentrok (lihat bagian D).
+model BookingRoom {
+  id        String   @id @default(cuid())
+  bookingId String
+  roomId    String
+  startsAt  DateTime @db.Timestamptz(3)
+  endsAt    DateTime @db.Timestamptz(3)
+  isActive  Boolean  @default(true)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  room    Room    @relation(fields: [roomId], references: [id])
+
+  @@unique([bookingId, roomId])
+  @@index([roomId, startsAt])
+}
+
+model BookingAddon {
+  id        String @id @default(cuid())
+  bookingId String
+  addonId   String
+  quantity  Int    @default(1)
+  unitPrice Int
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  addon   Addon   @relation(fields: [addonId], references: [id])
+
+  @@unique([bookingId, addonId])
+}
+
+model BookingEvent {
+  id        String           @id @default(cuid())
+  bookingId String
+  type      BookingEventType
+  note      String?
+  actorId   String?
+  createdAt DateTime         @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId, createdAt])
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  bookingId     String
+  invoiceNumber String        @unique // format INV-YYYYMM-XXXX
+  amount        Int
+  method        String        @default("WHATSAPP_TRANSFER")
+  status        PaymentStatus @default(PENDING)
+  paidAt        DateTime?
+  confirmedById String?
+  createdAt     DateTime      @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@index([bookingId])
+}
+
+// Ledger: saldo poin = SUM(delta) per user. Jangan simpan saldo di kolom terpisah.
+model PointLedger {
+  id           String      @id @default(cuid())
+  userId       String
+  delta        Int
+  reason       PointReason
+  bookingId    String?
+  redemptionId String?
+  note         String?
+  createdAt    DateTime    @default(now())
+
+  user       User               @relation(fields: [userId], references: [id])
+  booking    Booking?           @relation(fields: [bookingId], references: [id])
+  redemption VoucherRedemption? @relation(fields: [redemptionId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model VoucherTier {
+  id        String  @id @default(cuid())
+  name      String
+  value     Int
+  pointCost Int
+  isActive  Boolean @default(true)
+
+  redemptions VoucherRedemption[]
+}
+
+model VoucherRedemption {
+  id        String           @id @default(cuid())
+  userId    String
+  tierId    String
+  code      String           @unique
+  status    RedemptionStatus @default(ACTIVE)
+  expiresAt DateTime?
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user          User          @relation(fields: [userId], references: [id])
+  tier          VoucherTier   @relation(fields: [tierId], references: [id])
+  booking       Booking?
+  ledgerEntries PointLedger[]
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  userId      String?
+  bookingId   String?  @unique
+  rating      Int
+  comment     String
+  menuName    String?
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id])
+  booking Booking? @relation(fields: [bookingId], references: [id])
+}
+
+model WorkerShift {
+  id       String   @id @default(cuid())
+  workerId String
+  roomId   String?
+  startsAt DateTime @db.Timestamptz(3)
+  endsAt   DateTime @db.Timestamptz(3)
+  notes    String?
+
+  worker  User               @relation(fields: [workerId], references: [id])
+  room    Room?              @relation(fields: [roomId], references: [id])
+  reports MonitoringReport[]
+
+  @@index([workerId, startsAt])
+}
+
+model MonitoringReport {
+  id          String   @id @default(cuid())
+  workerId    String
+  shiftId     String?
+  roomId      String?
+  isCompliant Boolean  @default(true)
+  notes       String?
+  photoUrl    String?
+  createdAt   DateTime @default(now())
+
+  worker User         @relation(fields: [workerId], references: [id])
+  shift  WorkerShift? @relation(fields: [shiftId], references: [id])
+  room   Room?        @relation(fields: [roomId], references: [id])
+}
