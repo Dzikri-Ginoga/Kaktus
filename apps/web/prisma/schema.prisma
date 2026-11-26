@@ -31,6 +31,7 @@ enum PaymentStatus {
 enum PointReason {
   BOOKING_COMPLETED
   VOUCHER_REDEEMED
+  MIGRATION_INITIAL_POINTS
   ADJUSTMENT
 }
 
@@ -48,7 +49,23 @@ enum BookingEventType {
   CANCELLED
   EXPIRED
   COMPLETED
+  DATA_MODIFIED
   NOTE
+}
+
+enum ValidationStatus {
+  VALID
+  TANPA_JADWAL
+  BUKAN_PETUGAS
+  DI_LUAR_JAM
+  MERAGUKAN
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @default(now()) @updatedAt
 }
 
 model User {
@@ -62,22 +79,26 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookings    Booking[]
-  pointLedger PointLedger[]
-  redemptions VoucherRedemption[]
-  reviews     Review[]
-  shifts      WorkerShift[]
-  reports     MonitoringReport[]
+  bookings        Booking[]
+  pointLedger     PointLedger[]
+  redemptions     VoucherRedemption[]
+  reviews         Review[]
+  shifts          WorkerShift[]
+  reports         MonitoringReport[]
+  verifiedReports MonitoringReport[]  @relation("VerifiedReports")
 }
 
 model Room {
   id          String  @id @default(cuid())
   slug        String  @unique
   name        String
+  areaFloor   String  @default("Lantai 1")
   capacity    Int
   hourlyRate  Int
   description String?
   imageUrl    String?
+  qrToken     String  @unique
+  isBookable  Boolean @default(true)
   isActive    Boolean @default(true)
 
   bookingRooms BookingRoom[]
@@ -85,11 +106,23 @@ model Room {
   reports      MonitoringReport[]
 }
 
+model Package {
+  id            String    @id @default(cuid())
+  name          String
+  price         Int
+  durationHours Int
+  description   String?
+  isActive      Boolean   @default(true)
+
+  bookings Booking[]
+}
+
 model Addon {
-  id       String  @id @default(cuid())
-  name     String
-  price    Int
-  isActive Boolean @default(true)
+  id          String  @id @default(cuid())
+  name        String
+  price       Int
+  description String?
+  isActive    Boolean @default(true)
 
   bookingAddons BookingAddon[]
 }
@@ -108,9 +141,11 @@ model Booking {
   id            String        @id @default(cuid())
   code          String        @unique
   userId        String?
+  packageId     String?
   guestName     String
   guestPhone    String
   guestEmail    String?
+  date          DateTime?     @db.Date
   startsAt      DateTime      @db.Timestamptz(3)
   endsAt        DateTime      @db.Timestamptz(3)
   status        BookingStatus @default(HOLD)
@@ -120,11 +155,14 @@ model Booking {
   discount      Int           @default(0)
   total         Int
   redemptionId  String?       @unique
+  waTemplate    String?
   notes         String?
+  confirmedById String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   user       User?              @relation(fields: [userId], references: [id])
+  package    Package?           @relation(fields: [packageId], references: [id])
   redemption VoucherRedemption? @relation(fields: [redemptionId], references: [id])
   rooms      BookingRoom[]
   addons     BookingAddon[]
@@ -139,7 +177,7 @@ model Booking {
 }
 
 // Satu baris per ruangan per booking. startsAt/endsAt/isActive adalah salinan dari Booking
-// agar database bisa menolak jadwal bentrok (lihat bagian D).
+// agar database bisa menolak jadwal bentrok via btree_gist exclusion constraint.
 model BookingRoom {
   id        String   @id @default(cuid())
   bookingId String
@@ -197,7 +235,7 @@ model Payment {
   @@index([bookingId])
 }
 
-// Ledger: saldo poin = SUM(delta) per user. Jangan simpan saldo di kolom terpisah.
+// Ledger: saldo poin = SUM(delta) per user. Menjamin audit trail tanpa kolom saldo statis.
 model PointLedger {
   id           String      @id @default(cuid())
   userId       String
@@ -256,12 +294,14 @@ model Review {
 }
 
 model WorkerShift {
-  id       String   @id @default(cuid())
-  workerId String
-  roomId   String?
-  startsAt DateTime @db.Timestamptz(3)
-  endsAt   DateTime @db.Timestamptz(3)
-  notes    String?
+  id          String   @id @default(cuid())
+  workerId    String
+  roomId      String?
+  shiftName   String   @default("Shift 1")
+  dayOfWeek   Int      @default(1)
+  startsAt    DateTime @db.Timestamptz(3)
+  endsAt      DateTime @db.Timestamptz(3)
+  notes       String?
 
   worker  User               @relation(fields: [workerId], references: [id])
   room    Room?              @relation(fields: [roomId], references: [id])
@@ -271,16 +311,28 @@ model WorkerShift {
 }
 
 model MonitoringReport {
-  id          String   @id @default(cuid())
-  workerId    String
-  shiftId     String?
-  roomId      String?
-  isCompliant Boolean  @default(true)
-  notes       String?
-  photoUrl    String?
-  createdAt   DateTime @default(now())
+  id                 String           @id @default(cuid())
+  workerId           String
+  shiftId            String?
+  roomId             String?
+  cleanlinessStatus  String           @default("bersih")
+  furnitureStatus    String           @default("rapi")
+  outletsStatus      String           @default("normal")
+  acStatus           String           @default("dingin")
+  plantsStatus       String           @default("segar")
+  isCompliant        Boolean          @default(true)
+  validationStatus   ValidationStatus @default(VALID)
+  validationScore    Float?
+  validationReason   String?
+  photoUrl           String?
+  notes              String?
+  verifiedById       String?
+  adminNotes         String?
+  verifiedAt         DateTime?
+  createdAt          DateTime         @default(now())
 
-  worker User         @relation(fields: [workerId], references: [id])
-  shift  WorkerShift? @relation(fields: [shiftId], references: [id])
-  room   Room?        @relation(fields: [roomId], references: [id])
+  worker     User         @relation(fields: [workerId], references: [id])
+  shift      WorkerShift? @relation(fields: [shiftId], references: [id])
+  room       Room?        @relation(fields: [roomId], references: [id])
+  verifiedBy User?        @relation("VerifiedReports", fields: [verifiedById], references: [id])
 }
