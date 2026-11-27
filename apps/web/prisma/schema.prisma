@@ -53,6 +53,16 @@ enum BookingEventType {
   NOTE
 }
 
+// Jenis paket meeting Kaktus (lihat brosur "Informasi Paket Meeting")
+// VENUE_ONLY      : sewa ruangan saja, bebas bawa konsumsi dari luar. price = biaya sewa.
+// FNB_INCLUSIVE   : tanpa biaya sewa, cukup minimal belanja F&B. price = minimal belanja F&B.
+// MEETING_PLUS    : seperti FNB_INCLUSIVE + layanan full service. price = minimal belanja F&B (+ serviceChargePercent).
+enum PackageType {
+  VENUE_ONLY
+  FNB_INCLUSIVE
+  MEETING_PLUS
+}
+
 enum ValidationStatus {
   VALID
   TANPA_JADWAL
@@ -104,16 +114,23 @@ model Room {
   bookingRooms BookingRoom[]
   shifts       WorkerShift[]
   reports      MonitoringReport[]
+  packages     Package[]
 }
 
+// Paket per ruangan/gabungan ruangan. Medium & Large Meeting Room adalah gabungan beberapa ruangan fisik,
+// sehingga satu paket bisa terhubung ke beberapa Room (booking-nya akan membuat BookingRoom untuk tiap Room,
+// supaya tetap dijaga oleh constraint anti-bentrok).
 model Package {
-  id            String    @id @default(cuid())
-  name          String
-  price         Int
-  durationHours Int
-  description   String?
-  isActive      Boolean   @default(true)
+  id                   String      @id @default(cuid())
+  name                 String      @unique
+  type                 PackageType @default(VENUE_ONLY)
+  price                Int
+  durationHours        Int
+  serviceChargePercent Int         @default(0)
+  description          String?
+  isActive             Boolean     @default(true)
 
+  rooms    Room[]
   bookings Booking[]
 }
 

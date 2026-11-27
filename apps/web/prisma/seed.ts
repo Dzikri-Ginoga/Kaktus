@@ -3,6 +3,7 @@ import {
   Role,
   BookingStatus,
   BookingEventType,
+  PackageType,
   PaymentStatus,
   PointReason,
   RedemptionStatus,
@@ -248,77 +249,100 @@ async function main() {
   );
 
   // ---------------------------------------------------------------------------
-  // 3. SEED ROOMS & TRAVEL PATH OPERASIONAL
-  // Sesuai Form Patroli Travel Path Server KKTS
+  // 3. SEED RUANGAN & AREA PATROLI
+  // Sumber: brosur Meeting Room Kaktus (dimensi, kapasitas) + Form Travel Path SERVER KKTS (area patroli)
+  // Kapasitas "normal" ruang kecil = 12 orang, GKR = 32 orang (meja) / 50 orang (kursi saja)
+  // hourlyRate = tarif Venue Only 4 jam / 4 (tarif acuan; tarif resmi ada di tabel Package)
   // ---------------------------------------------------------------------------
+  const SMALL_ROOM_DESC =
+    "Small Meeting Room (20 m², 5 x 4 m, plafon 2,85 m). Kapasitas normal hingga 12 orang " +
+    "(Boardroom 8, U-Shape 8, Reguler Kaktus 16, Theater 15, Class Room 9, Imperial 13). " +
+    "Dilengkapi AC, Wi-Fi Dedicated, whiteboard (by request).";
+
   const roomsData = [
     {
-      slug: "monstera-a",
-      name: "Monstera (Ruang 1 Lantai 2 / R1 L2)",
+      slug: "saguaro",
+      name: "Saguaro Room (R1 L2)",
       areaFloor: "Lantai 2",
-      capacity: 4,
-      hourlyRate: 120000,
-      description:
-        "Ruang kolaborasi privat ber-AC dengan pencahayaan natural dan colokan meja.",
-      imageUrl: "/images/rooms/monstera-a.jpg",
-      qrToken: "QR-MONSTERA-A1",
+      capacity: 12,
+      hourlyRate: 50000,
+      description: SMALL_ROOM_DESC + ' Dilengkapi TV LED 65".',
+      qrToken: "QR-SAGUARO-R1L2",
       isBookable: true,
     },
     {
-      slug: "cactus-b",
-      name: "Cactus (Ruang 2 Lantai 2 / R2 L2)",
+      // CATATAN: brosur tidak memuat halaman khusus Parodia. Spesifikasi & tarif disamakan dengan ruang kecil lain
+      // (Saguaro/Opuntia). Mohon dikonfirmasi ke pihak Kaktus.
+      slug: "parodia",
+      name: "Parodia Room (R2 L2)",
       areaFloor: "Lantai 2",
-      capacity: 4,
-      hourlyRate: 120000,
-      description:
-        "Ruang meeting berdekatan dengan Monstera A, dapat digabung partisi terbuka hingga 8 orang.",
-      imageUrl: "/images/rooms/cactus-b.jpg",
-      qrToken: "QR-CACTUS-B2",
+      capacity: 12,
+      hourlyRate: 50000,
+      description: SMALL_ROOM_DESC,
+      qrToken: "QR-PARODIA-R2L2",
       isBookable: true,
     },
     {
-      slug: "loft-c",
-      name: "Sansevieria Loft (Ruang 3 Lantai 2 / R3 L2)",
+      slug: "opuntia",
+      name: "Opuntia Room (R3 L2)",
       areaFloor: "Lantai 2",
-      capacity: 6,
-      hourlyRate: 160000,
-      description:
-        "Ruang mezzanine lantai 2 dengan sofa industrial santai untuk presentasi dan workshop.",
-      imageUrl: "/images/rooms/loft-c.jpg",
-      qrToken: "QR-SANSEVIERIA-C3",
+      capacity: 12,
+      hourlyRate: 50000,
+      description: SMALL_ROOM_DESC,
+      qrToken: "QR-OPUNTIA-R3L2",
       isBookable: true,
     },
     {
       slug: "gkr",
       name: "Grand Kaktus Room (GKR)",
       areaFloor: "Lantai 1",
-      capacity: 16,
-      hourlyRate: 350000,
+      capacity: 32,
+      hourlyRate: 150000,
       description:
-        "Ruang pertemuan besar lantai 1 untuk rapat korporat dan gathering tim komunitas.",
-      imageUrl: "/images/rooms/gkr.jpg",
+        "Ruang event multi guna terbesar (45,7 m², 7,85 x 5,83 m, plafon 2,84 m). Kapasitas 32 orang (meja) atau " +
+        "hingga 50 orang (kursi saja). Setup: Boardroom 16, U-Shape 16, Reguler Kaktus 24, Theater 50, Class Room 25, " +
+        "Imperial 32. Dilengkapi AC, Wi-Fi Dedicated, Proyektor + Screen, whiteboard (by request), Sound System.",
       qrToken: "QR-GKR-MAIN",
       isBookable: true,
     },
+    // Area patroli (tidak bisa dibooking) - sesuai Form Travel Path SERVER KKTS
     {
-      slug: "indoor-lt1",
+      slug: "main-building",
       name: "Main Building (Indoor Lantai 1)",
       areaFloor: "Lantai 1",
-      capacity: 30,
+      capacity: 0,
       hourlyRate: 0,
-      description: "Area kafe utama bar kopi dan meja komunal pelanggan.",
-      imageUrl: "/images/rooms/indoor-lt1.jpg",
-      qrToken: "QR-INDOOR-LT1",
+      description: "Area patroli: indoor lantai 1 (area kafe utama).",
+      qrToken: "QR-MAIN-BUILDING",
+      isBookable: false,
+    },
+    {
+      slug: "semi-indoor",
+      name: "Semi Indoor",
+      areaFloor: "Lantai 1",
+      capacity: 0,
+      hourlyRate: 0,
+      description: "Area patroli: semi indoor / sofa luar.",
+      qrToken: "QR-SEMI-INDOOR",
+      isBookable: false,
+    },
+    {
+      slug: "smoking-room",
+      name: "Smoking Room",
+      areaFloor: "Lantai 1",
+      capacity: 0,
+      hourlyRate: 0,
+      description: "Area patroli: smoking room.",
+      qrToken: "QR-SMOKING-ROOM",
       isBookable: false,
     },
     {
       slug: "outdoor-blkg",
-      name: "Outdoor Belakang (Taman Kaktus)",
+      name: "Outdoor Belakang",
       areaFloor: "Outdoor",
-      capacity: 25,
+      capacity: 0,
       hourlyRate: 0,
-      description: "Area terbuka taman hijau dengan meja bangku kayu.",
-      imageUrl: "/images/rooms/outdoor-blkg.jpg",
+      description: "Area patroli: outdoor belakang.",
       qrToken: "QR-OUTDOOR-BLKG",
       isBookable: false,
     },
@@ -333,7 +357,7 @@ async function main() {
         capacity: r.capacity,
         hourlyRate: r.hourlyRate,
         description: r.description,
-        imageUrl: r.imageUrl,
+        imageUrl: null,
         qrToken: r.qrToken,
         isBookable: r.isBookable,
         isActive: true,
@@ -345,7 +369,7 @@ async function main() {
         capacity: r.capacity,
         hourlyRate: r.hourlyRate,
         description: r.description,
-        imageUrl: r.imageUrl,
+        imageUrl: null,
         qrToken: r.qrToken,
         isBookable: r.isBookable,
         isActive: true,
@@ -355,69 +379,179 @@ async function main() {
   console.log(`🏢 Seeded ${roomsData.length} rooms and patrol areas`);
 
   // ---------------------------------------------------------------------------
-  // 4. SEED ADD-ONS & PACKAGES
+  // 4. SEED ADD-ON & PAKET MEETING
   // ---------------------------------------------------------------------------
+  // Jenis add-on berdasarkan fasilitas Kaktus (proyektor + screen fullset dengan standing, TV khusus di
+  // ruangan tertentu, sound system, whiteboard). HARGA DI BAWAH ADALAH DATA DUMMY karena tarif resmi
+  // add-on belum ada. Ganti angka `price` jika tarif resmi sudah tersedia.
   const addonsData = [
     {
-      name: "Proyektor Epson & Layar + HDMI/Type-C",
-      price: 50000,
-      description: "Proyektor Full HD HDMI",
+      name: "Proyektor + Screen (Fullset dengan Standing)",
+      price: 150000,
+      description:
+        "Proyektor lengkap dengan layar dan standing/tripod proyektor (harga dummy)",
     },
     {
-      name: "Papan Tulis Kaca & Spidol",
+      name: 'TV LED 65"',
+      price: 100000,
+      description: "TV LED 65 inci, tersedia di ruangan tertentu (harga dummy)",
+    },
+    {
+      name: "Sound System",
+      price: 100000,
+      description: "Sound system untuk presentasi atau event (harga dummy)",
+    },
+    {
+      name: "Whiteboard",
       price: 25000,
-      description: "Papan tulis kaca magnetik & 4 spidol",
-    },
-    {
-      name: "Wireless Microphone & Speaker Portable",
-      price: 40000,
-      description: "Set audio mic wireless",
+      description: "Whiteboard by request (harga dummy)",
     },
   ];
 
   for (const a of addonsData) {
     const existing = await prisma.addon.findFirst({ where: { name: a.name } });
     if (existing) {
-      await prisma.addon.update({ where: { id: existing.id }, data: a });
+      await prisma.addon.update({
+        where: { id: existing.id },
+        data: { ...a, isActive: true },
+      });
     } else {
       await prisma.addon.create({ data: a });
     }
   }
+  // Nonaktifkan add-on lama yang tidak ada dalam daftar (hasil seed sebelumnya)
+  await prisma.addon.updateMany({
+    where: { name: { notIn: addonsData.map((x) => x.name) } },
+    data: { isActive: false },
+  });
 
-  const packagesData = [
+  // Tarif paket per ruangan [4 jam, 8 jam]. Sumber: "Informasi Paket Meeting" di brosur.
+  // Medium = Saguaro + Parodia; Large = Saguaro + Parodia + Opuntia.
+  const spaces = [
     {
-      name: "Half-Day Workshop (4 Jam)",
-      price: 420000,
-      durationHours: 4,
-      description: "Sewa 4 jam hemat 15%",
+      label: "Saguaro Room",
+      rooms: ["saguaro"],
+      venue: [200000, 400000],
+      fnb: [350000, 650000],
+      info: "Small Meeting Room, kapasitas normal 12 orang.",
     },
     {
-      name: "Full-Day Intensive (8 Jam)",
-      price: 780000,
-      durationHours: 8,
-      description: "Sewa 8 jam seharian",
+      label: "Parodia Room",
+      rooms: ["parodia"],
+      venue: [200000, 400000],
+      fnb: [350000, 650000],
+      info: "Small Meeting Room, kapasitas normal 12 orang.",
+    },
+    {
+      label: "Opuntia Room",
+      rooms: ["opuntia"],
+      venue: [200000, 400000],
+      fnb: [350000, 650000],
+      info: "Small Meeting Room, kapasitas normal 12 orang.",
+    },
+    {
+      label: "Medium Meeting Room",
+      rooms: ["saguaro", "parodia"],
+      venue: [400000, 750000],
+      fnb: [650000, 1250000],
+      info: "Gabungan Saguaro + Parodia (40 m²). Setup: Boardroom 16, U-Shape 20, Reguler Kaktus 32, Theater 30, Class Room 17, Imperial 25.",
+    },
+    {
+      label: "Large Meeting Room",
+      rooms: ["saguaro", "parodia", "opuntia"],
+      venue: [600000, 1050000],
+      fnb: [900000, 1750000],
+      info: "Gabungan Saguaro + Parodia + Opuntia (60 m²). Setup: Boardroom 24, U-Shape 36, Theater 50, Class Room 24, Imperial 37.",
+    },
+    {
+      label: "Grand Kaktus Room (GKR)",
+      rooms: ["gkr"],
+      venue: [600000, 1050000],
+      fnb: [900000, 1750000],
+      info: "Ruang event multi guna, kapasitas 32 orang (meja) / 50 orang (kursi saja).",
     },
   ];
+  const durations = [4, 8];
+
+  const packagesData: {
+    name: string;
+    type: PackageType;
+    price: number;
+    durationHours: number;
+    serviceChargePercent: number;
+    description: string;
+    rooms: string[];
+  }[] = [];
+
+  for (const sp of spaces) {
+    durations.forEach((hours, i) => {
+      packagesData.push({
+        name: `${sp.label} - Venue Only ${hours} Jam`,
+        type: PackageType.VENUE_ONLY,
+        price: sp.venue[i],
+        durationHours: hours,
+        serviceChargePercent: 0,
+        description:
+          `${sp.info} Hanya sewa ruangan (tanpa wajib beli F&B), boleh membawa konsumsi dari luar ` +
+          `(bukan coffeeshop lain). Bonus: free voucher 10% (sejumlah audience), free mineral/infused water (opsi), free candies.`,
+        rooms: sp.rooms,
+      });
+      packagesData.push({
+        name: `${sp.label} - F&B Inclusive ${hours} Jam`,
+        type: PackageType.FNB_INCLUSIVE,
+        price: sp.fnb[i],
+        durationHours: hours,
+        serviceChargePercent: 0,
+        description:
+          `${sp.info} Tanpa biaya sewa ruangan, cukup minimal belanja F&B Rp ${sp.fnb[i].toLocaleString("id-ID")}. ` +
+          `Order via kasir (minuman self pick up, makanan diantar ke ruangan). Tidak boleh membawa F&B dari luar. Free candies. ` +
+          `Order F&B via WA dan minta pengantaran: minimal +5% service.`,
+        rooms: sp.rooms,
+      });
+      packagesData.push({
+        name: `${sp.label} - Meeting+ ${hours} Jam`,
+        type: PackageType.MEETING_PLUS,
+        price: sp.fnb[i],
+        durationHours: hours,
+        serviceChargePercent: 10,
+        description:
+          `${sp.info} Layanan full service (pencatatan pesanan, pengantaran F&B, layanan tambahan selama meeting). ` +
+          `Minimal belanja F&B Rp ${sp.fnb[i].toLocaleString("id-ID")} + service 10%, tanpa biaya sewa ruangan. ` +
+          `Free mineral/infused water (opsi) dan free candies. Tidak boleh membawa F&B dari luar.`,
+        rooms: sp.rooms,
+      });
+    });
+  }
 
   for (const p of packagesData) {
-    const existing = await prisma.package.findFirst({
+    const { rooms: roomSlugs, ...data } = p;
+    await prisma.package.upsert({
       where: { name: p.name },
+      update: {
+        ...data,
+        isActive: true,
+        rooms: { set: roomSlugs.map((slug) => ({ slug })) },
+      },
+      create: {
+        ...data,
+        isActive: true,
+        rooms: { connect: roomSlugs.map((slug) => ({ slug })) },
+      },
     });
-    if (existing) {
-      await prisma.package.update({ where: { id: existing.id }, data: p });
-    } else {
-      await prisma.package.create({ data: p });
-    }
   }
+  console.log(
+    `📦 Seeded ${addonsData.length} add-on and ${packagesData.length} meeting packages`,
+  );
 
   // ---------------------------------------------------------------------------
   // 5. SEED VOUCHER TIERS
+  // (Tidak ada di data Kaktus yang dikirim; konfigurasi loyalty bawaan tim)
   // ---------------------------------------------------------------------------
   const voucherTiers = [
     {
-      id: "tier-free-v60",
-      name: "Free V60 Pour-over Seasonal",
-      value: 38000,
+      id: "tier-free-latte",
+      name: "Free Kaktus Creamy Latte",
+      value: 29000,
       pointCost: 100,
     },
     {
@@ -458,71 +592,357 @@ async function main() {
       },
     });
   }
+  // Tier lama yang sudah tidak dipakai (Free V60 tidak ada di menu Kaktus)
+  await prisma.voucherTier.updateMany({
+    where: { id: "tier-free-v60" },
+    data: { isActive: false },
+  });
 
   // ---------------------------------------------------------------------------
-  // 6. SEED MENU ITEMS (SPECIALTY COFFEE & PASTRY)
+  // 6. SEED MENU (Sumber: foto menu Kaktus Coffee Place; harga dalam rupiah, "42K" = 42000)
+  // Minuman Flavoured Latte punya dua ukuran harga di menu -> dibuat dua baris (Reguler / Large).
   // ---------------------------------------------------------------------------
-  const menuItems = [
+  type MenuSeed = {
+    name: string;
+    category: string;
+    price: number;
+    description?: string;
+  };
+  const k = (n: number) => n * 1000;
+
+  const menuItems: MenuSeed[] = [
+    // STARTER
     {
-      name: "Smoked Cardamom Cortado",
-      category: "SIGNATURE",
-      price: 38000,
-      description: "Double espresso + smoked cardamom & steamed milk.",
+      name: "Mushroom Soup",
+      category: "STARTER",
+      price: k(25),
+      description:
+        "Creamy soup with sliced mushroom. A great soup before having main course.",
     },
     {
-      name: "Blood Orange Cold Brew",
-      category: "SIGNATURE",
-      price: 42000,
-      description: "Cold brew 16 jam infused sari blood orange & thyme.",
+      name: "Kaktus Summer Salad (Tuna)",
+      category: "STARTER",
+      price: k(38),
+      description:
+        "Lettuce, tomato-cherry, carrot, coleslaw, onion and eggs with tuna topping.",
     },
     {
-      name: "Rosemary Matcha Float",
-      category: "SIGNATURE",
-      price: 45000,
-      description: "Uji matcha + artisan gelato & fresh rosemary.",
+      name: "Kaktus Summer Salad (Chicken)",
+      category: "STARTER",
+      price: k(36),
+      description:
+        "Lettuce, tomato-cherry, carrot, coleslaw, onion and eggs with chicken topping.",
+    },
+
+    // APPETIZER
+    {
+      name: "Banana Crisp Delight",
+      category: "APPETIZER",
+      price: k(26),
+      description:
+        "Ripe bananas with a crispy crust, paired with chocolate sauce and sprinkled with grated cheese.",
     },
     {
-      name: "Espresso Single Origin Gayo",
-      category: "COFFEE",
-      price: 25000,
-      description: "Ekstraksi espresso gayo washed citrus notes.",
+      name: "Chicken Wings",
+      category: "APPETIZER",
+      price: k(35),
+      description: "Deep-fried chicken wings and special mayo dipping sauce.",
     },
     {
-      name: "Kaktus Signature Latte",
-      category: "COFFEE",
-      price: 35000,
-      description: "Espresso specialty berpadu gula aren rempah.",
+      name: "Rolled Choco French Toast",
+      category: "APPETIZER",
+      price: k(27),
+      description:
+        "4 pieces of toasted bread with palm sugar topped with chocolate sauce and vanilla ice cream.",
     },
     {
-      name: "V60 Pour Over Seasonal Beans",
-      category: "MANUAL_BREW",
-      price: 38000,
-      description: "Seduhan manual filter floral aromatik.",
+      name: "Gohyong",
+      category: "APPETIZER",
+      price: k(28),
+      description:
+        "Aromatic minced chicken seasoned with spice, wrapped in a crunchy spring roll skin.",
     },
     {
-      name: "Artisan Butter Pastry Bundle",
-      category: "FOOD",
-      price: 65000,
-      description: "Platter almond croissant, scone, & cinnamon roll.",
+      name: "Gyoza",
+      category: "APPETIZER",
+      price: k(34),
+      description:
+        "Minced chicken wrapped in dumplings, dipped in our signature sauce. (Best seller)",
     },
     {
-      name: "Almond Croissant",
-      category: "FOOD",
-      price: 32000,
-      description: "Croissant renyah dengan isian frangipane almond.",
+      name: "Mix Dimsum",
+      category: "APPETIZER",
+      price: k(29),
+      description: "Bite-sized dumplings filled with finely minced chicken.",
     },
+    {
+      name: "Mozzarella Stick",
+      category: "APPETIZER",
+      price: k(28),
+      description: "Melted mozzarella cheese coated in a crunchy breadcrumb.",
+    },
+    {
+      name: "French Fries",
+      category: "APPETIZER",
+      price: k(25),
+      description:
+        "Crispy, deep-fried golden potato strips with special seasoning.",
+    },
+    {
+      name: "Snack Platter",
+      category: "APPETIZER",
+      price: k(42),
+      description:
+        "Assortment of bite-sized delights (French fries, sausages, and mozzarella sticks). (Best seller)",
+    },
+
+    // MAIN COURSE
+    {
+      name: "Spaghetti Creamy Beef",
+      category: "MAIN_COURSE",
+      price: k(42),
+      description:
+        "Spaghetti cooked with a special creamy sauce (Carbonara), topped with smoked beef.",
+    },
+    {
+      name: "Nasi Bakar Tuna",
+      category: "MAIN_COURSE",
+      price: k(41),
+      description:
+        "Baked rice filled with seasoned tuna fish, wrapped in banana leaf.",
+    },
+    {
+      name: "Ayam Suwir Sambal Matah",
+      category: "MAIN_COURSE",
+      price: k(35),
+      description:
+        "Shredded chicken rice with our special sambal matah. (Best seller)",
+    },
+    {
+      name: "Ayam Mentega",
+      category: "MAIN_COURSE",
+      price: k(35),
+      description:
+        "Pan-fried chicken leg with margarine and soybean sauce, served with steamed rice.",
+    },
+    {
+      name: "Oriental Fried Rice",
+      category: "MAIN_COURSE",
+      price: k(38),
+      description:
+        "Kaktus fried rice with shrimp, fish meatballs, sliced chili, and pickles.",
+    },
+    {
+      name: "Beef Curry Fried Rice",
+      category: "MAIN_COURSE",
+      price: k(42),
+      description:
+        "Kaktus fried rice with sliced beef in curry sauce and pickles.",
+    },
+    {
+      name: "Chicken Curry Rice",
+      category: "MAIN_COURSE",
+      price: k(42),
+      description:
+        "Deep-fried breaded chicken rice with our signature Japanese curry sauce.",
+    },
+
+    // RAMEN SERIES
+    {
+      name: "Beef Miso Ramen",
+      category: "RAMEN",
+      price: k(43),
+      description:
+        "Sliced beef, egg, narutomaki, mushroom, nori, and spicy miso ramen.",
+    },
+    {
+      name: "Chicken Shio Ramen",
+      category: "RAMEN",
+      price: k(34),
+      description:
+        "Salt-flavored ramen with a clear chicken broth base, topped with sliced chicken.",
+    },
+    {
+      name: "Chicken Katsu Miso Ramen",
+      category: "RAMEN",
+      price: k(39),
+      description:
+        "Chicken katsu, egg, narutomaki, mushroom, nori, spicy miso ramen.",
+    },
+    {
+      name: "Mushroom Shio Ramen",
+      category: "RAMEN",
+      price: k(30),
+      description:
+        "Salt-flavored ramen with a clear chicken broth base, topped with narutomaki and pokchoy.",
+    },
+    {
+      name: "Ginza Beef Creamy Ramen",
+      category: "RAMEN",
+      price: k(43),
+      description:
+        "Authentic Korean ramen served with fresh sliced beef. (Best seller)",
+    },
+    {
+      name: "Ginza Chicken Creamy Ramen",
+      category: "RAMEN",
+      price: k(39),
+      description:
+        "Authentic Korean ramen served with fresh sliced chicken. (Best seller)",
+    },
+
+    // RICE BOWL
+    {
+      name: "Sweet n' Spicy",
+      category: "RICE_BOWL",
+      price: k(39),
+      description:
+        "Black pepper-marinated chicken, coleslaw salad, scrambled eggs, and rice.",
+    },
+    {
+      name: "Chicken Teriyaki",
+      category: "RICE_BOWL",
+      price: k(37),
+      description:
+        "Teriyaki-marinated chicken, coleslaw salad, scrambled eggs, and rice.",
+    },
+    {
+      name: "Original Gyudon",
+      category: "RICE_BOWL",
+      price: k(43),
+      description: "Sliced selected beef, Japanese sauce, and rice.",
+    },
+    {
+      name: "Mercon Gyudon",
+      category: "RICE_BOWL",
+      price: k(46),
+      description: 'Sliced selected beef marinated with "Mercon Sauce".',
+    },
+
+    // EXTRAS
+    { name: "Sunny Side Up (Egg)", category: "EXTRAS", price: k(10) },
+    { name: "Rice", category: "EXTRAS", price: k(8) },
+    { name: "Mayonaise Sauce", category: "EXTRAS", price: k(5) },
+    { name: "Sambal Matah", category: "EXTRAS", price: k(7) },
+
+    // CLASSIC (opsi Full Arabica +4K)
+    {
+      name: "Espresso",
+      category: "CLASSIC",
+      price: k(16),
+      description: "Full Arabica option +Rp 4.000.",
+    },
+    {
+      name: "Black",
+      category: "CLASSIC",
+      price: k(23),
+      description: "Full Arabica option +Rp 4.000.",
+    },
+    {
+      name: "White",
+      category: "CLASSIC",
+      price: k(25),
+      description: "Full Arabica option +Rp 4.000.",
+    },
+    {
+      name: "Mocha",
+      category: "CLASSIC",
+      price: k(28),
+      description: "Full Arabica option +Rp 4.000.",
+    },
+
+    // SIGNATURE
+    { name: "Kaktus Creamy Latte", category: "SIGNATURE", price: k(29) },
+
+    // NON COFFEE
+    { name: "Charcoal Latte", category: "NON_COFFEE", price: k(32) },
+    { name: "Matcha Latte", category: "NON_COFFEE", price: k(26) },
+    { name: "Red Velvet Latte", category: "NON_COFFEE", price: k(28) },
+    { name: "Chocolate Dark", category: "NON_COFFEE", price: k(26) },
+    { name: "Chocolate Berry", category: "NON_COFFEE", price: k(28) },
+    { name: "Chocolate Banana", category: "NON_COFFEE", price: k(28) },
+    { name: "Chocolate Hazelnut", category: "NON_COFFEE", price: k(28) },
+    { name: "Chocolate Mint", category: "NON_COFFEE", price: k(28) },
+    { name: "Chocolate Pistacio", category: "NON_COFFEE", price: k(28) },
+
+    // REFRESHER
+    { name: "Yakult Matcha Bliss", category: "REFRESHER", price: k(29) },
+    { name: "Sahara Breezy", category: "REFRESHER", price: k(26) },
+    { name: "Oasis Coco", category: "REFRESHER", price: k(26) },
+    { name: "Lychee Tea", category: "REFRESHER", price: k(29) },
+    { name: "Berry Frizz", category: "REFRESHER", price: k(25) },
+    { name: "Peach Mojito", category: "REFRESHER", price: k(25) },
+    { name: "Black Flavored (Coffee)", category: "REFRESHER", price: k(29) },
+
+    // TEA BASED
+    { name: "Earl Grey", category: "TEA_BASED", price: k(21) },
+    { name: "Camomile", category: "TEA_BASED", price: k(21) },
+    { name: "English Breakfast", category: "TEA_BASED", price: k(21) },
+    { name: "Thai Tea", category: "TEA_BASED", price: k(24) },
+    { name: "Lemon Tea", category: "TEA_BASED", price: k(23) },
+    { name: "Kaktus Milk Tea", category: "TEA_BASED", price: k(25) },
+    { name: "Chamomile Honey Tea", category: "TEA_BASED", price: k(25) },
   ];
 
+  // FLAVOURED LATTE: [nama, harga ukuran 1 (Reguler), harga ukuran 2 (Large) atau null]
+  const flavouredLatte: [string, number, number | null][] = [
+    ["Kopi Susu Kaktus", 25, null],
+    ["Opuntia", 27, 32],
+    ["Spezia", 32, null],
+    ["Caramel Macchiato", 31, 36],
+    ["Creamy Caramel Macchiato", 36, null],
+    ["Banana Caramel Latte", 31, null],
+    ["Toffee Nut Macchiato", 33, null],
+    ["Peppermint Mocha", 33, null],
+    ["Vanilla Latte", 27, 32],
+    ["Caramel Latte", 27, 32],
+    ["Salted Caramel Latte", 29, 34],
+    ["French Latte", 31, 36],
+    ["Pandan Latte", 27, 32],
+    ["Hazelnut Latte", 28, 33],
+    ["Butterscotch Latte", 28, 33],
+    ["Pistachio Latte", 28, 33],
+  ];
+  for (const [name, regular, large] of flavouredLatte) {
+    if (large === null) {
+      menuItems.push({ name, category: "FLAVOURED_LATTE", price: k(regular) });
+    } else {
+      menuItems.push({
+        name: `${name} (Reguler)`,
+        category: "FLAVOURED_LATTE",
+        price: k(regular),
+      });
+      menuItems.push({
+        name: `${name} (Large)`,
+        category: "FLAVOURED_LATTE",
+        price: k(large),
+      });
+    }
+  }
+
   for (const m of menuItems) {
+    const data = {
+      name: m.name,
+      category: m.category,
+      price: m.price,
+      description: m.description ?? null,
+      isAvailable: true,
+    };
     const existing = await prisma.menuItem.findFirst({
       where: { name: m.name },
     });
     if (existing) {
-      await prisma.menuItem.update({ where: { id: existing.id }, data: m });
+      await prisma.menuItem.update({ where: { id: existing.id }, data });
     } else {
-      await prisma.menuItem.create({ data: m });
+      await prisma.menuItem.create({ data });
     }
   }
+  // Nonaktifkan menu lama yang tidak ada di menu resmi Kaktus
+  await prisma.menuItem.updateMany({
+    where: { name: { notIn: menuItems.map((m) => m.name) } },
+    data: { isAvailable: false },
+  });
+  console.log(`☕ Seeded ${menuItems.length} menu items`);
 
   // ---------------------------------------------------------------------------
   // 7. SEED DATA TRANSAKSI DEMO (100% DUMMY)
@@ -622,12 +1042,9 @@ async function main() {
 
   const ADDON = {
     projector: addonsData[0].name,
-    whiteboard: addonsData[1].name,
-    mic: addonsData[2].name,
-  };
-  const PKG = {
-    halfDay: packagesData[0].name,
-    fullDay: packagesData[1].name,
+    tv: addonsData[1].name,
+    sound: addonsData[2].name,
+    whiteboard: addonsData[3].name,
   };
 
   // 7c. Voucher redemption demo (+ ledger pengurangan poin)
@@ -649,7 +1066,7 @@ async function main() {
     {
       code: "VCR-DEMO-0003",
       memberIdx: 10,
-      tierId: "tier-free-v60",
+      tierId: "tier-free-latte",
       status: RedemptionStatus.ACTIVE,
       createdOffset: -3,
     },
@@ -692,20 +1109,21 @@ async function main() {
     redemptionByCode.set(r.code, { id: redemption.id, value: tier.value });
   }
 
-  // 7d. Booking demo
+  // 7d. Booking demo (memakai paket & tarif resmi Kaktus)
   // PENTING: booking aktif (HOLD/CONFIRMED/COMPLETED) pada ruangan yang sama TIDAK boleh bentrok
-  // jamnya (ditolak exclusion constraint di database). EXPIRED/CANCELLED tidak aktif.
+  // jamnya (ditolak exclusion constraint di database). Medium/Large membuat BookingRoom untuk tiap
+  // ruangan fisik penyusunnya. EXPIRED/CANCELLED tidak aktif.
   type BookingSeed = {
     code: string;
     memberIdx: number | null; // null = tamu tanpa akun
     guest?: { name: string; phone: string; email?: string };
-    rooms: string[];
+    space: string; // label ruangan/paket, mis. "Saguaro Room"
+    type?: PackageType; // default VENUE_ONLY
+    hours: 4 | 8;
     dayOffset: number;
     startHour: number;
-    hours: number;
     status: BookingStatus;
     addons?: string[];
-    packageName?: string;
     voucherCode?: string;
     notes?: string;
   };
@@ -714,62 +1132,61 @@ async function main() {
     {
       code: "KKT-DEMO-001",
       memberIdx: 0,
-      rooms: ["monstera-a"],
+      space: "Saguaro Room",
+      hours: 4,
       dayOffset: -14,
       startHour: 9,
-      hours: 2,
       status: BookingStatus.COMPLETED,
-      addons: [ADDON.projector],
     },
     {
       code: "KKT-DEMO-002",
       memberIdx: 1,
-      rooms: ["cactus-b"],
+      space: "Opuntia Room",
+      hours: 4,
       dayOffset: -12,
       startHour: 13,
-      hours: 3,
       status: BookingStatus.COMPLETED,
       addons: [ADDON.whiteboard],
     },
     {
       code: "KKT-DEMO-003",
       memberIdx: 2,
-      rooms: ["monstera-a"],
+      space: "Medium Meeting Room",
+      hours: 8,
       dayOffset: -10,
       startHour: 9,
-      hours: 4,
       status: BookingStatus.COMPLETED,
-      packageName: PKG.halfDay,
+      addons: [ADDON.tv],
     },
     {
       code: "KKT-DEMO-004",
       memberIdx: 1,
-      rooms: ["loft-c"],
+      space: "Parodia Room",
+      hours: 4,
       dayOffset: -9,
-      startHour: 14,
-      hours: 2,
+      startHour: 13,
       status: BookingStatus.COMPLETED,
       voucherCode: "VCR-DEMO-0001",
     },
     {
       code: "KKT-DEMO-005",
       memberIdx: 3,
-      rooms: ["cactus-b"],
+      space: "Grand Kaktus Room (GKR)",
+      hours: 8,
       dayOffset: -7,
       startHour: 9,
-      hours: 8,
       status: BookingStatus.COMPLETED,
-      packageName: PKG.fullDay,
+      addons: [ADDON.projector, ADDON.sound],
     },
     {
       code: "KKT-DEMO-006",
       memberIdx: 4,
-      rooms: ["loft-c"],
+      space: "Large Meeting Room",
+      hours: 4,
       dayOffset: -5,
-      startHour: 15,
-      hours: 3,
+      startHour: 10,
       status: BookingStatus.COMPLETED,
-      addons: [ADDON.mic],
+      addons: [ADDON.projector, ADDON.sound],
     },
     {
       code: "KKT-DEMO-007",
@@ -779,84 +1196,100 @@ async function main() {
         phone: "081300000001",
         email: "walkin@example.com",
       },
-      rooms: ["gkr"],
+      space: "Grand Kaktus Room (GKR)",
+      hours: 4,
       dayOffset: -4,
-      startHour: 10,
-      hours: 2,
+      startHour: 13,
       status: BookingStatus.COMPLETED,
-      addons: [ADDON.projector, ADDON.mic],
       notes: "Booking tamu tanpa akun, dibuat oleh kasir.",
     },
     {
       code: "KKT-DEMO-008",
       memberIdx: 5,
-      rooms: ["monstera-a"],
+      space: "Saguaro Room",
+      hours: 4,
       dayOffset: -3,
       startHour: 13,
-      hours: 2,
       status: BookingStatus.CANCELLED,
       notes: "Dibatalkan pelanggan, dana dikembalikan.",
     },
     {
       code: "KKT-DEMO-009",
       memberIdx: 6,
-      rooms: ["cactus-b"],
+      space: "Opuntia Room",
+      hours: 4,
       dayOffset: -2,
-      startHour: 16,
-      hours: 2,
+      startHour: 9,
       status: BookingStatus.EXPIRED,
       notes: "Pembayaran tidak masuk, slot dilepas otomatis.",
     },
     {
       code: "KKT-DEMO-010",
       memberIdx: 0,
-      rooms: ["cactus-b"],
+      space: "Saguaro Room",
+      hours: 4,
       dayOffset: 0,
-      startHour: 14,
-      hours: 3,
+      startHour: 13,
       status: BookingStatus.CONFIRMED,
     },
     {
       code: "KKT-DEMO-011",
       memberIdx: 7,
-      rooms: ["gkr"],
+      space: "Grand Kaktus Room (GKR)",
+      hours: 4,
       dayOffset: 1,
       startHour: 9,
-      hours: 4,
       status: BookingStatus.CONFIRMED,
-      addons: [ADDON.projector, ADDON.mic],
+      addons: [ADDON.sound],
     },
     {
       code: "KKT-DEMO-012",
       memberIdx: 8,
-      rooms: ["monstera-a"],
+      space: "Medium Meeting Room",
+      hours: 4,
       dayOffset: 2,
       startHour: 13,
-      hours: 2,
       status: BookingStatus.HOLD,
     },
     {
       code: "KKT-DEMO-013",
       memberIdx: 2,
-      rooms: ["loft-c"],
+      space: "Large Meeting Room",
+      hours: 8,
       dayOffset: 3,
-      startHour: 10,
-      hours: 3,
+      startHour: 9,
       status: BookingStatus.CONFIRMED,
       voucherCode: "VCR-DEMO-0002",
-      addons: [ADDON.whiteboard],
+      addons: [ADDON.projector, ADDON.whiteboard],
     },
     {
       code: "KKT-DEMO-014",
       memberIdx: 9,
-      rooms: ["monstera-a", "cactus-b"],
+      space: "Saguaro Room",
+      type: PackageType.FNB_INCLUSIVE,
+      hours: 4,
       dayOffset: 5,
       startHour: 9,
-      hours: 4,
       status: BookingStatus.CONFIRMED,
-      notes: "Dua ruangan digabung untuk workshop 8 orang.",
+    },
+    {
+      code: "KKT-DEMO-015",
+      memberIdx: 10,
+      space: "Opuntia Room",
+      type: PackageType.MEETING_PLUS,
+      hours: 4,
+      dayOffset: 6,
+      startHour: 13,
+      status: BookingStatus.CONFIRMED,
     },
   ];
+
+  const typeLabel: Record<PackageType, string> = {
+    [PackageType.VENUE_ONLY]: "Venue Only",
+    [PackageType.FNB_INCLUSIVE]: "F&B Inclusive",
+    [PackageType.MEETING_PLUS]: "Meeting+",
+  };
+  const spaceByLabel = new Map(spaces.map((s) => [s.label, s] as const));
 
   const bookingIdByCode = new Map<string, string>();
   const nowDate = new Date();
@@ -872,34 +1305,53 @@ async function main() {
       member?.phone ?? must(b.guest?.phone, `guest phone ${b.code}`);
     const guestEmail = member?.email ?? b.guest?.email ?? null;
 
-    const roomRows = b.rooms.map((slug) =>
+    const pkgType = b.type ?? PackageType.VENUE_ONLY;
+    const pkgName = `${b.space} - ${typeLabel[pkgType]} ${b.hours} Jam`;
+    const pkg = must(packageByName.get(pkgName), `package ${pkgName}`);
+    const space = must(spaceByLabel.get(b.space), `space ${b.space}`);
+    const roomRows = space.rooms.map((slug) =>
       must(roomBySlug.get(slug), `room ${slug}`),
     );
     const addonRows = (b.addons ?? []).map((name) =>
       must(addonByName.get(name), `addon ${name}`),
     );
-    const pkg = b.packageName
-      ? must(packageByName.get(b.packageName), `package ${b.packageName}`)
-      : null;
     const redemption = b.voucherCode
       ? must(redemptionByCode.get(b.voucherCode), `redemption ${b.voucherCode}`)
       : null;
 
     const startsAt = wib(b.dayOffset, b.startHour);
-    const endsAt = wib(b.dayOffset, b.startHour + b.hours);
+    const endsAt = wib(b.dayOffset, b.startHour + pkg.durationHours);
 
-    const roomSubtotal = pkg
-      ? pkg.price * roomRows.length
-      : roomRows.reduce((sum, r) => sum + r.hourlyRate, 0) * b.hours;
+    // Venue Only = bayar sewa ruangan. F&B Inclusive / Meeting+ = tanpa biaya sewa (minimal belanja F&B dibayar di kasir).
+    const isVenueOnly = pkg.type === PackageType.VENUE_ONLY;
+    const roomSubtotal = isVenueOnly ? pkg.price : 0;
     const addonSubtotal = addonRows.reduce((sum, a) => sum + a.price, 0);
-    const discount = redemption?.value ?? 0;
+    const discount = isVenueOnly ? (redemption?.value ?? 0) : 0;
     const total = Math.max(0, roomSubtotal + addonSubtotal - discount);
+    const hasPayment = total > 0;
+
+    const noteParts: string[] = [];
+    if (b.notes) noteParts.push(b.notes);
+    if (!isVenueOnly) {
+      const service =
+        pkg.serviceChargePercent > 0
+          ? ` + service ${pkg.serviceChargePercent}%`
+          : "";
+      noteParts.push(
+        `Tanpa biaya sewa ruangan. Minimal belanja F&B Rp ${pkg.price.toLocaleString("id-ID")}${service}, dibayar di kasir.`,
+      );
+    }
+    const bookingNotes = noteParts.length > 0 ? noteParts.join(" ") : null;
 
     const isHold = b.status === BookingStatus.HOLD;
     const isActive =
       b.status === BookingStatus.HOLD ||
       b.status === BookingStatus.CONFIRMED ||
       b.status === BookingStatus.COMPLETED;
+    const wasConfirmed =
+      b.status === BookingStatus.CONFIRMED ||
+      b.status === BookingStatus.COMPLETED ||
+      b.status === BookingStatus.CANCELLED;
     const createdAt = isHold ? nowDate : addMinutes(startsAt, -2 * 24 * 60);
     const holdExpiresAt = isHold ? addMinutes(nowDate, 45) : null;
 
@@ -916,13 +1368,15 @@ async function main() {
         actorId: member?.id ?? admin.id,
         createdAt,
       },
-      {
+    ];
+    if (hasPayment) {
+      events.push({
         type: BookingEventType.PAYMENT_REQUESTED,
         note: "Invoice dikirim via WhatsApp",
         actorId: null,
         createdAt: addMinutes(createdAt, 2),
-      },
-    ];
+      });
+    }
     if (b.status === BookingStatus.EXPIRED) {
       events.push({
         type: BookingEventType.EXPIRED,
@@ -930,13 +1384,15 @@ async function main() {
         actorId: null,
         createdAt: addMinutes(createdAt, 45),
       });
-    } else if (!isHold) {
-      events.push({
-        type: BookingEventType.PAYMENT_CONFIRMED,
-        note: "Transfer diverifikasi kasir",
-        actorId: admin.id,
-        createdAt: addMinutes(createdAt, 30),
-      });
+    } else if (wasConfirmed) {
+      if (hasPayment) {
+        events.push({
+          type: BookingEventType.PAYMENT_CONFIRMED,
+          note: "Transfer diverifikasi kasir",
+          actorId: admin.id,
+          createdAt: addMinutes(createdAt, 30),
+        });
+      }
       events.push({
         type: BookingEventType.CONFIRMED,
         note: null,
@@ -960,16 +1416,16 @@ async function main() {
         });
       }
     }
-    if (b.notes) {
+    if (bookingNotes) {
       events.push({
         type: BookingEventType.NOTE,
-        note: b.notes,
+        note: bookingNotes,
         actorId: admin.id,
         createdAt: addMinutes(createdAt, 5),
       });
     }
 
-    // Status pembayaran
+    // Status pembayaran (hanya untuk booking yang punya tagihan)
     const paymentStatus =
       b.status === BookingStatus.HOLD
         ? PaymentStatus.PENDING
@@ -1002,7 +1458,7 @@ async function main() {
       data: {
         code: b.code,
         userId: member?.id ?? null,
-        packageId: pkg?.id ?? null,
+        packageId: pkg.id,
         guestName,
         guestPhone,
         guestEmail,
@@ -1016,9 +1472,9 @@ async function main() {
         discount,
         total,
         redemptionId: redemption?.id ?? null,
-        waTemplate: `Halo Kaktus, saya ${guestName}. Mohon konfirmasi booking ${b.code} sebesar Rp ${total.toLocaleString("id-ID")}.`,
-        notes: b.notes ?? null,
-        confirmedById: hasPaid ? admin.id : null,
+        waTemplate: `Halo Kaktus, saya ${guestName}. Mohon konfirmasi booking ${b.code} (${pkg.name}).`,
+        notes: bookingNotes,
+        confirmedById: wasConfirmed ? admin.id : null,
         createdAt,
         rooms: {
           create: roomRows.map((room) => ({
@@ -1036,17 +1492,19 @@ async function main() {
           })),
         },
         events: { create: events },
-        payments: {
-          create: {
-            invoiceNumber: `INV-${yyyymm}-9${String(i + 1).padStart(3, "0")}`, // 9xxx = khusus data demo
-            amount: total,
-            method: "WHATSAPP_TRANSFER",
-            status: paymentStatus,
-            paidAt: hasPaid ? addMinutes(createdAt, 30) : null,
-            confirmedById: hasPaid ? admin.id : null,
-            createdAt,
-          },
-        },
+        payments: hasPayment
+          ? {
+              create: {
+                invoiceNumber: `INV-${yyyymm}-9${String(i + 1).padStart(3, "0")}`, // 9xxx = khusus data demo
+                amount: total,
+                method: "WHATSAPP_TRANSFER",
+                status: paymentStatus,
+                paidAt: hasPaid ? addMinutes(createdAt, 30) : null,
+                confirmedById: hasPaid ? admin.id : null,
+                createdAt,
+              },
+            }
+          : undefined,
         points: { create: pointsData },
       },
     });
@@ -1062,8 +1520,9 @@ async function main() {
       bookingCode: "KKT-DEMO-001",
       memberIdx: 0,
       rating: 5,
-      comment: "Ruangannya nyaman dan proyektornya jernih. Pasti booking lagi!",
-      menuName: "Kaktus Signature Latte",
+      comment:
+        "Saguaro Room nyaman dan TV-nya jernih untuk presentasi. Pasti booking lagi!",
+      menuName: "Kaktus Creamy Latte",
       isPublished: true,
     },
     {
@@ -1079,31 +1538,32 @@ async function main() {
       bookingCode: "KKT-DEMO-003",
       memberIdx: 2,
       rating: 5,
-      comment: "Paket half-day worth it banget untuk workshop kecil kami.",
-      menuName: "V60 Pour Over Seasonal Beans",
+      comment:
+        "Medium Meeting Room full-day pas banget untuk workshop tim kami.",
+      menuName: "Chicken Curry Rice",
       isPublished: true,
     },
     {
       bookingCode: "KKT-DEMO-004",
       memberIdx: 1,
       rating: 5,
-      comment: "Loft-nya cozy, cocok untuk presentasi santai.",
-      menuName: "Almond Croissant",
+      comment: "Ruangannya cozy, cocok untuk coaching session kecil.",
+      menuName: "Gyoza",
       isPublished: true,
     },
     {
       bookingCode: "KKT-DEMO-005",
       memberIdx: 3,
       rating: 4,
-      comment: "Full-day lancar, staf ramah. Makan siangnya enak.",
-      menuName: "Artisan Butter Pastry Bundle",
+      comment: "GKR luas dan lancar sampai sore, staf ramah.",
+      menuName: "Snack Platter",
       isPublished: true,
     },
     {
       bookingCode: "KKT-DEMO-006",
       memberIdx: 4,
       rating: 3,
-      comment: "Overall oke, tapi mic sempat berdengung di awal sesi.",
+      comment: "Overall oke, tapi sound system sempat berdengung di awal sesi.",
       menuName: null,
       isPublished: false,
     },
@@ -1112,24 +1572,24 @@ async function main() {
       bookingCode: null,
       memberIdx: 7,
       rating: 5,
-      comment: "Smoked Cardamom Cortado-nya unik, aroma rempahnya pas.",
-      menuName: "Smoked Cardamom Cortado",
+      comment: "Kopi Susu Kaktus-nya mantap, manisnya pas.",
+      menuName: "Kopi Susu Kaktus",
       isPublished: true,
     },
     {
       bookingCode: null,
       memberIdx: 8,
       rating: 4,
-      comment: "Blood Orange Cold Brew segar, cocok untuk siang hari.",
-      menuName: "Blood Orange Cold Brew",
+      comment: "Peach Mojito segar, cocok untuk siang hari.",
+      menuName: "Peach Mojito",
       isPublished: true,
     },
     {
       bookingCode: null,
       memberIdx: 10,
       rating: 5,
-      comment: "Rosemary Matcha Float favorit baru saya.",
-      menuName: "Rosemary Matcha Float",
+      comment: "Ginza Beef Creamy Ramen porsinya pas dan gurih.",
+      menuName: "Ginza Beef Creamy Ramen",
       isPublished: false,
     },
   ];
@@ -1162,7 +1622,7 @@ async function main() {
     {
       dayOffset: -2,
       worker: 0,
-      room: "monstera-a",
+      room: "saguaro",
       name: "Shift 1",
       start: 8,
       end: 15,
@@ -1178,7 +1638,7 @@ async function main() {
     {
       dayOffset: -1,
       worker: 2,
-      room: "cactus-b",
+      room: "parodia",
       name: "Shift 1",
       start: 8,
       end: 15,
@@ -1194,7 +1654,7 @@ async function main() {
     {
       dayOffset: 0,
       worker: 0,
-      room: "loft-c",
+      room: "opuntia",
       name: "Shift 1",
       start: 8,
       end: 15,
@@ -1202,7 +1662,7 @@ async function main() {
     {
       dayOffset: 0,
       worker: 1,
-      room: "indoor-lt1",
+      room: "main-building",
       name: "Shift 2",
       start: 15,
       end: 22,
@@ -1210,7 +1670,7 @@ async function main() {
     {
       dayOffset: 1,
       worker: 2,
-      room: "monstera-a",
+      room: "saguaro",
       name: "Shift 1",
       start: 8,
       end: 15,
@@ -1250,7 +1710,7 @@ async function main() {
     {
       worker: 0,
       shift: 0,
-      room: "monstera-a",
+      room: "saguaro",
       createdAt: wib(-2, 14),
       cleanlinessStatus: "bersih",
       furnitureStatus: "rapi",
@@ -1286,7 +1746,7 @@ async function main() {
     {
       worker: 2,
       shift: 2,
-      room: "cactus-b",
+      room: "parodia",
       createdAt: wib(-1, 13),
       cleanlinessStatus: "bersih",
       furnitureStatus: "rapi",
@@ -1322,7 +1782,7 @@ async function main() {
     {
       worker: 3,
       shift: null,
-      room: "monstera-a",
+      room: "saguaro",
       createdAt: wib(-3, 11),
       cleanlinessStatus: "bersih",
       furnitureStatus: "rapi",
@@ -1341,7 +1801,7 @@ async function main() {
     {
       worker: 0,
       shift: null,
-      room: "cactus-b",
+      room: "parodia",
       createdAt: wib(-1, 14),
       cleanlinessStatus: "bersih",
       furnitureStatus: "rapi",
@@ -1360,7 +1820,7 @@ async function main() {
     {
       worker: 2,
       shift: 2,
-      room: "cactus-b",
+      room: "parodia",
       createdAt: addMinutes(wib(-1, 23), 30),
       cleanlinessStatus: "bersih",
       furnitureStatus: "rapi",

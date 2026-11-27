@@ -6,15 +6,21 @@ Basis data Kaktus Coffee menggunakan PostgreSQL dengan Prisma ORM. Skema diranca
 
 ### Entitas Utama
 
-- **User**: Pengguna sistem dengan peran `ADMIN`, `WORKER`, atau `MEMBER`.
-- **Room**: Ruangan kolaborasi (`Monstera A`, `Cactus B`, `Loft C`). Ruangan dapat dipesan tunggal atau digabung.
-- **Addon**: Fasilitas tambahan berbayar (proyektor, layar 4K, mikrofon).
-- **MenuItem**: Menu kopi spesialti dan makanan kafe.
-- **Booking**: Entitas utama reservasi yang mencakup status siklus hidup (`HOLD`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `COMPLETED`).
-- **BookingRoom**: Relasi per-ruangan per-booking yang menyimpan salinan `startsAt`, `endsAt`, dan flag `isActive` untuk penegakan exclusion constraint.
+- **SystemSetting**: Konfigurasi dinamis operasional (durasi hold 45 menit, nomor WhatsApp admin, kelipatan poin loyalty).
+- **User**: Pengguna sistem dengan peran `ADMIN`, `WORKER`, atau `MEMBER` (nomor HP unik, email opsional untuk integrasi kasir POS).
+- **Room**: Ruangan kolaborasi (`Monstera A`, `Cactus B`, `Loft C`, `GKR`, serta area non-bookable untuk patroli: `Indoor Lt 1`, `Outdoor Belakang`). Dilengkapi `qrToken` untuk dipindai kamera worker.
+- **Package**: Paket sewa berdurasi (Half-Day 4 jam, Full-Day 8 jam).
+- **Addon**: Fasilitas tambahan berbayar (proyektor HDMI/Type-C, whiteboard kaca, mikrofon wireless).
+- **MenuItem**: Menu kopi spesialti, signature mocktail/latte, dan artisan pastry kafe.
+- **Booking**: Entitas utama reservasi yang mencakup status siklus hidup (`HOLD`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `COMPLETED`), rincian subtotal, diskon voucher, total bersih, dan catatan khusus.
+- **BookingRoom**: Relasi per-ruangan per-booking yang menyimpan salinan `startsAt`, `endsAt`, dan flag `isActive` untuk penegakan exclusion constraint anti double-booking.
+- **BookingAddon**: Rincian fasilitas tambahan yang dipesan beserta kuantitas dan harga saat transaksi.
+- **Payment / Invoice**: Pencatatan pembayaran lunas, nomor invoice resmi `INV-YYYYMM-XXXX`, metode pembayaran (QRIS, Transfer BCA), dan admin kasir pencatat.
+- **BookingEvent**: Audit trail riwayat perjalanan reservasi (HOLD dibuat, pembayaran diverifikasi, dll).
 - **PointLedger**: Buku besar poin loyalty (akumulasi `SUM(delta)`), menjamin auditabilitas tanpa kolom saldo statis.
-- **VoucherTier & VoucherRedemption**: Penukaran poin member menjadi kupon potongan harga.
-- **WorkerShift & MonitoringReport**: Pengawasan kebersihan, kepatuhan, dan kesiapan fasilitas ruangan.
+- **VoucherTier & VoucherRedemption**: Penukaran poin member menjadi kupon potongan harga dengan masa berlaku.
+- **WorkerShift & MonitoringReport**: Pengawasan kebersihan, kepatuhan shift, dan kesiapan fasilitas ruangan dengan validasi otomatis 5 skenario (`VALID`, `TANPA_JADWAL`, `BUKAN_PETUGAS`, `DI_LUAR_JAM`, `MERAGUKAN`), skor AI computer vision, serta verifikasi supervisor.
+- **Review**: Ulasan bintang 1–5 pelanggan untuk ruangan dan menu kafe.
 
 ---
 
