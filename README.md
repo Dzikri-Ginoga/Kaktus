@@ -48,6 +48,15 @@ docker compose up -d
 
 Container PostgreSQL akan aktif di port `5432` dengan database `kaktus_coffee_db`.
 
+> **Port 5432 sudah dipakai PostgreSQL lain di laptopmu?** Gejalanya Prisma menampilkan error `P1000: Authentication failed` padahal password sudah benar. Jalankan container di port lain, misalnya `5433`:
+>
+> ```bash
+> echo "POSTGRES_PORT=5433" > .env                # file .env di root repo (jangan di-commit)
+> docker compose up -d
+> ```
+>
+> Lalu ubah `DATABASE_URL` di `apps/web/.env` menjadi `postgresql://kaktus_admin:kaktus_secret_123@127.0.0.1:5433/kaktus_coffee_db?schema=public`.
+
 ### 3. Pasang Dependensi Workspace
 
 ```bash
@@ -68,13 +77,47 @@ Perintah ini akan menjalankan migrasi schema dan menerapkan constraint exclusion
 pnpm prisma:seed
 ```
 
-Seed idempoten akan menginisialisasi:
+Seed bersifat idempoten (aman dijalankan berulang) dan mengisi:
 
-- Akun contoh: **ADMIN**, **WORKER**, dan **MEMBER**.
-- Ruangan awal: Monstera A, Cactus B, dan Loft C.
-- Fasilitas Add-on: Proyektor & layar, Layar 4K & HDMI, Mikrofon nirkabel.
-- Tingkatan voucher loyalty poin (Rp 50.000 & Rp 150.000).
-- Menu kopi spesialti (Espresso, Signature Latte, V60, Cold Brew).
+**Data master (mengacu pada data operasional Kaktus Coffee Place)**
+
+- **Ruangan**: Saguaro Room (R1 L2), Parodia Room (R2 L2), Opuntia Room (R3 L2), dan Grand Kaktus Room (GKR), plus 4 area patroli non-booking (Main Building, Semi Indoor, Smoking Room, Outdoor Belakang).
+- **Paket meeting (36 paket)**: tiap ruangan atau gabungan ruangan (Medium Meeting Room = Saguaro + Parodia, Large Meeting Room = Saguaro + Parodia + Opuntia) memiliki paket 4 jam dan 8 jam untuk jenis **Venue Only**, **F&B Inclusive**, dan **Meeting+** (service 10%).
+- **Menu (87 item)**: Starter, Appetizer, Main Course, Ramen, Rice Bowl, Extras, Classic, Signature, Flavoured Latte, Non Coffee, Refresher, dan Tea Based.
+- **Tingkatan voucher loyalty poin** dan pengaturan sistem.
+
+**Data dummy (bukan data asli, aman untuk demo)**
+
+- Akun contoh: 1 **ADMIN**, 4 **WORKER**, dan 12 **MEMBER** dengan nomor HP/email fiktif.
+- **Add-on** (Proyektor + Screen fullset, TV LED 65", Sound System, Whiteboard): jenisnya sesuai fasilitas Kaktus, **harganya dummy** sampai tarif resmi tersedia.
+- Booking, pembayaran, poin, voucher, review, shift worker, dan laporan patroli (kode berawalan `KKT-DEMO-` / `VCR-DEMO-`). Tanggalnya relatif terhadap hari ini dan dibuat ulang setiap seed dijalankan.
+
+Password akun contoh dibaca dari `.env` (`SEED_ADMIN_PASSWORD`, `SEED_WORKER_PASSWORD`, `SEED_MEMBER_PASSWORD`). Daftar email dan nomor HP akun ada di `apps/web/prisma/seed.ts`.
+
+> **Jangan pernah meng-commit data pelanggan asli** (nomor HP, email, alamat) ke repositori ini. Gunakan data dummy untuk seed.
+
+Untuk mengosongkan database lokal lalu mengisi ulang dari awal (semua data lokal terhapus):
+
+```bash
+pnpm --filter web prisma migrate reset
+```
+
+Untuk melihat isi database secara visual: `cd apps/web && pnpm prisma studio` (http://localhost:5555).
+
+### Catatan Skema Database: Paket & Ruangan Gabungan
+
+Beberapa ruangan Kaktus bisa digabung menjadi ruangan yang lebih besar, sehingga tarif dimodelkan lewat tabel `Package`:
+
+- **Medium Meeting Room** = Saguaro + Parodia. **Large Meeting Room** = Saguaro + Parodia + Opuntia.
+- Satu `Package` bisa terhubung ke beberapa `Room`. Saat booking dibuat, sistem membuat satu `BookingRoom` untuk **tiap ruangan fisik**, sehingga exclusion constraint tetap mencegah bentrok (misalnya Large tidak bisa dipesan jika Saguaro sedang terisi).
+- `Package.type` (`PackageType`):
+  - `VENUE_ONLY`: sewa ruangan saja, `price` = biaya sewa.
+  - `FNB_INCLUSIVE`: tanpa biaya sewa, `price` = minimal belanja F&B.
+  - `MEETING_PLUS`: layanan full service, `price` = minimal belanja F&B, ditambah `serviceChargePercent` (10%).
+- `Room.hourlyRate` hanya tarif acuan (tarif Venue Only 4 jam dibagi 4). Tarif resminya ada di `Package`.
+- `Room.qrToken` dipakai worker untuk memindai QR saat patroli, dan `Room.isBookable = false` menandai area patroli yang tidak bisa dipesan.
+
+Setiap perubahan `schema.prisma` harus disertai folder migrasi baru di `apps/web/prisma/migrations/` yang ikut di-commit.
 
 ### 6. Jalankan Server Pengembangan Web
 
