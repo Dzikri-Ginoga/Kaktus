@@ -70,3 +70,8 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# ML: foto dataset tidak disimpan di Git
+ml/**/dataset_*/
+ml/**/_temp_extract/
+*.zip
