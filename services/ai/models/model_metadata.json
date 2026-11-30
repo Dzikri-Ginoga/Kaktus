@@ -1,0 +1,28 @@
+{
+  "model_name": "kaktus_efficientnetv2b0",
+  "onnx_file": "efficientnetv2b0.onnx",
+  "img_size": 224,
+  "color_mode": "RGB",
+  "pixel_range": [
+    0.0,
+    255.0
+  ],
+  "input_name": "image_input:0",
+  "output_name": "Identity:0",
+  "thresholds": {
+    "clean_below": 0.35,
+    "messy_at_or_above": 0.65
+  },
+  "class_mapping": {
+    "0": "CLEAN",
+    "1": "MESSY"
+  },
+  "test_metrics": {
+    "pr_auc": 0.9932,
+    "roc_auc": 0.9985,
+    "log_loss": 0.0432,
+    "f1_at_0.50": 0.9811,
+    "cpu_mean_ms": 22.04,
+    "cpu_p95_ms": 24.37
+  }
+}
