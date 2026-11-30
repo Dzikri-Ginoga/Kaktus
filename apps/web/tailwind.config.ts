@@ -10,6 +10,10 @@ export default {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
+      },
       colors: {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
@@ -44,6 +48,25 @@ export default {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
+        kaktus: {
+          bg: "#0d0d0d",
+          surface: "#181818",
+          "surface-alt": "#141414",
+          "surface-hover": "#242424",
+          border: "#2a2a2a",
+          text: "#f4f4f0",
+          muted: "#a0a09c",
+          green: "#79db8d",
+          "green-solid": "#1f9d55",
+          "green-dark": "#203a27",
+          "green-ink": "#07130b",
+          amber: "#e9bd68",
+          "amber-dark": "#352b1b",
+          danger: "#f5a29a",
+          "danger-dark": "#3a2020",
+          teal: "#6ed7c6",
+          "teal-dark": "#16332f",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

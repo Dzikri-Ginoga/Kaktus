@@ -93,6 +93,8 @@ model User {
   pointLedger     PointLedger[]
   redemptions     VoucherRedemption[]
   reviews         Review[]
+  sales           Sale[]
+  createdSales    Sale[]              @relation("SaleCreatedBy")
   shifts          WorkerShift[]
   reports         MonitoringReport[]
   verifiedReports MonitoringReport[]  @relation("VerifiedReports")
@@ -110,11 +112,13 @@ model Room {
   qrToken     String  @unique
   isBookable  Boolean @default(true)
   isActive    Boolean @default(true)
+  maxGuestCount Int?
 
   bookingRooms BookingRoom[]
   shifts       WorkerShift[]
   reports      MonitoringReport[]
   packages     Package[]
+  configItems  RoomConfigurationItem[]
 }
 
 // Paket per ruangan/gabungan ruangan. Medium & Large Meeting Room adalah gabungan beberapa ruangan fisik,
@@ -129,9 +133,41 @@ model Package {
   serviceChargePercent Int         @default(0)
   description          String?
   isActive             Boolean     @default(true)
+  roomConfigurationId  String?
 
   rooms    Room[]
   bookings Booking[]
+  config   RoomConfiguration? @relation(fields: [roomConfigurationId], references: [id])
+
+  @@index([roomConfigurationId])
+}
+
+model RoomConfiguration {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  totalCapacity Int
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items    RoomConfigurationItem[]
+  packages Package[]
+
+  @@index([isActive])
+}
+
+model RoomConfigurationItem {
+  id                   String   @id @default(cuid())
+  roomConfigurationId  String
+  roomId               String
+  createdAt            DateTime @default(now())
+
+  config RoomConfiguration @relation(fields: [roomConfigurationId], references: [id], onDelete: Cascade)
+  room   Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@unique([roomConfigurationId, roomId])
+  @@index([roomConfigurationId])
 }
 
 model Addon {
@@ -152,6 +188,43 @@ model MenuItem {
   price       Int
   imageUrl    String?
   isAvailable Boolean @default(true)
+
+  saleItems SaleItem[]
+}
+
+model Sale {
+  id            String   @id @default(cuid())
+  receiptNumber String   @unique
+  memberId      String?
+  customerName  String?
+  customerPhone String?
+  total         Int
+  paymentMethod String
+  createdById   String
+  createdAt     DateTime @default(now())
+
+  member    User?      @relation(fields: [memberId], references: [id])
+  createdBy User       @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  items     SaleItem[]
+
+  @@index([createdAt])
+  @@index([memberId, createdAt])
+  @@index([createdById, createdAt])
+}
+
+model SaleItem {
+  id         String @id @default(cuid())
+  saleId     String
+  menuItemId String
+  itemName   String
+  quantity   Int
+  unitPrice  Int
+  subtotal   Int
+
+  sale     Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+
+  @@index([saleId])
 }
 
 model Booking {
@@ -162,6 +235,7 @@ model Booking {
   guestName     String
   guestPhone    String
   guestEmail    String?
+  guestCount    Int?
   date          DateTime?     @db.Date
   startsAt      DateTime      @db.Timestamptz(3)
   endsAt        DateTime      @db.Timestamptz(3)
@@ -325,6 +399,7 @@ model WorkerShift {
   reports MonitoringReport[]
 
   @@index([workerId, startsAt])
+  @@index([workerId, endsAt])
 }
 
 model MonitoringReport {
@@ -342,6 +417,9 @@ model MonitoringReport {
   validationScore    Float?
   validationReason   String?
   photoUrl           String?
+  beforePhotoUrl     String?
+  afterPhotoUrl      String?
+  viaManual          Boolean          @default(false)
   notes              String?
   verifiedById       String?
   adminNotes         String?
@@ -352,4 +430,24 @@ model MonitoringReport {
   shift      WorkerShift? @relation(fields: [shiftId], references: [id])
   room       Room?        @relation(fields: [roomId], references: [id])
   verifiedBy User?        @relation("VerifiedReports", fields: [verifiedById], references: [id])
+
+   @@index([workerId, createdAt])
+}
+
+model ValidationConfig {
+  key       String   @id
+  label     String
+  color     String   @default("amber")
+  order     Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model MonitoringStatusOption {
+  key       String   @id
+  label     String
+  value     String
+  category  String
+  updatedAt DateTime @updatedAt
+
+  @@index([category])
 }

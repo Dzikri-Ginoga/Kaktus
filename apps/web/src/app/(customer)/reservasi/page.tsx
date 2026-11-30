@@ -1,0 +1,45 @@
+import React from "react";
+import { auth } from "@/lib/auth";
+import { AppHeader } from "@/components/shared/AppHeader";
+import {
+  getBookableRoomsAndAddons,
+  getBookedSlotsForDate,
+} from "@/features/booking/queries/booking-queries";
+import { BookingWizard } from "@/features/booking/components/BookingWizard";
+
+export const dynamic = "force-dynamic";
+
+function getTodayJakartaString(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export default async function ReservasiPage() {
+  const session = await auth();
+  const todayStr = getTodayJakartaString();
+
+  const [{ rooms, addons }, initialBookedSlots] = await Promise.all([
+    getBookableRoomsAndAddons(),
+    getBookedSlotsForDate(todayStr),
+  ]);
+
+  return (
+    <div className="min-h-screen bg-kaktus-bg">
+      <AppHeader
+        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightHref={session?.user ? "/profil" : "/login"}
+      />
+      <BookingWizard
+        rooms={rooms}
+        addons={addons}
+        initialDate={todayStr}
+        initialBookedSlots={initialBookedSlots}
+        currentUser={session?.user ?? null}
+      />
+    </div>
+  );
+}

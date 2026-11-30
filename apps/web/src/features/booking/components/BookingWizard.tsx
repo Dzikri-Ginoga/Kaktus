@@ -1,0 +1,722 @@
+"use client";
+
+import React, { useState, useMemo, useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Search,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input, Label } from "@/components/ui/input";
+import { BackButton } from "@/components/shared/BackButton";
+import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
+import { formatRupiah } from "@/lib/money";
+import { createBookingAction } from "@/features/booking/actions/create-booking";
+import type { BookedSlotItem } from "@/features/booking/queries/booking-queries";
+import { cn } from "@/lib/utils";
+
+export interface RoomItem {
+  id: string;
+  slug: string;
+  name: string;
+  areaFloor: string;
+  capacity: number;
+  hourlyRate: number;
+  description: string | null;
+}
+
+export interface AddonItem {
+  id: string;
+  name: string;
+  price: number;
+  description: string | null;
+}
+
+interface BookingWizardProps {
+  rooms: RoomItem[];
+  addons: AddonItem[];
+  initialDate: string;
+  initialBookedSlots: BookedSlotItem[];
+  currentUser?: {
+    name?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  } | null;
+}
+
+const DURATIONS = [1, 2, 3, 4];
+const START_HOURS = [9, 11, 14, 16, 19];
+
+function getJakartaDateStrings(baseDateStr: string, count = 5): Date[] {
+  const base = new Date(`${baseDateStr}T12:00:00+07:00`);
+  return Array.from({ length: count }, (_, idx) => {
+    const d = new Date(base);
+    d.setDate(base.getDate() + idx);
+    return d;
+  });
+}
+
+function toJakartaDateValue(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function formatDayShort(date: Date): { weekday: string; day: string } {
+  const weekday = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "short",
+  })
+    .format(date)
+    .replace(".", "");
+  const day = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+  }).format(date);
+  return { weekday, day };
+}
+
+function formatMonthYear(dateStr: string): string {
+  const d = new Date(`${dateStr}T12:00:00+07:00`);
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
+function formatLongDate(dateStr: string): string {
+  const d = new Date(`${dateStr}T12:00:00+07:00`);
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
+function formatHourRange(startHour: number, durationHours: number): string {
+  const start = `${String(startHour).padStart(2, "0")}.00`;
+  const end = `${String(startHour + durationHours).padStart(2, "0")}.00`;
+  return `${start}–${end}`;
+}
+
+export function BookingWizard({
+  rooms,
+  addons,
+  initialDate,
+  initialBookedSlots,
+  currentUser,
+}: BookingWizardProps) {
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2>(1);
+
+  // Step 1 state
+  const [stripAnchorDate, setStripAnchorDate] = useState(initialDate);
+  const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [durationHours, setDurationHours] = useState(2);
+  const [startHour, setStartHour] = useState(14);
+  const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(() =>
+    rooms.length > 0 ? [rooms[0].id] : [],
+  );
+  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
+  const [bookedSlots, setBookedSlots] =
+    useState<BookedSlotItem[]>(initialBookedSlots);
+  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+
+  // Step 2 state
+  const [guestName, setGuestName] = useState(currentUser?.name ?? "");
+  const [guestPhone, setGuestPhone] = useState(currentUser?.phone ?? "");
+  const [guestEmail, setGuestEmail] = useState(currentUser?.email ?? "");
+  const [notes, setNotes] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const dateStrip = useMemo(
+    () => getJakartaDateStrings(stripAnchorDate, 5),
+    [stripAnchorDate],
+  );
+
+  // Fetch booked slots when date changes
+  useEffect(() => {
+    if (selectedDate === initialDate) {
+      setBookedSlots(initialBookedSlots);
+      return;
+    }
+
+    let cancelled = false;
+    setIsLoadingSlots(true);
+    fetch(`/api/bookings/availability?date=${encodeURIComponent(selectedDate)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && Array.isArray(data.slots)) {
+          setBookedSlots(data.slots);
+        }
+      })
+      .catch(() => {
+        // Fallback diam-diam jika gagal fetch
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingSlots(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDate, initialDate, initialBookedSlots]);
+
+  const slotStartMs = useMemo(() => {
+    const h = String(startHour).padStart(2, "0");
+    return new Date(`${selectedDate}T${h}:00:00+07:00`).getTime();
+  }, [selectedDate, startHour]);
+
+  const slotEndMs = useMemo(
+    () => slotStartMs + durationHours * 60 * 60 * 1000,
+    [slotStartMs, durationHours],
+  );
+
+  // Cek apakah ruangan bentrok di slot terpilih
+  const roomConflictMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const slot of bookedSlots) {
+      const bStart = new Date(slot.startsAt).getTime();
+      const bEnd = new Date(slot.endsAt).getTime();
+      if (bStart < slotEndMs && bEnd > slotStartMs) {
+        const sTime = new Intl.DateTimeFormat("id-ID", {
+          timeZone: "Asia/Jakarta",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(slot.startsAt));
+        const eTime = new Intl.DateTimeFormat("id-ID", {
+          timeZone: "Asia/Jakarta",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(slot.endsAt));
+        map.set(slot.roomId, `${sTime}–${eTime}`);
+      }
+    }
+    return map;
+  }, [bookedSlots, slotStartMs, slotEndMs]);
+
+  // Otomatis hapus pilihan ruangan jika ternyata bentrok saat ganti jam/tanggal
+  useEffect(() => {
+    setSelectedRoomIds((prev) => prev.filter((id) => !roomConflictMap.has(id)));
+  }, [roomConflictMap]);
+
+  const selectedRooms = useMemo(
+    () => rooms.filter((r) => selectedRoomIds.includes(r.id)),
+    [rooms, selectedRoomIds],
+  );
+
+  const selectedAddons = useMemo(
+    () => addons.filter((a) => selectedAddonIds.includes(a.id)),
+    [addons, selectedAddonIds],
+  );
+
+  const totalCapacity = useMemo(
+    () => selectedRooms.reduce((sum, r) => sum + r.capacity, 0),
+    [selectedRooms],
+  );
+
+  const roomSubtotal = useMemo(
+    () =>
+      selectedRooms.reduce((sum, r) => sum + r.hourlyRate, 0) * durationHours,
+    [selectedRooms, durationHours],
+  );
+
+  const addonSubtotal = useMemo(
+    () => selectedAddons.reduce((sum, a) => sum + a.price, 0),
+    [selectedAddons],
+  );
+
+  const totalAmount = roomSubtotal + addonSubtotal;
+
+  const toggleRoom = (roomId: string) => {
+    if (roomConflictMap.has(roomId)) return;
+    setSelectedRoomIds((prev) =>
+      prev.includes(roomId)
+        ? prev.filter((id) => id !== roomId)
+        : [...prev, roomId],
+    );
+  };
+
+  const toggleAddon = (addonId: string) => {
+    setSelectedAddonIds((prev) =>
+      prev.includes(addonId)
+        ? prev.filter((id) => id !== addonId)
+        : [...prev, addonId],
+    );
+  };
+
+  const shiftDateStrip = (days: number) => {
+    const d = new Date(`${stripAnchorDate}T12:00:00+07:00`);
+    d.setDate(d.getDate() + days);
+    const nextAnchor = toJakartaDateValue(d);
+    if (nextAnchor >= initialDate) {
+      setStripAnchorDate(nextAnchor);
+    } else {
+      setStripAnchorDate(initialDate);
+    }
+  };
+
+  const handleGoToStep2 = () => {
+    setErrorMessage(null);
+    if (selectedRoomIds.length === 0) {
+      setErrorMessage("Pilih minimal 1 ruangan yang tersedia.");
+      return;
+    }
+    setStep(2);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmitBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMessage(null);
+    setIsSubmitting(true);
+
+    const res = await createBookingAction({
+      date: selectedDate,
+      startHour,
+      durationHours,
+      roomIds: selectedRoomIds,
+      addons: selectedAddonIds.map((id) => ({ addonId: id, quantity: 1 })),
+      guestName,
+      guestPhone,
+      guestEmail,
+      notes,
+    });
+
+    if (!res.success) {
+      setErrorMessage(res.error);
+      setIsSubmitting(false);
+      return;
+    }
+
+    router.push(`/reservasi/${res.code}`);
+  };
+
+  return (
+    <div className="px-6 pb-8 pt-4 space-y-5">
+      {step === 2 && (
+        <BackButton
+          label="Kembali"
+          onClick={() => {
+            setErrorMessage(null);
+            setStep(1);
+          }}
+        />
+      )}
+
+      {/* Title & Stepper */}
+      <div className="space-y-1.5">
+        <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
+          {step === 1 ? "Reservasi ruangan" : "Data tamu"}
+        </h1>
+        <p className="text-[11px] font-medium tracking-wide text-kaktus-green flex items-center gap-3">
+          <span className={step === 1 ? "font-bold" : "opacity-60"}>
+            01 Pilih ruang
+          </span>
+          <span className="text-kaktus-muted">·</span>
+          <span className={step === 2 ? "font-bold" : "opacity-60"}>
+            02 Data tamu
+          </span>
+          <span className="text-kaktus-muted">·</span>
+          <span className="opacity-60">03 HOLD</span>
+        </p>
+      </div>
+
+      {errorMessage && (
+        <div className="rounded-[12px] border border-kaktus-danger/30 bg-kaktus-danger-dark p-3.5 text-xs text-kaktus-danger">
+          {errorMessage}
+        </div>
+      )}
+
+      {step === 1 ? (
+        <div className="space-y-5">
+          {/* Tanggal & Waktu */}
+          <section className="space-y-3">
+            <h2 className="font-serif text-[17px] font-semibold text-kaktus-text">
+              Tanggal &amp; waktu
+            </h2>
+
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-kaktus-muted capitalize">
+                {formatMonthYear(selectedDate)}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => shiftDateStrip(-5)}
+                  disabled={stripAnchorDate <= initialDate}
+                  aria-label="Sebelumnya"
+                  className="p-1 text-kaktus-green disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => shiftDateStrip(5)}
+                  aria-label="Berikutnya"
+                  className="p-1 text-kaktus-green"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* 5-day horizontal picker */}
+            <div className="grid grid-cols-5 gap-1.5">
+              {dateStrip.map((dateObj) => {
+                const value = toJakartaDateValue(dateObj);
+                const { weekday, day } = formatDayShort(dateObj);
+                const isSelected = value === selectedDate;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setSelectedDate(value)}
+                    className={cn(
+                      "flex flex-col items-center justify-center rounded-[16px] py-2.5 text-xs transition-all",
+                      isSelected
+                        ? "bg-[#0e6b3b] text-kaktus-text shadow-[0_0_12px_rgba(21,128,61,0.2)] font-semibold"
+                        : "bg-kaktus-surface border border-kaktus-border text-kaktus-text hover:bg-kaktus-surface-hover",
+                    )}
+                  >
+                    <span className="text-[11px] opacity-85">{weekday}</span>
+                    <span className="text-sm font-semibold">{day}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Durasi */}
+            <div className="space-y-2 pt-1">
+              <Label className="block">Durasi</Label>
+              <div className="grid grid-cols-4 gap-2">
+                {DURATIONS.map((dur) => (
+                  <button
+                    key={dur}
+                    type="button"
+                    onClick={() => setDurationHours(dur)}
+                    className={cn(
+                      "h-10 rounded-[12px] text-xs font-semibold transition-colors",
+                      durationHours === dur
+                        ? "bg-[#0e6b3b] text-kaktus-text"
+                        : "bg-kaktus-surface border border-kaktus-border text-kaktus-muted hover:text-kaktus-text",
+                    )}
+                  >
+                    {dur} jam
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Slot Waktu */}
+            <div className="grid grid-cols-2 gap-2">
+              {START_HOURS.map((hour) => {
+                const isSelected = startHour === hour;
+                return (
+                  <button
+                    key={hour}
+                    type="button"
+                    onClick={() => setStartHour(hour)}
+                    className={cn(
+                      "rounded-[14px] py-3.5 px-3 text-xs font-semibold transition-all text-center",
+                      isSelected
+                        ? "bg-[#0e6b3b] text-kaktus-text shadow-[0_0_12px_rgba(21,128,61,0.16)]"
+                        : "bg-kaktus-surface border border-kaktus-border text-kaktus-text hover:bg-kaktus-surface-hover",
+                    )}
+                  >
+                    {formatHourRange(hour, durationHours)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Pilih & Gabungkan Ruangan */}
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-[17px] font-semibold text-kaktus-text">
+                Pilih &amp; gabungkan ruangan
+              </h2>
+              {isLoadingSlots && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-kaktus-green" />
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              {rooms.map((room) => {
+                const conflictRange = roomConflictMap.get(room.id);
+                const isBooked = Boolean(conflictRange);
+                const isSelected = selectedRoomIds.includes(room.id);
+
+                return (
+                  <button
+                    key={room.id}
+                    type="button"
+                    disabled={isBooked}
+                    onClick={() => toggleRoom(room.id)}
+                    className={cn(
+                      "w-full text-left rounded-[16px] border p-4 transition-all space-y-2",
+                      isBooked
+                        ? "border-kaktus-border/60 bg-kaktus-surface-alt opacity-65 cursor-not-allowed"
+                        : isSelected
+                          ? "border-kaktus-green/60 bg-[#132219]"
+                          : "border-kaktus-border bg-kaktus-surface hover:bg-kaktus-surface-hover",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-serif text-base font-semibold text-kaktus-text flex items-center gap-2">
+                        <span
+                          className={cn(
+                            "inline-flex h-4 w-4 items-center justify-center rounded-[4px] border text-[10px]",
+                            isSelected
+                              ? "border-kaktus-green bg-kaktus-green text-kaktus-green-ink"
+                              : "border-kaktus-muted/50",
+                          )}
+                        >
+                          {isSelected && <Check className="h-3 w-3" />}
+                        </span>
+                        {room.name} · {room.capacity} orang
+                      </span>
+                    </div>
+
+                    {isBooked ? (
+                      <p className="text-xs text-kaktus-danger">
+                        Terisi pada {conflictRange}
+                      </p>
+                    ) : (
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-kaktus-muted">
+                          {formatRupiah(room.hourlyRate)} / jam
+                        </span>
+                        {isSelected && (
+                          <span className="font-semibold text-kaktus-green">
+                            Terpilih
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {selectedRooms.length > 1 && (
+              <div className="rounded-[12px] bg-kaktus-green-dark/60 border border-kaktus-green/30 p-3 text-xs text-kaktus-green space-y-0.5">
+                <p className="font-semibold">
+                  ☑ Gabungkan {selectedRooms.map((r) => r.name).join(" & ")} ·
+                  kapasitas {totalCapacity} orang
+                </p>
+                <p className="opacity-85">
+                  Partisi dibuka; tarif per ruangan tetap dihitung.
+                </p>
+              </div>
+            )}
+          </section>
+
+          {/* Add-on per sesi */}
+          {addons.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="font-serif text-[17px] font-semibold text-kaktus-text">
+                Add-on per sesi
+              </h2>
+              <div className="space-y-2">
+                {addons.map((addon) => {
+                  const isChecked = selectedAddonIds.includes(addon.id);
+                  return (
+                    <button
+                      key={addon.id}
+                      type="button"
+                      onClick={() => toggleAddon(addon.id)}
+                      className="w-full flex items-center justify-between rounded-[12px] py-2 px-1 text-xs hover:bg-kaktus-surface/60 transition-colors"
+                    >
+                      <span
+                        className={cn(
+                          "flex items-center gap-2.5",
+                          isChecked
+                            ? "text-kaktus-text font-medium"
+                            : "text-kaktus-muted",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "inline-flex h-4 w-4 items-center justify-center rounded-[4px] border",
+                            isChecked
+                              ? "border-kaktus-green bg-kaktus-green text-kaktus-green-ink"
+                              : "border-kaktus-muted/50",
+                          )}
+                        >
+                          {isChecked && <Check className="h-3 w-3" />}
+                        </span>
+                        {addon.name}
+                      </span>
+                      <span className="font-bold text-kaktus-text">
+                        {formatRupiah(addon.price)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Rincian Biaya */}
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <h3 className="font-serif text-base font-semibold text-kaktus-text">
+                Rincian biaya
+              </h3>
+              <PriceBreakdown
+                roomSubtotal={roomSubtotal}
+                addonSubtotal={addonSubtotal}
+                total={totalAmount}
+              />
+            </CardContent>
+          </Card>
+
+          <div className="space-y-2.5">
+            <Button
+              type="button"
+              className="w-full"
+              onClick={handleGoToStep2}
+              disabled={selectedRoomIds.length === 0}
+            >
+              Lanjut isi data tamu
+            </Button>
+            <p className="text-center text-xs text-kaktus-muted">
+              Lihat ketersediaan dan reservasi tanpa login.
+            </p>
+          </div>
+
+          <div className="pt-2 border-t border-kaktus-border/60 text-center">
+            <Link
+              href="/reservasi/cek"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-kaktus-green hover:underline"
+            >
+              <Search className="h-3.5 w-3.5" />
+              Sudah punya kode booking? Cek status reservasi
+            </Link>
+          </div>
+        </div>
+      ) : (
+        /* STEP 2: DATA TAMU */
+        <form onSubmit={handleSubmitBooking} className="space-y-5">
+          {/* Ringkasan Ruangan Terpilih */}
+          <Card>
+            <CardContent className="p-4 space-y-1.5">
+              <h3 className="font-serif text-base font-semibold text-kaktus-text">
+                {selectedRooms.map((r) => r.name).join(" + ")}
+              </h3>
+              <p className="text-xs text-kaktus-muted">
+                {formatLongDate(selectedDate)}
+              </p>
+              <p className="text-xs text-kaktus-muted">
+                {formatHourRange(startHour, durationHours)} · {durationHours}{" "}
+                jam · {totalCapacity} orang
+              </p>
+            </CardContent>
+          </Card>
+
+          {currentUser?.name ? (
+            <p className="text-xs text-kaktus-green leading-relaxed">
+              Anda masuk sebagai {currentUser.name}. Data akun sudah terisi dan
+              tetap dapat diedit.
+            </p>
+          ) : (
+            <p className="text-xs text-kaktus-muted leading-relaxed">
+              Reservasi sebagai tamu? Isi Nama dan WhatsApp tanpa membuat akun.
+            </p>
+          )}
+
+          <div className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="guestName">Nama *</Label>
+              <Input
+                id="guestName"
+                required
+                value={guestName}
+                onChange={(e) => setGuestName(e.target.value)}
+                placeholder="Contoh: Arya Satria"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="guestPhone">WhatsApp *</Label>
+              <Input
+                id="guestPhone"
+                type="tel"
+                required
+                value={guestPhone}
+                onChange={(e) => setGuestPhone(e.target.value)}
+                placeholder="0812 3456 7890"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="guestEmail">Email (opsional)</Label>
+              <Input
+                id="guestEmail"
+                type="email"
+                value={guestEmail}
+                onChange={(e) => setGuestEmail(e.target.value)}
+                placeholder="nama@domain.com"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="notes">Catatan (opsional)</Label>
+              <Input
+                id="notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Kebutuhan khusus atau layout meja"
+              />
+            </div>
+          </div>
+
+          <Card>
+            <CardContent className="p-4 space-y-3">
+              <h3 className="font-serif text-base font-semibold text-kaktus-text">
+                Rincian biaya
+              </h3>
+              <PriceBreakdown
+                roomSubtotal={roomSubtotal}
+                addonSubtotal={addonSubtotal}
+                total={totalAmount}
+              />
+            </CardContent>
+          </Card>
+
+          <div className="space-y-2.5">
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Menahan slot...
+                </>
+              ) : (
+                "Tahan slot selama 45 menit"
+              )}
+            </Button>
+            <p className="text-center text-xs text-kaktus-muted">
+              Pembayaran dipandu admin lewat WhatsApp.
+            </p>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

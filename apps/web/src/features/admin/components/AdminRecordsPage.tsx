@@ -1,0 +1,464 @@
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
+import { formatRupiah } from "@/lib/money";
+import {
+  getAdminAnalytics,
+  getAdminMembers,
+  getAdminMonitoringReports,
+  getAdminResources,
+  getAdminReviews,
+  getAdminRoomData,
+  getAdminSettings,
+  getAdminShifts,
+  getAdminTransactions,
+} from "@/features/admin/queries/admin-queries";
+import {
+  ReviewModerationAction,
+  MonitoringVerifyAction,
+  SettingForm,
+} from "@/features/admin/components/AdminActions";
+
+type RecordPageProps = { section: string };
+
+export async function AdminRecordsPage({ section }: RecordPageProps) {
+  if (section === "denah" || section === "ruangan") {
+    const roomView = section === "denah";
+    const [{ rooms, addons }, mapRooms] = await Promise.all([
+      getAdminResources(),
+      roomView ? getAdminRoomData() : Promise.resolve([]),
+    ]);
+    if (roomView)
+      return (
+        <div className="space-y-6">
+          <PageHeading
+            title="Denah ruangan"
+            subtitle="Status reservasi aktif per ruangan"
+          />
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {mapRooms.map((room) => (
+              <Card key={room.id}>
+                <CardHeader className="flex-row justify-between">
+                  <div>
+                    <CardTitle>{room.name}</CardTitle>
+                    <p className="text-xs text-kaktus-muted">
+                      {room.areaFloor} · {room.capacity} orang
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-lg px-2 py-1 text-[11px] ${room.bookingRooms.length ? "bg-kaktus-amber-dark text-kaktus-amber" : "bg-kaktus-green-dark text-kaktus-green"}`}
+                  >
+                    {room.bookingRooms.length ? "TERISI" : "TERSEDIA"}
+                  </span>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm">
+                    {formatRupiah(room.hourlyRate)} / jam
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {room.bookingRooms.map((slot) => (
+                      <div
+                        key={slot.id}
+                        className="flex justify-between rounded-lg bg-kaktus-surface-alt p-3 text-xs"
+                      >
+                        <span>
+                          {slot.booking.guestName} ·{" "}
+                          {formatJakartaTime(slot.startsAt)}
+                        </span>
+                        <StatusBadge status={slot.booking.status} />
+                      </div>
+                    ))}
+                    {!room.bookingRooms.length && (
+                      <p className="text-xs text-kaktus-muted">
+                        Tidak ada booking berjalan.
+                      </p>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      );
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Ruangan & add-on"
+          subtitle="Inventaris ruangan dan fasilitas tambahan"
+        />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {rooms.map((room) => (
+            <Card key={room.id}>
+              <CardHeader className="flex-row justify-between">
+                <div>
+                  <CardTitle>{room.name}</CardTitle>
+                  <p className="text-xs text-kaktus-muted">
+                    {room.areaFloor} · {room.capacity} orang
+                  </p>
+                </div>
+                <span
+                  className={`rounded-lg px-2 py-1 text-[11px] ${room.isActive ? "bg-kaktus-green-dark text-kaktus-green" : "bg-kaktus-danger-dark text-kaktus-danger"}`}
+                >
+                  {room.isActive ? "AKTIF" : "NONAKTIF"}
+                </span>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm">{formatRupiah(room.hourlyRate)} / jam</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Add-on</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-3">
+            {addons.map((addon) => (
+              <div
+                key={addon.id}
+                className="rounded-xl border border-kaktus-border p-4"
+              >
+                <p className="font-semibold">{addon.name}</p>
+                <p className="mt-1 text-sm text-kaktus-muted">
+                  {formatRupiah(addon.price)}
+                </p>
+                <p className="mt-2 text-xs">
+                  {addon.isActive ? "Aktif" : "Nonaktif"}
+                </p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (section === "member") {
+    const members = await getAdminMembers();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Member"
+          subtitle="Ringkasan akun, poin, dan riwayat reservasi."
+        />
+        <DataTable headers={["Nama", "Kontak", "Poin", "Booking", "Status"]}>
+          {members.map((m) => (
+            <tr key={m.id}>
+              <td className="py-3">{m.name}</td>
+              <td className="py-3 text-xs text-kaktus-muted">
+                {m.phone}
+                <br />
+                {m.email}
+              </td>
+              <td className="py-3">
+                {m.pointLedger.reduce((n, p) => n + p.delta, 0)}
+              </td>
+              <td className="py-3">{m._count.bookings}</td>
+              <td className="py-3">{m.isActive ? "Aktif" : "Nonaktif"}</td>
+            </tr>
+          ))}
+        </DataTable>
+      </div>
+    );
+  }
+
+  if (section === "jadwal" || section === "worker") {
+    const [shifts, { workers }] = await Promise.all([
+      getAdminShifts(),
+      getAdminResources(),
+    ]);
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title={section === "jadwal" ? "Jadwal worker" : "Worker"}
+          subtitle={`${workers.length} akun worker · jadwal 7 hari ke depan`}
+        />
+        <DataTable headers={["Worker", "Ruangan", "Shift", "Waktu", "Laporan"]}>
+          {shifts.map((s) => (
+            <tr key={s.id}>
+              <td className="py-3">{s.worker.name}</td>
+              <td className="py-3">{s.room?.name ?? "Patroli umum"}</td>
+              <td className="py-3">{s.shiftName}</td>
+              <td className="py-3 text-xs text-kaktus-muted">
+                {formatJakartaDate(s.startsAt)} ·{" "}
+                {formatJakartaTime(s.startsAt)}–{formatJakartaTime(s.endsAt)}
+              </td>
+              <td className="py-3">{s.reports.length}</td>
+            </tr>
+          ))}
+        </DataTable>
+        <Card>
+          <CardHeader>
+            <CardTitle>Akun worker</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-3">
+            {workers.map((w) => (
+              <div
+                key={w.id}
+                className="rounded-xl border border-kaktus-border p-3"
+              >
+                <p className="font-medium">{w.name}</p>
+                <p className="text-xs text-kaktus-muted">
+                  {w.phone} · {w.isActive ? "Aktif" : "Nonaktif"}
+                </p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (section === "monitoring") {
+    const reports = await getAdminMonitoringReports();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Laporan monitoring"
+          subtitle="Verifikasi checklist fasilitas dan kebersihan worker."
+        />
+        <DataTable
+          headers={[
+            "Waktu",
+            "Worker / Ruangan",
+            "Kondisi",
+            "Validasi",
+            "Bukti",
+            "Aksi",
+          ]}
+        >
+          {reports.map((r) => (
+            <tr key={r.id}>
+              <td className="py-3 text-xs">
+                {formatJakartaDate(r.createdAt)}
+                <br />
+                {formatJakartaTime(r.createdAt)}
+              </td>
+              <td className="py-3">
+                {r.worker.name}
+                <br />
+                <span className="text-xs text-kaktus-muted">
+                  {r.room?.name ?? "—"}
+                </span>
+              </td>
+              <td className="py-3 text-xs">
+                Bersih: {r.cleanlinessStatus}
+                <br />
+                Furnitur: {r.furnitureStatus}
+                <br />
+                Stopkontak: {r.outletsStatus}
+              </td>
+              <td className="py-3">
+                <StatusBadge status={r.validationStatus} />
+              </td>
+              <td className="py-3">
+                {r.photoUrl ? (
+                  <a
+                    className="text-kaktus-green underline"
+                    href={`/api/admin/evidence/${r.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Lihat foto
+                  </a>
+                ) : (
+                  "—"
+                )}
+                <p className="mt-1 text-[11px] text-kaktus-muted">
+                  {r.viaManual ? "Input manual" : "Scan QR"}
+                </p>
+              </td>
+              <td className="py-3">
+                {r.verifiedAt ? (
+                  <span className="text-xs text-kaktus-green">
+                    Terverifikasi
+                  </span>
+                ) : (
+                  <MonitoringVerifyAction id={r.id} />
+                )}
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+      </div>
+    );
+  }
+
+  if (section === "transaksi" || section === "kasir") {
+    const payments = await getAdminTransactions();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title={section === "kasir" ? "Kasir POS" : "Transaksi"}
+          subtitle="Daftar pembayaran booking yang tercatat. POS minuman belum tersedia karena skema belum memiliki model transaksi kasir."
+        />
+        <DataTable
+          headers={[
+            "Invoice",
+            "Tamu",
+            "Metode",
+            "Tanggal",
+            "Nominal",
+            "Status",
+          ]}
+        >
+          {payments.map((p) => (
+            <tr key={p.id}>
+              <td className="py-3 font-mono text-xs">{p.invoiceNumber}</td>
+              <td className="py-3">
+                {p.booking.guestName}
+                <br />
+                <span className="text-xs text-kaktus-muted">
+                  {p.booking.guestPhone}
+                </span>
+              </td>
+              <td className="py-3">{p.method}</td>
+              <td className="py-3 text-xs">{formatJakartaDate(p.createdAt)}</td>
+              <td className="py-3">{formatRupiah(p.amount)}</td>
+              <td className="py-3">
+                <StatusBadge status={p.status} />
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+      </div>
+    );
+  }
+
+  if (section === "ulasan") {
+    const reviews = await getAdminReviews();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Moderasi ulasan"
+          subtitle="Tinjau dan publikasikan ulasan pelanggan."
+        />
+        <div className="grid gap-3">
+          {reviews.map((r) => (
+            <Card key={r.id}>
+              <CardContent className="flex flex-wrap items-start justify-between gap-4 p-5">
+                <div>
+                  <p className="font-semibold">
+                    {r.user?.name ?? "Tamu"} · {"★".repeat(r.rating)}
+                  </p>
+                  <p className="mt-1 text-xs text-kaktus-muted">
+                    {r.menuName ?? "Reservasi"} ·{" "}
+                    {formatJakartaDate(r.createdAt)}
+                  </p>
+                  <p className="mt-3 text-sm">{r.comment}</p>
+                </div>
+                <ReviewModerationAction id={r.id} published={r.isPublished} />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (section === "analytics") {
+    const a = await getAdminAnalytics();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Analytics"
+          subtitle="Ringkasan transaksi dan aktivitas dari database."
+        />
+        <div className="grid gap-4 md:grid-cols-4">
+          <Metric label="Total booking" value={a.bookings} />
+          <Metric label="Pembayaran lunas" value={formatRupiah(a.revenue)} />
+          <Metric label="Member aktif" value={a.members} />
+          <Metric label="Ruangan aktif" value={a.roomCount} />
+        </div>
+        <DataTable headers={["Tanggal masuk", "Status", "Nilai booking"]}>
+          {a.recentBookings.map((b, i) => (
+            <tr key={`${b.createdAt.toISOString()}-${i}`}>
+              <td className="py-3">{formatJakartaDate(b.createdAt)}</td>
+              <td className="py-3">
+                <StatusBadge status={b.status} />
+              </td>
+              <td className="py-3">{formatRupiah(b.total)}</td>
+            </tr>
+          ))}
+        </DataTable>
+      </div>
+    );
+  }
+
+  if (section === "pengaturan") {
+    const settings = await getAdminSettings();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Pengaturan operasional"
+          subtitle="Nilai disimpan pada konfigurasi sistem."
+        />
+        <div className="grid gap-3">
+          {settings.map((s) => (
+            <Card key={s.key}>
+              <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
+                <div>
+                  <p className="font-mono text-xs text-kaktus-green">{s.key}</p>
+                  <p className="mt-1 text-xs text-kaktus-muted">
+                    {s.description}
+                  </p>
+                </div>
+                <SettingForm settingKey={s.key} value={s.value} />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return <PageHeading title="Admin" subtitle="Halaman tidak ditemukan." />;
+}
+
+function PageHeading({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <header>
+      <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
+        Kaktus Operations
+      </p>
+      <h1 className="mt-2 font-serif text-3xl font-semibold">{title}</h1>
+      <p className="mt-1 text-sm text-kaktus-muted">{subtitle}</p>
+    </header>
+  );
+}
+function Metric({ label, value }: { label: string; value: string | number }) {
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <p className="text-xs text-kaktus-muted">{label}</p>
+        <p className="mt-2 text-2xl font-semibold">{value}</p>
+      </CardContent>
+    </Card>
+  );
+}
+function DataTable({
+  headers,
+  children,
+}: {
+  headers: string[];
+  children: React.ReactNode;
+}) {
+  return (
+    <Card>
+      <CardContent className="overflow-x-auto p-5">
+        <table className="w-full min-w-[760px] text-left text-sm">
+          <thead className="border-b border-kaktus-border text-xs text-kaktus-muted">
+            <tr>
+              {headers.map((h) => (
+                <th key={h} className="pb-3 pr-3 font-medium">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-kaktus-border">{children}</tbody>
+        </table>
+      </CardContent>
+    </Card>
+  );
+}

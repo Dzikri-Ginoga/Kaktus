@@ -4,68 +4,42 @@
 
 @layer base {
   :root {
-    /* TODO: Sesuaikan token warna dasar dengan panduan desain Figma Kaktus Coffee */
-    --background: 0 0% 100%;
-    --foreground: 20 14% 4%;
+    /* Kaktus Coffee Dark Botanical Design System (Figma Tokens) */
+    --background: 0 0% 5%;
+    --foreground: 60 17% 95%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 20 14% 4%;
+    --card: 0 0% 9%;
+    --card-foreground: 60 17% 95%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 20 14% 4%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 60 17% 95%;
 
-    /* TODO: Ganti palette primary dengan warna brand Kaktus Coffee (misal Forest Green / Coffee Earth Tone) */
-    --primary: 142 76% 36%;
-    --primary-foreground: 355 100% 97%;
+    /* Brand Green (#1f9d55 / ink #07130b) */
+    --primary: 146 67% 37%;
+    --primary-foreground: 140 46% 5%;
 
-    --secondary: 60 4% 95%;
-    --secondary-foreground: 24 9% 10%;
+    /* Secondary Surface (#242424 / text #f2f2ef) */
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 60 12% 94%;
 
-    --muted: 60 4% 95%;
-    --muted-foreground: 25 5% 45%;
+    /* Muted Surface (#181818 / text #a0a09c) */
+    --muted: 0 0% 9%;
+    --muted-foreground: 60 2% 62%;
 
-    --accent: 60 4% 95%;
-    --accent-foreground: 24 9% 10%;
+    /* Vibrant Cactus Accent (#79db8d) */
+    --accent: 132 58% 67%;
+    --accent-foreground: 140 46% 5%;
 
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 60 9% 98%;
+    /* Danger (#3a2020 / text #f5a29a) */
+    --destructive: 0 29% 18%;
+    --destructive-foreground: 5 82% 78%;
 
-    --border: 20 5% 90%;
-    --input: 20 5% 90%;
-    --ring: 142 76% 36%;
+    /* Borders & Inputs (#2a2a2a) */
+    --border: 0 0% 16%;
+    --input: 0 0% 16%;
+    --ring: 132 58% 67%;
 
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    /* TODO: Definisikan dark mode tokens jika disetujui dalam spesifikasi desain */
-    --background: 20 14% 4%;
-    --foreground: 60 9% 98%;
-
-    --card: 20 14% 4%;
-    --card-foreground: 60 9% 98%;
-
-    --popover: 20 14% 4%;
-    --popover-foreground: 60 9% 98%;
-
-    --primary: 142 76% 36%;
-    --primary-foreground: 355 100% 97%;
-
-    --secondary: 12 6% 15%;
-    --secondary-foreground: 60 9% 98%;
-
-    --muted: 12 6% 15%;
-    --muted-foreground: 24 5% 65%;
-
-    --accent: 12 6% 15%;
-    --accent-foreground: 60 9% 98%;
-
-    --destructive: 0 62% 30%;
-    --destructive-foreground: 60 9% 98%;
-
-    --border: 12 6% 15%;
-    --input: 12 6% 15%;
-    --ring: 142 76% 36%;
+    --radius: 0.75rem;
   }
 }
 
@@ -73,11 +47,38 @@
   * {
     @apply border-border;
   }
+
+  html {
+    color-scheme: dark;
+  }
+
   body {
-    @apply bg-background text-foreground;
-    /* TODO: Sambungkan custom typography font dari Figma (misal Inter / Plus Jakarta Sans) */
+    @apply bg-background text-foreground font-sans;
     font-feature-settings:
       "rlig" 1,
       "calt" 1;
+  }
+}
+
+@layer utilities {
+  .page-enter {
+    animation: kaktus-page-enter 180ms ease-out;
+  }
+}
+
+@keyframes kaktus-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter {
+    animation: none;
   }
 }

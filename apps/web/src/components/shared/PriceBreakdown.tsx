@@ -27,12 +27,12 @@ export function PriceBreakdown({
         </div>
       )}
       {discount > 0 && (
-        <div className="flex justify-between text-destructive">
+        <div className="flex justify-between text-kaktus-danger">
           <span>Potongan Voucher</span>
           <span>-{formatRupiah(discount)}</span>
         </div>
       )}
-      <div className="border-t pt-2 flex justify-between font-semibold">
+      <div className="border-t border-kaktus-border pt-2 flex justify-between font-semibold text-kaktus-text">
         <span>Total Pembayaran</span>
         <span>{formatRupiah(total)}</span>
       </div>

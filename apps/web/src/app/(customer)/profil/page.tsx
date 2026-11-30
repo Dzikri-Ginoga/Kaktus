@@ -1,0 +1,220 @@
+import React from "react";
+import Link from "next/link";
+import { Award, Ticket, User } from "lucide-react";
+import { auth } from "@/lib/auth";
+import { AppHeader } from "@/components/shared/AppHeader";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { formatRupiah } from "@/lib/money";
+import { formatJakartaDate } from "@/lib/time";
+import { getMemberLoyaltyProfile } from "@/features/loyalty/queries/loyalty-queries";
+import { RedeemVoucherButton } from "@/features/loyalty/components/RedeemVoucherButton";
+import { LogoutButton } from "@/features/loyalty/components/LogoutButton";
+
+export const dynamic = "force-dynamic";
+
+export default async function ProfilPage() {
+  const session = await auth();
+
+  if (!session?.user?.id) {
+    return (
+      <div className="min-h-screen bg-kaktus-bg">
+        <AppHeader />
+        <div className="px-6 pt-6 pb-8 space-y-5">
+          <div className="space-y-1.5">
+            <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
+              Profil member
+            </h1>
+            <p className="text-xs text-kaktus-muted leading-relaxed">
+              Masuk untuk mengumpulkan poin setiap reservasi dan menukar voucher
+              potongan ruangan.
+            </p>
+          </div>
+
+          <Card>
+            <CardContent className="p-5 space-y-3 text-center">
+              <User className="h-8 w-8 text-kaktus-green mx-auto" />
+              <h2 className="font-serif text-base font-semibold text-kaktus-text">
+                Anda belum masuk
+              </h2>
+              <p className="text-xs text-kaktus-muted">
+                Masuk atau daftar member Kaktus Coffee untuk melihat saldo poin
+                dan voucher aktif.
+              </p>
+              <div className="space-y-2 pt-2">
+                <Link href="/login" className="block">
+                  <Button className="w-full">Masuk Akun</Button>
+                </Link>
+                <Link href="/register" className="block">
+                  <Button variant="secondary" className="w-full">
+                    Daftar Member Baru
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  const profile = await getMemberLoyaltyProfile(session.user.id);
+  if (!profile) {
+    return null;
+  }
+
+  const { user, pointsBalance, ledger, tiers, activeRedemptions } = profile;
+
+  return (
+    <div className="min-h-screen bg-kaktus-bg">
+      <AppHeader
+        rightLabel={formatJakartaDate(new Date())}
+        rightHref="/profil"
+      />
+
+      <div className="px-6 pt-4 pb-8 space-y-6">
+        <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
+          Profil member
+        </h1>
+
+        {/* Member Card */}
+        <Card className="bg-gradient-to-br from-[#16291d] via-[#141b16] to-[#181818] border-kaktus-green/30">
+          <CardContent className="p-5 space-y-4">
+            <div className="flex items-start justify-between">
+              <div className="space-y-0.5">
+                <p className="font-serif text-xl font-semibold text-kaktus-text">
+                  {user.name}
+                </p>
+                <p className="text-xs text-kaktus-muted">{user.phone}</p>
+                {user.email && (
+                  <p className="text-[11px] text-kaktus-muted">{user.email}</p>
+                )}
+              </div>
+              <Badge variant="success">
+                <Award className="h-3 w-3" />
+                {user.role}
+              </Badge>
+            </div>
+
+            <div className="pt-3 border-t border-kaktus-border/60 flex items-baseline justify-between">
+              <span className="text-xs text-kaktus-muted">Saldo Poin</span>
+              <span className="font-serif text-3xl font-semibold text-kaktus-green">
+                {pointsBalance}{" "}
+                <span className="text-xs font-sans font-normal text-kaktus-muted">
+                  poin
+                </span>
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Voucher Aktif */}
+        {activeRedemptions.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-serif text-lg font-semibold text-kaktus-text">
+              Voucher aktif Anda
+            </h2>
+            <div className="space-y-2">
+              {activeRedemptions.map((v) => (
+                <Card key={v.id}>
+                  <CardContent className="p-4 flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      <Ticket className="h-4 w-4 text-kaktus-green shrink-0" />
+                      <div>
+                        <p className="text-xs font-semibold text-kaktus-text">
+                          {v.tier.name}
+                        </p>
+                        <p className="text-[11px] font-mono text-kaktus-green">
+                          {v.code}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant="success">AKTIF</Badge>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Tukar Poin */}
+        <section className="space-y-3">
+          <h2 className="font-serif text-[22px] font-semibold text-kaktus-text">
+            Tukar poin
+          </h2>
+          <div className="space-y-3">
+            {tiers.map((tier) => (
+              <Card key={tier.id}>
+                <CardContent className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <h3 className="font-serif text-base font-semibold text-kaktus-text">
+                        {tier.name}
+                      </h3>
+                      <p className="text-xs text-kaktus-muted">
+                        Potongan biaya ruangan {formatRupiah(tier.value)}
+                      </p>
+                    </div>
+                    <Badge variant="muted">{tier.pointCost} poin</Badge>
+                  </div>
+
+                  <RedeemVoucherButton
+                    tierId={tier.id}
+                    tierName={tier.name}
+                    pointCost={tier.pointCost}
+                    disabled={pointsBalance < tier.pointCost}
+                  />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
+        {/* Riwayat Poin */}
+        <section className="space-y-3">
+          <h2 className="font-serif text-[22px] font-semibold text-kaktus-text">
+            Riwayat poin
+          </h2>
+          {ledger.length === 0 ? (
+            <p className="text-xs text-kaktus-muted">
+              Belum ada aktivitas poin.
+            </p>
+          ) : (
+            <div className="space-y-2.5">
+              {ledger.map((entry) => {
+                const isPositive = entry.delta > 0;
+                return (
+                  <div
+                    key={entry.id}
+                    className="flex items-start justify-between gap-2 text-xs py-1.5 border-b border-kaktus-border/50 last:border-0"
+                  >
+                    <div className="space-y-0.5">
+                      <p className="text-kaktus-text">
+                        {formatJakartaDate(entry.createdAt)} ·{" "}
+                        {entry.note ?? entry.reason}
+                      </p>
+                    </div>
+                    <span
+                      className={
+                        isPositive
+                          ? "font-semibold text-kaktus-green shrink-0"
+                          : "font-semibold text-kaktus-danger shrink-0"
+                      }
+                    >
+                      {isPositive
+                        ? `${entry.delta} poin masuk`
+                        : `${Math.abs(entry.delta)} poin keluar`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <LogoutButton />
+      </div>
+    </div>
+  );
+}

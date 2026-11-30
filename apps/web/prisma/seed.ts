@@ -473,6 +473,82 @@ async function main() {
   ];
   const durations = [4, 8];
 
+  // ---------------------------------------------------------------------------
+  // 4a. CREATE ROOM CONFIGURATIONS (Dynamic Room Combinations)
+  // ---------------------------------------------------------------------------
+  const roomConfigsData = [
+    {
+      name: "Saguaro Room",
+      rooms: ["saguaro"],
+      capacity: 12,
+      description: "Small Meeting Room, kapasitas 12 orang",
+    },
+    {
+      name: "Parodia Room",
+      rooms: ["parodia"],
+      capacity: 12,
+      description: "Small Meeting Room, kapasitas 12 orang",
+    },
+    {
+      name: "Opuntia Room",
+      rooms: ["opuntia"],
+      capacity: 12,
+      description: "Small Meeting Room, kapasitas 12 orang",
+    },
+    {
+      name: "Medium Meeting Configuration",
+      rooms: ["saguaro", "parodia"],
+      capacity: 24,
+      description: "Gabungan Saguaro + Parodia (40 m²)",
+    },
+    {
+      name: "Large Meeting Configuration",
+      rooms: ["saguaro", "parodia", "opuntia"],
+      capacity: 36,
+      description: "Gabungan Saguaro + Parodia + Opuntia (60 m²)",
+    },
+    {
+      name: "Grand Kaktus Room Configuration",
+      rooms: ["gkr"],
+      capacity: 32,
+      description: "Ruang event multi guna, kapasitas 32 orang",
+    },
+  ];
+
+  const configByName = new Map<string, { id: string }>();
+  for (const cfg of roomConfigsData) {
+    const roomIds = cfg.rooms.map((slug) => roomBySlug.get(slug)!.id);
+    const config = await prisma.roomConfiguration.upsert({
+      where: { name: cfg.name },
+      update: {
+        totalCapacity: cfg.capacity,
+        description: cfg.description,
+        isActive: true,
+      },
+      create: {
+        name: cfg.name,
+        totalCapacity: cfg.capacity,
+        description: cfg.description,
+        isActive: true,
+        items: {
+          create: roomIds.map((roomId) => ({ roomId })),
+        },
+      },
+    });
+    configByName.set(cfg.name, config);
+  }
+  console.log(`🏗️  Seeded ${roomConfigsData.length} room configurations`);
+
+  // Map space labels to config names
+  const spaceToConfig = new Map<string, string>([
+    ["Saguaro Room", "Saguaro Room"],
+    ["Parodia Room", "Parodia Room"],
+    ["Opuntia Room", "Opuntia Room"],
+    ["Medium Meeting Room", "Medium Meeting Configuration"],
+    ["Large Meeting Room", "Large Meeting Configuration"],
+    ["Grand Kaktus Room (GKR)", "Grand Kaktus Room Configuration"],
+  ]);
+
   const packagesData: {
     name: string;
     type: PackageType;
@@ -481,9 +557,11 @@ async function main() {
     serviceChargePercent: number;
     description: string;
     rooms: string[];
+    configName?: string;
   }[] = [];
 
   for (const sp of spaces) {
+    const configName = spaceToConfig.get(sp.label);
     durations.forEach((hours, i) => {
       packagesData.push({
         name: `${sp.label} - Venue Only ${hours} Jam`,
@@ -495,6 +573,7 @@ async function main() {
           `${sp.info} Hanya sewa ruangan (tanpa wajib beli F&B), boleh membawa konsumsi dari luar ` +
           `(bukan coffeeshop lain). Bonus: free voucher 10% (sejumlah audience), free mineral/infused water (opsi), free candies.`,
         rooms: sp.rooms,
+        configName,
       });
       packagesData.push({
         name: `${sp.label} - F&B Inclusive ${hours} Jam`,
@@ -507,6 +586,7 @@ async function main() {
           `Order via kasir (minuman self pick up, makanan diantar ke ruangan). Tidak boleh membawa F&B dari luar. Free candies. ` +
           `Order F&B via WA dan minta pengantaran: minimal +5% service.`,
         rooms: sp.rooms,
+        configName,
       });
       packagesData.push({
         name: `${sp.label} - Meeting+ ${hours} Jam`,
@@ -519,22 +599,26 @@ async function main() {
           `Minimal belanja F&B Rp ${sp.fnb[i].toLocaleString("id-ID")} + service 10%, tanpa biaya sewa ruangan. ` +
           `Free mineral/infused water (opsi) dan free candies. Tidak boleh membawa F&B dari luar.`,
         rooms: sp.rooms,
+        configName,
       });
     });
   }
 
   for (const p of packagesData) {
-    const { rooms: roomSlugs, ...data } = p;
+    const { rooms: roomSlugs, configName, ...data } = p;
+    const configId = configName ? configByName.get(configName)?.id : undefined;
     await prisma.package.upsert({
       where: { name: p.name },
       update: {
         ...data,
         isActive: true,
+        roomConfigurationId: configId,
         rooms: { set: roomSlugs.map((slug) => ({ slug })) },
       },
       create: {
         ...data,
         isActive: true,
+        roomConfigurationId: configId,
         rooms: { connect: roomSlugs.map((slug) => ({ slug })) },
       },
     });

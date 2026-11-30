@@ -1,0 +1,54 @@
+import React from "react";
+import Link from "next/link";
+import { auth } from "@/lib/auth";
+import { AppHeader } from "@/components/shared/AppHeader";
+import { Button } from "@/components/ui/button";
+import { getBookingByCode } from "@/features/booking/queries/booking-queries";
+import { BookingDetailView } from "@/features/booking/components/BookingDetailView";
+
+export const dynamic = "force-dynamic";
+
+interface PageProps {
+  params: Promise<{ code: string }>;
+}
+
+export default async function BookingDetailPage({ params }: PageProps) {
+  const { code } = await params;
+  const [booking, session] = await Promise.all([
+    getBookingByCode(code),
+    auth(),
+  ]);
+
+  return (
+    <div className="min-h-screen bg-kaktus-bg">
+      <AppHeader
+        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightHref={session?.user ? "/profil" : "/login"}
+      />
+
+      {booking ? (
+        <BookingDetailView booking={booking} />
+      ) : (
+        <div className="px-6 py-12 text-center space-y-4">
+          <h1 className="font-serif text-2xl font-semibold text-kaktus-text">
+            Reservasi Tidak Ditemukan
+          </h1>
+          <p className="text-xs text-kaktus-muted">
+            Kode booking <span className="font-semibold">{code}</span> tidak
+            terdaftar di sistem kami.
+          </p>
+          <div className="pt-2 space-y-2">
+            <Link href="/reservasi/cek" className="block">
+              <Button variant="secondary" className="w-full">
+                Cek Kode Lain
+              </Button>
+            </Link>
+            <Link href="/reservasi" className="block">
+              <Button className="w-full">Buat Reservasi Baru</Button>
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,49 @@
+import { z } from "zod";
+
+export const createBookingSchema = z.object({
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal tidak valid (YYYY-MM-DD)"),
+  startHour: z.number().int().min(7).max(21),
+  durationHours: z.number().int().min(1).max(8),
+  roomIds: z.array(z.string().min(1)).min(1, "Pilih minimal 1 ruangan"),
+  packageId: z.string().min(1).optional(),
+  guestCount: z.number().int().min(1).max(500).optional(),
+  addons: z
+    .array(
+      z.object({
+        addonId: z.string().min(1),
+        quantity: z.number().int().min(1).max(100).default(1),
+      }),
+    )
+    .default([]),
+  guestName: z
+    .string()
+    .trim()
+    .min(2, "Nama lengkap minimal 2 karakter")
+    .max(100, "Nama terlalu panjang"),
+  guestPhone: z
+    .string()
+    .trim()
+    .min(9, "Nomor WhatsApp minimal 9 digit")
+    .max(20, "Nomor WhatsApp terlalu panjang"),
+  guestEmail: z
+    .string()
+    .trim()
+    .email("Format email tidak valid")
+    .optional()
+    .or(z.literal("")),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export type CreateBookingInput = z.infer<typeof createBookingSchema>;
+
+export const lookupBookingSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .min(4, "Masukkan kode booking yang valid (contoh: BK-8842)"),
+});
+
+export type LookupBookingInput = z.infer<typeof lookupBookingSchema>;

@@ -1,0 +1,101 @@
+import { BookingEventType, BookingStatus, Prisma } from "@prisma/client";
+import { db } from "@/lib/db";
+
+export function getEffectiveBookingStatus(
+  status: BookingStatus,
+  holdExpiresAt: Date | null,
+  now: Date = new Date(),
+): BookingStatus {
+  if (
+    status === BookingStatus.HOLD &&
+    holdExpiresAt &&
+    holdExpiresAt.getTime() <= now.getTime()
+  ) {
+    return BookingStatus.EXPIRED;
+  }
+  return status;
+}
+
+async function releaseExpiredIds(tx: Prisma.TransactionClient, ids: string[]) {
+  if (!ids.length) return;
+  await tx.bookingRoom.updateMany({
+    where: { bookingId: { in: ids }, isActive: true },
+    data: { isActive: false },
+  });
+  await tx.bookingEvent.createMany({
+    data: ids.map((bookingId) => ({
+      bookingId,
+      type: BookingEventType.EXPIRED,
+      note: "Batas waktu HOLD 45 menit telah berakhir",
+    })),
+  });
+}
+
+export async function expireDueHolds(limit = 500): Promise<number> {
+  const setting = await db.systemSetting.findUnique({
+    where: { key: "auto_cancel_expired_holds" },
+    select: { value: true },
+  });
+  if (setting?.value === "false") return 0;
+
+  return db.$transaction(async (tx) => {
+    const expired = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "Booking"
+      SET status = 'EXPIRED'::"BookingStatus", "updatedAt" = NOW()
+      WHERE id IN (
+        SELECT id FROM "Booking"
+        WHERE status = 'HOLD'::"BookingStatus"
+          AND "holdExpiresAt" < NOW()
+        ORDER BY "holdExpiresAt" ASC
+        LIMIT ${limit}
+      )
+      RETURNING id
+    `;
+    const ids = expired.map((row) => row.id);
+    await releaseExpiredIds(tx, ids);
+    return ids.length;
+  });
+}
+
+export async function expireBookingIfDue(bookingId: string): Promise<boolean> {
+  return db.$transaction(async (tx) => {
+    const expired = await tx.$queryRaw<{ id: string }[]>`
+      UPDATE "Booking"
+      SET status = 'EXPIRED'::"BookingStatus", "updatedAt" = NOW()
+      WHERE id = ${bookingId}
+        AND status = 'HOLD'::"BookingStatus"
+        AND "holdExpiresAt" < NOW()
+      RETURNING id
+    `;
+    const ids = expired.map((row) => row.id);
+    await releaseExpiredIds(tx, ids);
+    return ids.length > 0;
+  });
+}
+
+export async function releaseExpiredHoldsForSlot(
+  tx: Prisma.TransactionClient,
+  roomIds: string[],
+  startsAt: Date,
+  endsAt: Date,
+): Promise<number> {
+  if (!roomIds.length) return 0;
+  const expired = await tx.$queryRaw<{ id: string }[]>`
+    UPDATE "Booking" b
+    SET status = 'EXPIRED'::"BookingStatus", "updatedAt" = NOW()
+    WHERE b.status = 'HOLD'::"BookingStatus"
+      AND b."holdExpiresAt" < NOW()
+      AND EXISTS (
+        SELECT 1 FROM "BookingRoom" br
+        WHERE br."bookingId" = b.id
+          AND br."isActive" = true
+          AND br."roomId" IN (${Prisma.join(roomIds)})
+          AND br."startsAt" < ${endsAt}
+          AND br."endsAt" > ${startsAt}
+      )
+    RETURNING b.id
+  `;
+  const ids = expired.map((row) => row.id);
+  await releaseExpiredIds(tx, ids);
+  return ids.length;
+}

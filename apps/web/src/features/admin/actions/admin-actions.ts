@@ -1,0 +1,565 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { randomBytes } from "crypto";
+import {
+  BookingEventType,
+  BookingStatus,
+  PaymentStatus,
+  Role,
+} from "@prisma/client";
+import { z } from "zod";
+import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
+import { isOverlapError } from "@/lib/prisma-errors";
+import {
+  expireBookingIfDue,
+  releaseExpiredHoldsForSlot,
+} from "@/features/booking/services/hold-expiry";
+import { auth } from "@/lib/auth";
+import { db } from "@/lib/db";
+
+const statusSchema = z.object({
+  bookingId: z.string().min(1),
+  status: z.enum(["CONFIRMED", "CANCELLED", "COMPLETED"]),
+});
+
+async function requireAdmin() {
+  const session = await auth();
+  if (!session?.user?.id || session.user.role !== Role.ADMIN)
+    throw new Error("Akses admin diperlukan.");
+  return session.user.id;
+}
+
+export async function createWorkerShiftAction(input: {
+  workerId: string;
+  roomId?: string | null;
+  shiftName: string;
+  startsAt: Date;
+  endsAt: Date;
+  notes?: string;
+}) {
+  await requireAdmin();
+  if (input.startsAt >= input.endsAt)
+    return { success: false as const, error: "Waktu shift tidak valid." };
+
+  try {
+    const shift = await db.$transaction(async (tx) => {
+      if (input.roomId) {
+        const overlapping = await tx.workerShift.findFirst({
+          where: {
+            roomId: input.roomId,
+            OR: [
+              {
+                startsAt: { lt: input.endsAt },
+                endsAt: { gt: input.startsAt },
+              },
+            ],
+          },
+        });
+        if (overlapping) {
+          throw new Error(
+            `Shift bentrok dengan jadwal ${overlapping.shiftName}.`,
+          );
+        }
+      }
+      return await tx.workerShift.create({
+        data: {
+          workerId: input.workerId,
+          roomId: input.roomId || null,
+          shiftName: input.shiftName,
+          startsAt: input.startsAt,
+          endsAt: input.endsAt,
+          notes: input.notes,
+        },
+      });
+    });
+    revalidatePath("/admin/jadwal");
+    return { success: true as const, shift };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Shift gagal dibuat.",
+    };
+  }
+}
+
+export async function updateBookingStatusAction(input: {
+  bookingId: string;
+  status: "CONFIRMED" | "CANCELLED" | "COMPLETED";
+}) {
+  const adminId = await requireAdmin();
+  const parsed = statusSchema.safeParse(input);
+  if (!parsed.success)
+    return {
+      success: false as const,
+      error: "Data perubahan status tidak valid.",
+    };
+
+  try {
+    if (parsed.data.status === "CONFIRMED") {
+      const expired = await expireBookingIfDue(parsed.data.bookingId);
+      if (expired)
+        throw new Error(
+          "Waktu HOLD sudah berakhir dan tidak dapat dikonfirmasi.",
+        );
+    }
+    await db.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({
+        where: { id: parsed.data.bookingId },
+        include: {
+          payments: { orderBy: { createdAt: "desc" }, take: 1 },
+          points: true,
+          redemption: true,
+        },
+      });
+      if (!booking) throw new Error("Reservasi tidak ditemukan.");
+      if (booking.status === BookingStatus.EXPIRED)
+        throw new Error(
+          "Waktu HOLD sudah berakhir dan tidak dapat dikonfirmasi.",
+        );
+      if (
+        booking.status !== BookingStatus.HOLD &&
+        booking.status !== BookingStatus.CONFIRMED &&
+        booking.status !== BookingStatus.COMPLETED
+      )
+        throw new Error("Status reservasi tidak dapat diubah.");
+      if (
+        parsed.data.status === "CONFIRMED" &&
+        booking.status !== BookingStatus.HOLD
+      )
+        throw new Error("Hanya reservasi HOLD yang dapat dikonfirmasi.");
+      if (
+        parsed.data.status === "COMPLETED" &&
+        booking.status !== BookingStatus.CONFIRMED
+      )
+        throw new Error("Hanya reservasi CONFIRMED yang dapat diselesaikan.");
+
+      await tx.booking.update({
+        where: { id: booking.id },
+        data: {
+          status: parsed.data.status,
+          ...(parsed.data.status === "CONFIRMED"
+            ? { confirmedById: adminId }
+            : {}),
+        },
+      });
+
+      if (parsed.data.status === "CONFIRMED" && booking.payments[0]) {
+        await tx.payment.update({
+          where: { id: booking.payments[0].id },
+          data: {
+            status: PaymentStatus.PAID,
+            paidAt: new Date(),
+            confirmedById: adminId,
+          },
+        });
+      }
+
+      if (parsed.data.status === "CANCELLED") {
+        // Deaktifkan ruangan yang dipesan
+        await tx.bookingRoom.updateMany({
+          where: { bookingId: booking.id },
+          data: { isActive: false },
+        });
+
+        // Reversal poin jika ada
+        if (booking.userId && booking.points.length > 0) {
+          const totalPointsEarned = booking.points
+            .filter((p) => p.delta > 0)
+            .reduce((sum, p) => sum + p.delta, 0);
+
+          if (totalPointsEarned > 0) {
+            await tx.pointLedger.create({
+              data: {
+                userId: booking.userId,
+                bookingId: booking.id,
+                delta: -totalPointsEarned,
+                reason: "ADJUSTMENT",
+                note: `Pembatalan reservasi ${booking.code}`,
+              },
+            });
+          }
+        }
+
+        // Reaktivasi voucher jika ada
+        if (booking.redemptionId) {
+          await tx.voucherRedemption.update({
+            where: { id: booking.redemptionId },
+            data: { status: "ACTIVE", usedAt: null },
+          });
+
+          // Reversal poin dari voucher redemption
+          if (booking.userId) {
+            const voucherPoints = booking.points
+              .filter(
+                (p) => p.redemptionId === booking.redemptionId && p.delta < 0,
+              )
+              .reduce((sum, p) => sum + p.delta, 0);
+
+            if (voucherPoints !== 0) {
+              await tx.pointLedger.create({
+                data: {
+                  userId: booking.userId,
+                  redemptionId: booking.redemptionId,
+                  delta: -voucherPoints,
+                  reason: "ADJUSTMENT",
+                  note: `Pembatalan penggunaan voucher pada reservasi ${booking.code}`,
+                },
+              });
+            }
+          }
+        }
+
+        // Update payment status ke FAILED jika ada payment PENDING
+        if (
+          booking.payments[0] &&
+          booking.payments[0].status === PaymentStatus.PENDING
+        ) {
+          await tx.payment.update({
+            where: { id: booking.payments[0].id },
+            data: { status: PaymentStatus.FAILED },
+          });
+        }
+      }
+
+      // Pemberian poin otomatis jika booking COMPLETED
+      if (parsed.data.status === "COMPLETED" && booking.userId) {
+        // Cek apakah poin sudah pernah diberikan (idempotent)
+        const existingPoints = await tx.pointLedger.findFirst({
+          where: {
+            bookingId: booking.id,
+            reason: "BOOKING_COMPLETED",
+          },
+        });
+
+        if (!existingPoints) {
+          // Ambil pengaturan multiplier poin
+          const pointsSetting = await tx.systemSetting.findUnique({
+            where: { key: "points_multiplier_idr" },
+            select: { value: true },
+          });
+          const multiplier =
+            parseInt(pointsSetting?.value ?? "10000", 10) || 10000;
+          const pointsEarned = Math.floor(booking.total / multiplier);
+
+          if (pointsEarned > 0) {
+            await tx.pointLedger.create({
+              data: {
+                userId: booking.userId,
+                bookingId: booking.id,
+                delta: pointsEarned,
+                reason: "BOOKING_COMPLETED",
+                note: `Poin reward penyelesaian reservasi ${booking.code}`,
+              },
+            });
+          }
+        }
+      }
+
+      await tx.bookingEvent.create({
+        data: {
+          bookingId: booking.id,
+          actorId: adminId,
+          type:
+            parsed.data.status === "CONFIRMED"
+              ? BookingEventType.CONFIRMED
+              : parsed.data.status === "CANCELLED"
+                ? BookingEventType.CANCELLED
+                : BookingEventType.COMPLETED,
+          note:
+            parsed.data.status === "CONFIRMED"
+              ? "Pembayaran dikonfirmasi admin"
+              : parsed.data.status === "CANCELLED"
+                ? "Reservasi dibatalkan admin"
+                : "Reservasi telah diselesaikan",
+        },
+      });
+    });
+    revalidatePath("/admin");
+    revalidatePath("/admin/reservasi");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Perubahan reservasi gagal.",
+    };
+  }
+}
+
+const manualBookingSchema = z.object({
+  guestName: z.string().trim().min(2).max(100),
+  guestPhone: z.string().trim().min(9).max(20),
+  guestEmail: z.union([z.literal(""), z.string().email()]).optional(),
+  roomId: z.string().min(1),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startsAt: z.string().regex(/^\d{2}:\d{2}$/),
+  endsAt: z.string().regex(/^\d{2}:\d{2}$/),
+  total: z.coerce.number().int().nonnegative(),
+  notes: z.string().max(500).optional(),
+});
+
+export async function createManualBookingAction(
+  input: z.input<typeof manualBookingSchema>,
+) {
+  const adminId = await requireAdmin();
+  const parsed = manualBookingSchema.safeParse(input);
+  if (!parsed.success)
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Data booking tidak valid.",
+    };
+  const data = parsed.data;
+  const startsAt = new Date(`${data.date}T${data.startsAt}:00+07:00`);
+  const endsAt = new Date(`${data.date}T${data.endsAt}:00+07:00`);
+  if (
+    !Number.isFinite(startsAt.getTime()) ||
+    !Number.isFinite(endsAt.getTime()) ||
+    endsAt <= startsAt ||
+    startsAt <= new Date()
+  ) {
+    return {
+      success: false as const,
+      error: "Rentang waktu booking tidak valid atau sudah lewat.",
+    };
+  }
+
+  try {
+    const booking = await db.$transaction(async (tx) => {
+      const room = await tx.room.findFirst({
+        where: { id: data.roomId, isActive: true, isBookable: true },
+      });
+      if (!room) throw new Error("Ruangan tidak tersedia.");
+      await releaseExpiredHoldsForSlot(tx, [room.id], startsAt, endsAt);
+      const overlap = await tx.bookingRoom.findFirst({
+        where: {
+          roomId: room.id,
+          isActive: true,
+          startsAt: { lt: endsAt },
+          endsAt: { gt: startsAt },
+          booking: {
+            OR: [
+              { status: BookingStatus.CONFIRMED },
+              { status: BookingStatus.HOLD, holdExpiresAt: { gt: new Date() } },
+            ],
+          },
+        },
+      });
+      if (overlap)
+        throw new Error(
+          "Ruangan sudah memiliki reservasi pada waktu tersebut.",
+        );
+      const booking = await tx.booking.create({
+        data: {
+          code: generateBookingCode(5),
+          guestName: data.guestName,
+          guestPhone: data.guestPhone,
+          guestEmail: data.guestEmail || null,
+          date: new Date(`${data.date}T00:00:00Z`),
+          startsAt,
+          endsAt,
+          status: BookingStatus.CONFIRMED,
+          roomSubtotal: data.total,
+          addonSubtotal: 0,
+          discount: 0,
+          total: data.total,
+          notes: data.notes || "Booking offline oleh admin",
+          confirmedById: adminId,
+          rooms: {
+            create: { roomId: room.id, startsAt, endsAt, isActive: true },
+          },
+          payments: {
+            create: {
+              invoiceNumber: generateInvoiceNumber(new Date()),
+              amount: data.total,
+              method: "OFFLINE",
+              status: PaymentStatus.PAID,
+              paidAt: new Date(),
+              confirmedById: adminId,
+            },
+          },
+          events: {
+            create: {
+              type: BookingEventType.CONFIRMED,
+              actorId: adminId,
+              note: "Booking offline dibuat admin",
+            },
+          },
+        },
+      });
+      return booking;
+    });
+    revalidatePath("/admin");
+    revalidatePath("/admin/reservasi");
+    return { success: true as const, code: booking.code };
+  } catch (error) {
+    if (isOverlapError(error)) {
+      return {
+        success: false as const,
+        error: "Slot ruangan baru saja diambil. Pilih waktu/ruangan lain.",
+      };
+    }
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Booking manual gagal.",
+    };
+  }
+}
+
+const settingSchema = z.object({
+  key: z.string().min(1).max(100),
+  value: z.string().max(500),
+});
+
+export async function updateSystemSettingAction(input: {
+  key: string;
+  value: string;
+}) {
+  await requireAdmin();
+  const parsed = settingSchema.safeParse(input);
+  if (!parsed.success)
+    return { success: false as const, error: "Pengaturan tidak valid." };
+  await db.systemSetting.update({
+    where: { key: parsed.data.key },
+    data: { value: parsed.data.value },
+  });
+  revalidatePath("/admin/pengaturan");
+  return { success: true as const };
+}
+
+const saleSchema = z.object({
+  customerName: z.string().trim().max(100).optional(),
+  customerPhone: z.string().trim().max(20).optional(),
+  paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER"]),
+  items: z
+    .array(
+      z.object({
+        menuItemId: z.string().min(1),
+        quantity: z.number().int().min(1).max(100),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+
+export async function createSaleAction(input: z.input<typeof saleSchema>) {
+  const adminId = await requireAdmin();
+  const parsed = saleSchema.safeParse(input);
+  if (!parsed.success)
+    return { success: false as const, error: "Data transaksi tidak valid." };
+  const phone = parsed.data.customerPhone?.replace(/[^0-9+]/g, "") ?? "";
+  try {
+    const sale = await db.$transaction(async (tx) => {
+      const menuItems = await tx.menuItem.findMany({
+        where: {
+          id: { in: parsed.data.items.map((item) => item.menuItemId) },
+          isAvailable: true,
+        },
+      });
+      if (menuItems.length !== parsed.data.items.length)
+        throw new Error("Menu tidak tersedia atau sudah berubah.");
+      const menuById = new Map(menuItems.map((item) => [item.id, item]));
+      const items = parsed.data.items.map((item) => {
+        const menu = menuById.get(item.menuItemId);
+        if (!menu) throw new Error("Menu tidak ditemukan.");
+        return {
+          menuItemId: menu.id,
+          itemName: menu.name,
+          quantity: item.quantity,
+          unitPrice: menu.price,
+          subtotal: menu.price * item.quantity,
+        };
+      });
+      const member = phone
+        ? await tx.user.findFirst({
+            where: { phone, role: Role.MEMBER, isActive: true },
+            select: { id: true, name: true },
+          })
+        : null;
+      const receiptNumber = `POS-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(3).toString("hex").toUpperCase()}`;
+      return tx.sale.create({
+        data: {
+          receiptNumber,
+          memberId: member?.id ?? null,
+          customerName:
+            parsed.data.customerName?.trim() || member?.name || null,
+          customerPhone: phone || null,
+          total: items.reduce((sum, item) => sum + item.subtotal, 0),
+          paymentMethod: parsed.data.paymentMethod,
+          createdById: adminId,
+          items: { create: items },
+        },
+        select: { receiptNumber: true },
+      });
+    });
+    revalidatePath("/admin/kasir");
+    revalidatePath("/admin/transaksi");
+    return { success: true as const, receiptNumber: sale.receiptNumber };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Transaksi gagal disimpan.",
+    };
+  }
+}
+
+export async function setReviewPublishedAction(input: {
+  reviewId: string;
+  published: boolean;
+}) {
+  await requireAdmin();
+  const parsed = z
+    .object({ reviewId: z.string().min(1), published: z.boolean() })
+    .safeParse(input);
+  if (!parsed.success)
+    return { success: false as const, error: "Data ulasan tidak valid." };
+  await db.review.update({
+    where: { id: parsed.data.reviewId },
+    data: { isPublished: parsed.data.published },
+  });
+  revalidatePath("/admin/ulasan");
+  return { success: true as const };
+}
+
+export async function verifyMonitoringReportAction(reportId: string) {
+  const adminId = await requireAdmin();
+  const parsed = z.string().min(1).safeParse(reportId);
+  if (!parsed.success)
+    return { success: false as const, error: "Laporan tidak valid." };
+  await db.monitoringReport.update({
+    where: { id: parsed.data },
+    data: { verifiedById: adminId, verifiedAt: new Date() },
+  });
+  revalidatePath("/admin/monitoring");
+  revalidatePath("/admin");
+  return { success: true as const };
+}
+
+export async function updateValidationConfigAction(input: {
+  key: string;
+  label: string;
+}) {
+  await requireAdmin();
+  const parsed = z
+    .object({ key: z.string().min(1), label: z.string().min(1) })
+    .safeParse(input);
+  if (!parsed.success)
+    return { success: false as const, error: "Data konfigurasi tidak valid." };
+
+  try {
+    await db.validationConfig.upsert({
+      where: { key: parsed.data.key },
+      create: { key: parsed.data.key, label: parsed.data.label },
+      update: { label: parsed.data.label },
+    });
+    revalidatePath("/admin/pengaturan");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Update konfigurasi gagal.",
+    };
+  }
+}

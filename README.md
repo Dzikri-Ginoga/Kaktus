@@ -179,6 +179,29 @@ kaktus-coffee/
 
 ---
 
+## Cron Auto-Expire HOLD
+
+Endpoint portabel:
+
+```text
+GET|POST /api/cron/expire-holds
+Authorization: Bearer <CRON_SECRET>
+```
+
+Isi `CRON_SECRET` di `apps/web/.env`, lalu panggil dari scheduler eksternal setiap 1–5 menit.
+
+VPS (crontab):
+
+```bash
+*/5 * * * * curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://domain-anda/api/cron/expire-holds
+```
+
+Vercel Pro: gunakan Cron Jobs dengan jadwal `*/5 * * * *`. Vercel Hobby hanya mendukung cron harian, jadi gunakan cron-job.org atau scheduler eksternal. Di cron-job.org, set method GET dan header `Authorization: Bearer <CRON_SECRET>`.
+
+Endpoint mengembalikan `401` jika secret salah, `503` jika `CRON_SECRET` belum diatur, dan `{ "ok": true, "expired": n }` saat berhasil. HOLD kedaluwarsa tetap tampil `EXPIRED` saat dibaca walau cron terlambat.
+
+---
+
 ## Dokumentasi Terkait
 
 - [Arsitektur Sistem](docs/architecture.md)

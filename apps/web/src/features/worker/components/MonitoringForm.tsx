@@ -1,0 +1,255 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Loader2,
+  Upload,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input, Label, Textarea } from "@/components/ui/input";
+import {
+  createMonitoringReportAction,
+  validateRoomTokenAction,
+} from "@/features/worker/actions/worker-actions";
+import { QrScanner } from "@/features/worker/components/QrScanner";
+import {
+  WORKER_STATUS_LABEL,
+  workerStatusClass,
+} from "@/features/worker/status";
+
+type Validation =
+  | { success: true; room: { id: string; name: string }; status: string }
+  | { success: false; error: string };
+
+const OPTIONS = {
+  cleanlinessStatus: [
+    ["bersih", "Bersih"],
+    ["perlu_dibersihkan", "Perlu dibersihkan"],
+  ],
+  furnitureStatus: [
+    ["rapi", "Rapi"],
+    ["perlu_dirapikan", "Perlu dirapikan"],
+  ],
+  outletsStatus: [
+    ["normal", "Normal"],
+    ["rusak", "Bermasalah"],
+  ],
+  acStatus: [
+    ["dingin", "Dingin"],
+    ["tidak_dingin", "Tidak dingin"],
+  ],
+  plantsStatus: [
+    ["segar", "Segar"],
+    ["perlu_perawatan", "Perlu perawatan"],
+  ],
+} as const;
+
+const LABELS: Record<string, string> = {
+  cleanlinessStatus: "Kebersihan",
+  furnitureStatus: "Furnitur",
+  outletsStatus: "Stopkontak",
+  acStatus: "AC",
+  plantsStatus: "Tanaman",
+};
+
+export function MonitoringForm({
+  initialToken,
+  initialVia,
+  initialValidation,
+}: {
+  initialToken?: string;
+  initialVia?: "qr" | "manual";
+  initialValidation?: Validation;
+}) {
+  const [token, setToken] = useState(initialToken ?? "");
+  const [via, setVia] = useState<"qr" | "manual">(initialVia ?? "manual");
+  const [roomName, setRoomName] = useState(
+    initialValidation?.success ? initialValidation.room.name : "",
+  );
+  const [status, setStatus] = useState(
+    initialValidation?.success ? initialValidation.status : "",
+  );
+  const [tokenError, setTokenError] = useState(
+    initialValidation && !initialValidation.success
+      ? initialValidation.error
+      : "",
+  );
+  const [checking, setChecking] = useState(false);
+  const [beforePhoto, setBeforePhoto] = useState<File | null>(null);
+  const [afterPhoto, setAfterPhoto] = useState<File | null>(null);
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const handleToken = async (value: string, source: "qr" | "manual") => {
+    setToken(value);
+    setVia(source);
+    setRoomName("");
+    setStatus("");
+    setTokenError("");
+    setChecking(true);
+    const response = await validateRoomTokenAction(value);
+    setChecking(false);
+    if (!response.success) {
+      setToken("");
+      setTokenError(response.error);
+      return;
+    }
+    setRoomName(response.room.name);
+    setStatus(response.status);
+  };
+
+  const submit = (formData: FormData) => {
+    if (!roomName) {
+      setTokenError("Validasi kode ruangan terlebih dahulu.");
+      return;
+    }
+    setResult(null);
+    const data = formData;
+    data.set("roomToken", token);
+    data.set("via", via);
+    if (beforePhoto) data.set("beforePhoto", beforePhoto);
+    if (afterPhoto) data.set("afterPhoto", afterPhoto);
+    startTransition(async () => {
+      const response = await createMonitoringReportAction(data);
+      if (!response.success) {
+        setResult({ ok: false, text: response.error });
+        return;
+      }
+      setResult({
+        ok: true,
+        text: `Laporan tersimpan: ${WORKER_STATUS_LABEL[response.status] ?? response.status}.`,
+      });
+      formRef.current?.reset();
+      setBeforePhoto(null);
+      setAfterPhoto(null);
+    });
+  };
+
+  return (
+    <form ref={formRef} action={submit} className="space-y-5">
+      <div className="space-y-3">
+        <Label>QR atau kode ruangan *</Label>
+        {token ? (
+          <div className="space-y-2 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3">
+            <p className="text-sm font-semibold">
+              {roomName || "Memvalidasi..."}
+            </p>
+            <p className="break-all font-mono text-[11px] text-kaktus-muted">
+              {token}
+            </p>
+            {status && (
+              <p
+                className={`rounded-lg border p-2 text-xs ${workerStatusClass(status)}`}
+              >
+                {WORKER_STATUS_LABEL[status] ?? status}
+              </p>
+            )}
+            <button
+              type="button"
+              className="text-xs font-semibold text-kaktus-green underline"
+              onClick={() => {
+                setToken("");
+                setRoomName("");
+                setStatus("");
+              }}
+            >
+              Ganti kode
+            </button>
+          </div>
+        ) : (
+          <QrScanner
+            onToken={(value, source) => void handleToken(value, source)}
+          />
+        )}
+        {checking && (
+          <p className="flex items-center gap-2 text-xs text-kaktus-muted">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Memvalidasi...
+          </p>
+        )}
+        {tokenError && (
+          <p className="flex gap-2 rounded-xl border border-kaktus-danger/30 bg-kaktus-danger-dark p-3 text-xs text-kaktus-danger">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {tokenError}
+          </p>
+        )}
+      </div>
+      {Object.entries(OPTIONS).map(([key, choices]) => (
+        <div key={key} className="space-y-2">
+          <Label>{LABELS[key]}</Label>
+          <select
+            name={key}
+            defaultValue={choices[0][0]}
+            className="flex h-12 w-full rounded-xl border border-kaktus-border bg-kaktus-surface-alt px-3 text-sm text-kaktus-text"
+          >
+            {choices.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
+      <div className="space-y-3">
+        <Label>Bukti foto (Sebelum &amp; Sesudah sesi)</Label>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt text-xs text-kaktus-muted hover:text-kaktus-text">
+            <Upload className="h-4 w-4" />
+            {beforePhoto ? `Sebelum: ${beforePhoto.name}` : "Foto Sebelum Sesi"}
+            <Input
+              className="hidden"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              onChange={(e) => setBeforePhoto(e.target.files?.[0] ?? null)}
+            />
+          </label>
+          <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt text-xs text-kaktus-muted hover:text-kaktus-text">
+            <Upload className="h-4 w-4" />
+            {afterPhoto ? `Sesudah: ${afterPhoto.name}` : "Foto Sesudah Sesi"}
+            <Input
+              className="hidden"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
+            />
+          </label>
+        </div>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="notes">Catatan</Label>
+        <Textarea
+          id="notes"
+          name="notes"
+          maxLength={1000}
+          placeholder="Temuan atau tindakan yang dilakukan"
+        />
+      </div>
+      {result && (
+        <p
+          className={`rounded-xl p-3 text-xs ${result.ok ? "bg-kaktus-green-dark text-kaktus-green" : "bg-kaktus-danger-dark text-kaktus-danger"}`}
+        >
+          {result.ok && <CheckCircle2 className="mr-1 inline h-4 w-4" />}
+          {result.text}
+        </p>
+      )}
+      <Button type="submit" className="w-full" disabled={pending || !roomName}>
+        {pending ? (
+          "Menyimpan laporan..."
+        ) : (
+          <>
+            <Camera className="h-4 w-4" />
+            Simpan laporan
+          </>
+        )}
+      </Button>
+    </form>
+  );
+}

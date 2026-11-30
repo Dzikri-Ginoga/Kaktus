@@ -1,0 +1,194 @@
+import React from "react";
+import Link from "next/link";
+import { MessageCircle } from "lucide-react";
+import { BookingStatus } from "@prisma/client";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { BackButton } from "@/components/shared/BackButton";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
+import { HoldCountdown } from "./HoldCountdown";
+import {
+  formatJakartaDate,
+  formatJakartaTime,
+  formatBookingSlotRange,
+} from "@/lib/time";
+import { createBookingWhatsAppLink } from "@/lib/whatsapp";
+
+export interface BookingDetailProps {
+  booking: {
+    id: string;
+    code: string;
+    guestName: string;
+    guestPhone: string;
+    guestEmail: string | null;
+    startsAt: Date;
+    endsAt: Date;
+    status: BookingStatus;
+    holdExpiresAt: Date | null;
+    roomSubtotal: number;
+    addonSubtotal: number;
+    discount: number;
+    total: number;
+    rooms: Array<{
+      room: { id: string; name: string; capacity: number; hourlyRate: number };
+    }>;
+    addons: Array<{
+      unitPrice: number;
+      quantity: number;
+      addon: { id: string; name: string };
+    }>;
+    payments: Array<{
+      invoiceNumber: string;
+      status: string;
+    }>;
+  };
+}
+
+export function BookingDetailView({ booking }: BookingDetailProps) {
+  const roomNames = booking.rooms.map((r) => r.room.name);
+  const totalCapacity = booking.rooms.reduce(
+    (sum, r) => sum + r.room.capacity,
+    0,
+  );
+  const invoiceNumber = booking.payments[0]?.invoiceNumber;
+
+  const waLink = createBookingWhatsAppLink({
+    bookingCode: booking.code,
+    guestName: booking.guestName,
+    guestPhone: booking.guestPhone,
+    roomNames,
+    startsAt: booking.startsAt,
+    endsAt: booking.endsAt,
+    totalAmount: booking.total,
+    invoiceNumber,
+  });
+
+  const isHold = booking.status === BookingStatus.HOLD && booking.holdExpiresAt;
+  const isExpiredOrCancelled =
+    booking.status === BookingStatus.EXPIRED ||
+    booking.status === BookingStatus.CANCELLED;
+
+  return (
+    <div className="px-6 pb-8 pt-4 space-y-5">
+      <BackButton label="Kembali" />
+
+      <div className="space-y-2.5">
+        <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
+          {isHold ? "Slot Ditahan" : "Detail Reservasi"}
+        </h1>
+        <div>
+          <StatusBadge status={booking.status} />
+        </div>
+        <p className="font-serif text-[34px] font-semibold leading-tight text-kaktus-text tracking-tight">
+          {booking.code}
+        </p>
+      </div>
+
+      {/* Timer Card saat status HOLD */}
+      {isHold && booking.holdExpiresAt && (
+        <Card>
+          <CardContent className="p-4 space-y-2.5">
+            <h2 className="font-serif text-base font-semibold text-kaktus-text">
+              Selesaikan melalui WhatsApp
+            </h2>
+            <div className="py-1">
+              <HoldCountdown
+                holdExpiresAt={booking.holdExpiresAt.toISOString()}
+              />
+            </div>
+            <div className="text-xs text-kaktus-muted space-y-0.5">
+              <p>Sisa waktu penahanan slot</p>
+              <p>
+                Berakhir {formatJakartaDate(booking.holdExpiresAt)}, pukul{" "}
+                {formatJakartaTime(booking.holdExpiresAt)}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Info saat EXPIRED / CANCELLED */}
+      {isExpiredOrCancelled && (
+        <div className="rounded-[14px] border border-kaktus-danger/30 bg-kaktus-danger-dark p-4 text-xs text-kaktus-danger space-y-1">
+          <p className="font-semibold">
+            {booking.status === BookingStatus.EXPIRED
+              ? "Waktu penahanan slot (HOLD 45 menit) telah habis."
+              : "Reservasi ini telah dibatalkan."}
+          </p>
+          <p className="opacity-85">
+            Slot ruangan telah dilepas kembali dan dapat dipesan ulang.
+          </p>
+        </div>
+      )}
+
+      {/* Ringkasan Ruangan & Biaya */}
+      <Card>
+        <CardContent className="p-4 space-y-3">
+          <div className="space-y-1">
+            <h3 className="font-serif text-base font-semibold text-kaktus-text">
+              {roomNames.join(" + ")}
+            </h3>
+            <p className="text-xs text-kaktus-muted">
+              {formatBookingSlotRange(booking.startsAt, booking.endsAt)}
+            </p>
+            <p className="text-xs text-kaktus-muted">
+              Atas nama {booking.guestName} ({booking.guestPhone}) ·{" "}
+              {totalCapacity} orang
+            </p>
+          </div>
+
+          <div className="border-t border-kaktus-border pt-3">
+            <PriceBreakdown
+              roomSubtotal={booking.roomSubtotal}
+              addonSubtotal={booking.addonSubtotal}
+              discount={booking.discount}
+              total={booking.total}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* CTA WhatsApp untuk HOLD */}
+      {isHold && (
+        <div className="space-y-3">
+          <a
+            href={waLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block"
+          >
+            <Button type="button" className="w-full">
+              <MessageCircle className="h-4 w-4" />
+              Lanjut ke WhatsApp
+            </Button>
+          </a>
+          <p className="text-xs text-kaktus-green leading-relaxed">
+            Admin memandu pembayaran dan perubahan paket lewat WhatsApp.
+          </p>
+          <p className="text-xs text-kaktus-muted leading-relaxed">
+            Slot dilepas otomatis jika waktu HOLD habis. Reservasi dikonfirmasi
+            setelah pembayaran dicatat admin.
+          </p>
+        </div>
+      )}
+
+      {/* Aksi tambahan */}
+      <div className="space-y-2.5 pt-1">
+        {isExpiredOrCancelled ? (
+          <Link href="/reservasi" className="block">
+            <Button type="button" className="w-full">
+              Buat Reservasi Baru
+            </Button>
+          </Link>
+        ) : (
+          <Link href="/riwayat" className="block">
+            <Button type="button" variant="secondary" className="w-full">
+              Lihat Riwayat Reservasi
+            </Button>
+          </Link>
+        )}
+      </div>
+    </div>
+  );
+}
