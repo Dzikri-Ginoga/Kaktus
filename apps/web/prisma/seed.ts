@@ -515,6 +515,10 @@ async function main() {
     },
   ];
 
+  const roomBySlug = new Map(
+    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
+  );
+
   const configByName = new Map<string, { id: string }>();
   for (const cfg of roomConfigsData) {
     const roomIds = cfg.rooms.map((slug) => roomBySlug.get(slug)!.id);
@@ -1111,9 +1115,7 @@ async function main() {
   });
 
   // 7b. Ambil referensi master data
-  const roomBySlug = new Map(
-    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
-  );
+
   const addonByName = new Map(
     (await prisma.addon.findMany()).map((a) => [a.name, a] as const),
   );
