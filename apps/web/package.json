@@ -10,7 +10,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
-    "verify:phase6": "tsx scripts/verify-phase6.ts"
+    "verify:phase6": "tsx scripts/verify-phase6.ts",
+    "export:sales": "tsx scripts/export-sales.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
