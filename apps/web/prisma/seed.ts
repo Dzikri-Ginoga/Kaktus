@@ -8,6 +8,7 @@ import {
   PointReason,
   RedemptionStatus,
   ValidationStatus,
+  CleanlinessStatus,
   type User,
   type WorkerShift,
 } from "@prisma/client";
@@ -515,6 +516,7 @@ async function main() {
     },
   ];
 
+  // Ambil referensi ruangan (dipakai konfigurasi ruangan dan seed berikutnya)
   const roomBySlug = new Map(
     (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
   );
@@ -1115,7 +1117,6 @@ async function main() {
   });
 
   // 7b. Ambil referensi master data
-
   const addonByName = new Map(
     (await prisma.addon.findMany()).map((a) => [a.name, a] as const),
   );
@@ -1808,6 +1809,9 @@ async function main() {
       validationScore: 0.95,
       validationReason: "Foto sesuai area dan jam shift",
       notes: "[DEMO] Semua kondisi baik.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.04,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: true,
       adminNotes: "Sudah dicek, aman.",
     },
@@ -1826,6 +1830,9 @@ async function main() {
       validationScore: 0.88,
       validationReason: "Foto valid, ditemukan temuan teknis",
       notes: "[DEMO] Dua colokan di meja barat mati, AC kurang dingin.",
+      aiStatus: CleanlinessStatus.MERAGUKAN,
+      aiProbMessy: 0.47,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1844,6 +1851,9 @@ async function main() {
       validationScore: 0.91,
       validationReason: "Foto valid",
       notes: "[DEMO] Tanaman di sudut jendela mulai layu, perlu disiram.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.09,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: true,
       adminNotes: "Sudah dijadwalkan penyiraman.",
     },
@@ -1862,6 +1872,9 @@ async function main() {
       validationScore: 0.52,
       validationReason: "Foto buram, area taman tidak terlihat jelas",
       notes: "[DEMO] Foto kurang jelas, meja belum dirapikan.",
+      aiStatus: CleanlinessStatus.MESSY,
+      aiProbMessy: 0.83,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1881,6 +1894,9 @@ async function main() {
       validationReason:
         "Tidak ada jadwal shift untuk petugas ini pada hari tersebut",
       notes: "[DEMO] Laporan tanpa shift terdaftar.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.12,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1900,6 +1916,9 @@ async function main() {
       validationReason:
         "Ruangan ini bukan tugas patroli petugas tersebut (ditugaskan ke petugas lain)",
       notes: "[DEMO] Melapor untuk ruangan di luar penugasan.",
+      aiStatus: null, // contoh: tanpa foto / layanan CV error
+      aiProbMessy: null,
+      aiModelName: null,
       verified: false,
       adminNotes: null,
     },
@@ -1919,6 +1938,9 @@ async function main() {
       validationReason:
         "Laporan dikirim pukul 23:30, di luar jam shift 08:00-15:00",
       notes: "[DEMO] Laporan terlambat dikirim.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.07,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1942,8 +1964,16 @@ async function main() {
         validationStatus: r.validationStatus,
         validationScore: r.validationScore,
         validationReason: r.validationReason,
-        photoUrl: null, // foto dummy tidak disertakan
+        // Hasil AI hanya ada bila foto dikirim ke /room-cleanliness/predict.
+        // Jadi foto placeholder hanya dibuat untuk laporan yang punya aiStatus.
+        photoUrl:
+          r.aiStatus !== null
+            ? `/demo/patrol/${r.room}-${r.aiStatus.toLowerCase()}.jpg`
+            : null,
         notes: r.notes,
+        aiStatus: r.aiStatus,
+        aiProbMessy: r.aiProbMessy,
+        aiModelName: r.aiModelName,
         verifiedById: r.verified ? admin.id : null,
         adminNotes: r.adminNotes,
         verifiedAt: r.verified ? addMinutes(r.createdAt, 90) : null,
