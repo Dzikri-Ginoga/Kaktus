@@ -64,7 +64,7 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
     invoiceNumber,
   });
 
-  const isHold = booking.status === BookingStatus.HOLD && booking.holdExpiresAt;
+  const isHold = booking.status === BookingStatus.HOLD;
   const isExpiredOrCancelled =
     booking.status === BookingStatus.EXPIRED ||
     booking.status === BookingStatus.CANCELLED;
@@ -156,12 +156,10 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
             href={waLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="block"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[12px] bg-kaktus-green-solid px-5 py-3 text-sm font-semibold text-kaktus-green-ink transition-colors hover:bg-[#1a8748] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Button type="button" className="w-full">
-              <MessageCircle className="h-4 w-4" />
-              Lanjut ke WhatsApp
-            </Button>
+            <MessageCircle className="h-4 w-4" />
+            Lanjut ke WhatsApp
           </a>
           <p className="text-xs text-kaktus-green leading-relaxed">
             Admin memandu pembayaran dan perubahan paket lewat WhatsApp.

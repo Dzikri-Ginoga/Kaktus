@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { formatRupiah } from "@/lib/money";
 import {
@@ -24,10 +25,12 @@ type RecordPageProps = { section: string };
 export async function AdminRecordsPage({ section }: RecordPageProps) {
   if (section === "denah" || section === "ruangan") {
     const roomView = section === "denah";
-    const [{ rooms, addons }, mapRooms] = await Promise.all([
-      getAdminResources(),
-      roomView ? getAdminRoomData() : Promise.resolve([]),
-    ]);
+    const [{ rooms, addons, roomConfigurations }, mapRooms] = await Promise.all(
+      [
+        getAdminResources(),
+        roomView ? getAdminRoomData() : Promise.resolve([]),
+      ],
+    );
     if (roomView)
       return (
         <div className="space-y-6">
@@ -37,7 +40,16 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
           />
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {mapRooms.map((room) => (
-              <Card key={room.id}>
+              <Card key={room.id} className="overflow-hidden">
+                {room.imageUrl && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={encodeURI(room.imageUrl)}
+                    alt={room.name}
+                    loading="lazy"
+                    className="h-36 w-full object-cover border-b border-kaktus-border"
+                  />
+                )}
                 <CardHeader className="flex-row justify-between">
                   <div>
                     <CardTitle>{room.name}</CardTitle>
@@ -84,11 +96,11 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
       <div className="space-y-6">
         <PageHeading
           title="Ruangan & add-on"
-          subtitle="Inventaris ruangan dan fasilitas tambahan"
+          subtitle="Inventaris ruangan, kategori gabungan, dan fasilitas tambahan"
         />
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {rooms.map((room) => (
-            <Card key={room.id}>
+            <Card key={room.id} className="overflow-hidden">
               <CardHeader className="flex-row justify-between">
                 <div>
                   <CardTitle>{room.name}</CardTitle>
@@ -102,12 +114,56 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
                   {room.isActive ? "AKTIF" : "NONAKTIF"}
                 </span>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-3">
                 <p className="text-sm">{formatRupiah(room.hourlyRate)} / jam</p>
+                {room.images.length > 0 && (
+                  <RoomImageGallery
+                    title={`Foto ${room.name}`}
+                    images={room.images}
+                    compact
+                  />
+                )}
               </CardContent>
             </Card>
           ))}
         </div>
+
+        {roomConfigurations.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Kategori &amp; Galeri Ruangan Meeting</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {roomConfigurations.map((cfg) => (
+                <div
+                  key={cfg.id}
+                  className="rounded-xl border border-kaktus-border p-4 space-y-3"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      {cfg.name.replace(" Configuration", "")}
+                    </p>
+                    <p className="text-xs text-kaktus-muted">
+                      Kapasitas {cfg.totalCapacity} orang ·{" "}
+                      {cfg.items.map((item) => item.room.name).join(" + ")}
+                    </p>
+                  </div>
+                  {cfg.images.length > 0 ? (
+                    <RoomImageGallery
+                      title={cfg.name.replace(" Configuration", "")}
+                      subtitle={cfg.description}
+                      images={cfg.images}
+                    />
+                  ) : (
+                    <p className="text-xs text-kaktus-muted">
+                      Belum ada foto untuk kategori ini.
+                    </p>
+                  )}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>Add-on</CardTitle>
@@ -222,6 +278,7 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
             "Waktu",
             "Worker / Ruangan",
             "Kondisi",
+            "Analisis AI",
             "Validasi",
             "Bukti",
             "Aksi",
@@ -247,6 +304,22 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
                 Furnitur: {r.furnitureStatus}
                 <br />
                 Stopkontak: {r.outletsStatus}
+              </td>
+              <td className="py-3 text-xs">
+                {r.aiStatus ? (
+                  <>
+                    {r.aiStatus}
+                    <br />
+                    Messy: {((r.aiProbMessy ?? 0) * 100).toFixed(1)}%
+                    {r.aiModelName && (
+                      <span className="block text-kaktus-muted">
+                        {r.aiModelName}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-kaktus-muted">Belum tersedia</span>
+                )}
               </td>
               <td className="py-3">
                 <StatusBadge status={r.validationStatus} />

@@ -3,7 +3,7 @@ import { BookingStatus } from "@prisma/client";
 import { expireBookingIfDue } from "@/features/booking/services/hold-expiry";
 
 export async function getBookableRoomsAndAddons() {
-  const [rooms, addons] = await Promise.all([
+  const [rooms, addons, roomConfigurations] = await Promise.all([
     db.room.findMany({
       where: { isActive: true, isBookable: true },
       orderBy: { name: "asc" },
@@ -12,9 +12,28 @@ export async function getBookableRoomsAndAddons() {
       where: { isActive: true },
       orderBy: { name: "asc" },
     }),
+    db.roomConfiguration.findMany({
+      where: { isActive: true },
+      include: {
+        items: { select: { roomId: true } },
+      },
+      orderBy: { totalCapacity: "asc" },
+    }),
   ]);
 
-  return { rooms, addons };
+  return {
+    rooms,
+    addons,
+    roomConfigurations: roomConfigurations.map((cfg) => ({
+      id: cfg.id,
+      name: cfg.name,
+      totalCapacity: cfg.totalCapacity,
+      description: cfg.description,
+      imageUrl: cfg.imageUrl,
+      images: cfg.images,
+      roomIds: cfg.items.map((item) => item.roomId),
+    })),
+  };
 }
 
 export interface BookedSlotItem {

@@ -119,17 +119,18 @@ model User {
 }
 
 model Room {
-  id            String  @id @default(cuid())
-  slug          String  @unique
+  id            String   @id @default(cuid())
+  slug          String   @unique
   name          String
-  areaFloor     String  @default("Lantai 1")
+  areaFloor     String   @default("Lantai 1")
   capacity      Int
   hourlyRate    Int
   description   String?
   imageUrl      String?
-  qrToken       String  @unique
-  isBookable    Boolean @default(true)
-  isActive      Boolean @default(true)
+  images        String[] @default([])
+  qrToken       String   @unique
+  isBookable    Boolean  @default(true)
+  isActive      Boolean  @default(true)
   maxGuestCount Int?
 
   bookingRooms BookingRoom[]
@@ -165,6 +166,8 @@ model RoomConfiguration {
   name          String   @unique
   totalCapacity Int
   description   String?
+  imageUrl      String?
+  images        String[] @default([])
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

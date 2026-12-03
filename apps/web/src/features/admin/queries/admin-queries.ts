@@ -223,7 +223,7 @@ export async function getAdminRoomData() {
 }
 
 export async function getAdminResources() {
-  const [rooms, addons, workers] = await Promise.all([
+  const [rooms, addons, workers, roomConfigurations] = await Promise.all([
     db.room.findMany({ orderBy: { name: "asc" } }),
     db.addon.findMany({ orderBy: { name: "asc" } }),
     db.user.findMany({
@@ -231,8 +231,18 @@ export async function getAdminResources() {
       select: { id: true, name: true, phone: true, isActive: true },
       orderBy: { name: "asc" },
     }),
+    db.roomConfiguration.findMany({
+      orderBy: { totalCapacity: "asc" },
+      include: {
+        items: {
+          include: {
+            room: { select: { id: true, name: true, slug: true } },
+          },
+        },
+      },
+    }),
   ]);
-  return { rooms, addons, workers };
+  return { rooms, addons, workers, roomConfigurations };
 }
 
 export async function getAdminShifts() {

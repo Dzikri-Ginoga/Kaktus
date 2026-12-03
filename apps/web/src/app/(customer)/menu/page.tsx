@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Coffee, Star } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
@@ -57,8 +58,18 @@ export default async function MenuPage() {
                     <Card className="hover:bg-kaktus-surface-hover transition-colors">
                       <CardContent className="p-4 flex items-center justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="h-11 w-11 rounded-[12px] bg-kaktus-green-dark flex items-center justify-center shrink-0">
-                            <Coffee className="h-5 w-5 text-kaktus-green" />
+                          <div className="relative h-14 w-14 overflow-hidden rounded-[12px] bg-kaktus-green-dark flex items-center justify-center shrink-0">
+                            {item.imageUrl ? (
+                              <Image
+                                src={item.imageUrl}
+                                alt={item.name}
+                                fill
+                                sizes="56px"
+                                className="object-cover"
+                              />
+                            ) : (
+                              <Coffee className="h-5 w-5 text-kaktus-green" />
+                            )}
                           </div>
                           <div className="min-w-0 space-y-0.5">
                             <p className="font-serif text-sm font-semibold text-kaktus-text truncate">

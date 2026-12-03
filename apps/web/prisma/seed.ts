@@ -15,6 +15,38 @@ import {
   type WorkerShift,
 } from "@prisma/client";
 import { hash } from "bcryptjs";
+import fs from "node:fs";
+import path from "node:path";
+
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|avif)$/i;
+
+function getMeetingRoomImages(categoryFolder: string): string[] {
+  const candidates = [
+    path.resolve(
+      __dirname,
+      "..",
+      "public",
+      "images",
+      "meeting-rooms",
+      categoryFolder,
+    ),
+    path.resolve(
+      process.cwd(),
+      "public",
+      "images",
+      "meeting-rooms",
+      categoryFolder,
+    ),
+  ];
+  const dir = candidates.find((p) => fs.existsSync(p));
+  if (!dir) return [];
+
+  return fs
+    .readdirSync(dir)
+    .filter((file) => IMAGE_EXT_RE.test(file))
+    .sort((a, b) => a.localeCompare(b))
+    .map((file) => `/images/meeting-rooms/${categoryFolder}/${file}`);
+}
 
 const prisma = new PrismaClient();
 
@@ -32,7 +64,7 @@ async function main() {
     },
     {
       key: "admin_whatsapp_number",
-      value: "6281234567890",
+      value: "6287703637788",
       description: "Nomor WhatsApp kasir/admin untuk handoff reservasi",
     },
     {
@@ -267,6 +299,15 @@ async function main() {
     "(Boardroom 8, U-Shape 8, Reguler Kaktus 16, Theater 15, Class Room 9, Imperial 13). " +
     "Dilengkapi AC, Wi-Fi Dedicated, whiteboard (by request).";
 
+  const roomImagesByCategory = {
+    saguaro: getMeetingRoomImages("saguaro-room"),
+    parodia: getMeetingRoomImages("parodia-room"),
+    opuntia: getMeetingRoomImages("opuntia-room"),
+    medium: getMeetingRoomImages("medium-meeting-room"),
+    large: getMeetingRoomImages("large-meeting-room"),
+    gkr: getMeetingRoomImages("gkr"),
+  };
+
   const roomsData = [
     {
       slug: "saguaro",
@@ -275,18 +316,20 @@ async function main() {
       capacity: 12,
       hourlyRate: 50000,
       description: SMALL_ROOM_DESC + ' Dilengkapi TV LED 65".',
+      images: roomImagesByCategory.saguaro,
       qrToken: "QR-SAGUARO-R1L2",
       isBookable: true,
     },
     {
       // CATATAN: brosur tidak memuat halaman khusus Parodia. Spesifikasi & tarif disamakan dengan ruang kecil lain
-      // (Saguaro/Opuntia). Mohon dikonfirmasi ke pihak Kaktus.
+      // (Saguaro/Opuntia). Jika folder public/images/meeting-rooms/parodia-room ditambahkan, seed akan otomatis memuatnya.
       slug: "parodia",
       name: "Parodia Room (R2 L2)",
       areaFloor: "Lantai 2",
       capacity: 12,
       hourlyRate: 50000,
       description: SMALL_ROOM_DESC,
+      images: roomImagesByCategory.parodia,
       qrToken: "QR-PARODIA-R2L2",
       isBookable: true,
     },
@@ -297,6 +340,7 @@ async function main() {
       capacity: 12,
       hourlyRate: 50000,
       description: SMALL_ROOM_DESC,
+      images: roomImagesByCategory.opuntia,
       qrToken: "QR-OPUNTIA-R3L2",
       isBookable: true,
     },
@@ -310,6 +354,7 @@ async function main() {
         "Ruang event multi guna terbesar (45,7 m², 7,85 x 5,83 m, plafon 2,84 m). Kapasitas 32 orang (meja) atau " +
         "hingga 50 orang (kursi saja). Setup: Boardroom 16, U-Shape 16, Reguler Kaktus 24, Theater 50, Class Room 25, " +
         "Imperial 32. Dilengkapi AC, Wi-Fi Dedicated, Proyektor + Screen, whiteboard (by request), Sound System.",
+      images: roomImagesByCategory.gkr,
       qrToken: "QR-GKR-MAIN",
       isBookable: true,
     },
@@ -321,6 +366,7 @@ async function main() {
       capacity: 0,
       hourlyRate: 0,
       description: "Area patroli: indoor lantai 1 (area kafe utama).",
+      images: [] as string[],
       qrToken: "QR-MAIN-BUILDING",
       isBookable: false,
     },
@@ -331,6 +377,7 @@ async function main() {
       capacity: 0,
       hourlyRate: 0,
       description: "Area patroli: semi indoor / sofa luar.",
+      images: [] as string[],
       qrToken: "QR-SEMI-INDOOR",
       isBookable: false,
     },
@@ -341,6 +388,7 @@ async function main() {
       capacity: 0,
       hourlyRate: 0,
       description: "Area patroli: smoking room.",
+      images: [] as string[],
       qrToken: "QR-SMOKING-ROOM",
       isBookable: false,
     },
@@ -351,12 +399,14 @@ async function main() {
       capacity: 0,
       hourlyRate: 0,
       description: "Area patroli: outdoor belakang.",
+      images: [] as string[],
       qrToken: "QR-OUTDOOR-BLKG",
       isBookable: false,
     },
   ];
 
   for (const r of roomsData) {
+    const primaryImage = r.images[0] ?? null;
     await prisma.room.upsert({
       where: { slug: r.slug },
       update: {
@@ -365,7 +415,8 @@ async function main() {
         capacity: r.capacity,
         hourlyRate: r.hourlyRate,
         description: r.description,
-        imageUrl: null,
+        imageUrl: primaryImage,
+        images: r.images,
         qrToken: r.qrToken,
         isBookable: r.isBookable,
         isActive: true,
@@ -377,7 +428,8 @@ async function main() {
         capacity: r.capacity,
         hourlyRate: r.hourlyRate,
         description: r.description,
-        imageUrl: null,
+        imageUrl: primaryImage,
+        images: r.images,
         qrToken: r.qrToken,
         isBookable: r.isBookable,
         isActive: true,
@@ -490,36 +542,42 @@ async function main() {
       rooms: ["saguaro"],
       capacity: 12,
       description: "Small Meeting Room, kapasitas 12 orang",
+      images: roomImagesByCategory.saguaro,
     },
     {
       name: "Parodia Room",
       rooms: ["parodia"],
       capacity: 12,
       description: "Small Meeting Room, kapasitas 12 orang",
+      images: roomImagesByCategory.parodia,
     },
     {
       name: "Opuntia Room",
       rooms: ["opuntia"],
       capacity: 12,
       description: "Small Meeting Room, kapasitas 12 orang",
+      images: roomImagesByCategory.opuntia,
     },
     {
       name: "Medium Meeting Configuration",
       rooms: ["saguaro", "parodia"],
       capacity: 24,
       description: "Gabungan Saguaro + Parodia (40 m²)",
+      images: roomImagesByCategory.medium,
     },
     {
       name: "Large Meeting Configuration",
       rooms: ["saguaro", "parodia", "opuntia"],
       capacity: 36,
       description: "Gabungan Saguaro + Parodia + Opuntia (60 m²)",
+      images: roomImagesByCategory.large,
     },
     {
       name: "Grand Kaktus Room Configuration",
       rooms: ["gkr"],
       capacity: 32,
       description: "Ruang event multi guna, kapasitas 32 orang",
+      images: roomImagesByCategory.gkr,
     },
   ];
 
@@ -531,17 +589,22 @@ async function main() {
   const configByName = new Map<string, { id: string }>();
   for (const cfg of roomConfigsData) {
     const roomIds = cfg.rooms.map((slug) => roomBySlug.get(slug)!.id);
+    const primaryImage = cfg.images[0] ?? null;
     const config = await prisma.roomConfiguration.upsert({
       where: { name: cfg.name },
       update: {
         totalCapacity: cfg.capacity,
         description: cfg.description,
+        imageUrl: primaryImage,
+        images: cfg.images,
         isActive: true,
       },
       create: {
         name: cfg.name,
         totalCapacity: cfg.capacity,
         description: cfg.description,
+        imageUrl: primaryImage,
+        images: cfg.images,
         isActive: true,
         items: {
           create: roomIds.map((roomId) => ({ roomId })),
@@ -1023,6 +1086,7 @@ async function main() {
       category: m.category,
       price: m.price,
       description: m.description ?? null,
+      imageUrl: null,
       isAvailable: true,
     };
     const existing = await prisma.menuItem.findFirst({

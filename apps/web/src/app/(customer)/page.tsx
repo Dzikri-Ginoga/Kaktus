@@ -19,13 +19,16 @@ function getInitials(name: string): string {
 }
 
 export default async function CustomerHomePage() {
-  const [session, { rooms, menuItems, reviews }] = await Promise.all([
-    auth(),
-    getHomeData(),
-  ]);
+  const [session, { rooms, roomConfigurations, menuItems, reviews }] =
+    await Promise.all([auth(), getHomeData()]);
 
   const minRoomRate =
-    rooms.length > 0 ? Math.min(...rooms.map((r) => r.hourlyRate)) : 120000;
+    rooms.length > 0 ? Math.min(...rooms.map((r) => r.hourlyRate)) : 50000;
+  const heroRoomImage =
+    "/images/meeting-rooms/gkr/Screenshot 2026-12-03 204500.png";
+  const categoriesWithImages = roomConfigurations.filter(
+    (c) => c.images.length > 0 || Boolean(c.imageUrl),
+  );
 
   return (
     <div className="min-h-screen bg-kaktus-bg">
@@ -48,13 +51,25 @@ export default async function CustomerHomePage() {
 
           {/* Botanical Visual Banner */}
           <div className="relative h-[196px] w-full rounded-[16px] overflow-hidden border border-kaktus-border bg-gradient-to-br from-[#16291d] via-[#131d16] to-[#0d0d0d] flex flex-col justify-end p-5">
-            <div className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-kaktus-green/10 blur-2xl" />
+            {heroRoomImage ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={encodeURI(heroRoomImage)}
+                  alt="Ruang Meeting Kaktus Coffee"
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
+              </>
+            ) : (
+              <div className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-kaktus-green/10 blur-2xl" />
+            )}
             <div className="relative space-y-1">
               <span className="inline-block rounded-full bg-kaktus-green-dark px-2.5 py-0.5 text-[10px] font-semibold text-kaktus-green">
                 Suasana Hijau &amp; Tenang
               </span>
               <p className="font-serif text-lg font-semibold text-kaktus-text">
-                Monstera · Cactus · Loft
+                Saguaro · Parodia · Opuntia · GKR
               </p>
             </div>
           </div>
@@ -75,22 +90,62 @@ export default async function CustomerHomePage() {
 
         {/* Card Temukan Ruangmu */}
         <Card>
-          <CardContent className="p-4 space-y-2.5">
-            <h2 className="font-serif text-base font-semibold text-kaktus-text">
-              Temukan ruangmu
-            </h2>
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-serif font-semibold text-kaktus-muted">
-                {rooms.length > 0
-                  ? rooms.map((r) => r.name).join(" · ")
-                  : "Monstera · Cactus · Loft"}
+          <CardContent className="p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-base font-semibold text-kaktus-text">
+                Temukan ruangmu
+              </h2>
+              <span className="text-xs font-semibold text-kaktus-green">
+                12–50 orang
               </span>
-              <span className="font-semibold text-kaktus-green">4–8 orang</span>
             </div>
             <p className="text-[13px] text-kaktus-muted leading-relaxed">
               Ruangan mulai {formatRupiah(minRoomRate)} / jam. Gabungkan
-              Monstera dan Cactus untuk tim yang lebih besar.
+              Saguaro, Parodia, dan Opuntia untuk kapasitas lebih besar, atau
+              pilih Grand Kaktus Room.
             </p>
+
+            {categoriesWithImages.length > 0 && (
+              <div className="flex gap-2.5 overflow-x-auto pb-1 -mx-1 px-1">
+                {categoriesWithImages.map((cat) => {
+                  const cover = cat.imageUrl ?? cat.images[0];
+                  const count = cat.images.length;
+                  const shortTitle = cat.name.replace(" Configuration", "");
+                  return (
+                    <Link
+                      key={cat.id}
+                      href="/reservasi"
+                      className="w-[156px] shrink-0 overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt hover:border-kaktus-green/60 transition-colors"
+                    >
+                      {cover && (
+                        <div className="relative h-24 w-full">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={encodeURI(cover)}
+                            alt={shortTitle}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                          {count > 0 && (
+                            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white">
+                              {count} foto
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <div className="p-2.5 space-y-0.5">
+                        <p className="font-serif text-xs font-semibold text-kaktus-text truncate">
+                          {shortTitle}
+                        </p>
+                        <p className="text-[11px] text-kaktus-muted">
+                          Kapasitas {cat.totalCapacity} orang
+                        </p>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
 

@@ -2,10 +2,17 @@ import { db } from "@/lib/db";
 import { getEffectiveBookingStatus } from "@/features/booking/services/hold-expiry";
 
 export async function getHomeData() {
-  const [rooms, menuItems, reviews] = await Promise.all([
+  const [rooms, roomConfigurations, menuItems, reviews] = await Promise.all([
     db.room.findMany({
       where: { isActive: true, isBookable: true },
       orderBy: { name: "asc" },
+    }),
+    db.roomConfiguration.findMany({
+      where: { isActive: true },
+      orderBy: { totalCapacity: "asc" },
+      include: {
+        items: { select: { roomId: true } },
+      },
     }),
     db.menuItem.findMany({
       where: { isAvailable: true },
@@ -22,7 +29,7 @@ export async function getHomeData() {
     }),
   ]);
 
-  return { rooms, menuItems, reviews };
+  return { rooms, roomConfigurations, menuItems, reviews };
 }
 
 export async function getMenuCatalog() {
