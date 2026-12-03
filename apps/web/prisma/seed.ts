@@ -6,8 +6,11 @@ import {
   PackageType,
   PaymentStatus,
   PointReason,
+  Prisma,
+  RecommendationStatus,
   RedemptionStatus,
   ValidationStatus,
+  CleanlinessStatus,
   type User,
   type WorkerShift,
 } from "@prisma/client";
@@ -34,14 +37,9 @@ async function main() {
     },
     {
       key: "points_multiplier_idr",
-      value: "10000",
+      value: "1000",
       description:
-        "Rasio perolehan poin per kelipatan nominal rupiah (Rp 10.000 = 1 Poin)",
-    },
-    {
-      key: "points_earn_percentage",
-      value: "10",
-      description: "Persentase perolehan poin transaksi",
+        "Rasio perolehan poin per kelipatan nominal rupiah (Rp 1.000 = 1 Poin). Berlaku untuk booking COMPLETED dan pembelian F&B member.",
     },
     {
       key: "auto_cancel_expired_holds",
@@ -57,7 +55,17 @@ async function main() {
       create: { key: s.key, value: s.value, description: s.description },
     });
   }
+  // Setting lama yang tidak terpakai (digantikan aturan Rp 1.000 = 1 poin)
+  await prisma.systemSetting.deleteMany({
+    where: { key: "points_earn_percentage" },
+  });
   console.log(`⚙️ Seeded ${settings.length} system settings`);
+
+  // Aturan poin: dibulatkan ke bawah, sumber angka = SystemSetting points_multiplier_idr
+  const POINT_IDR = Number(
+    settings.find((x) => x.key === "points_multiplier_idr")?.value ?? "1000",
+  );
+  const earnPoints = (amount: number) => Math.floor(amount / POINT_IDR);
 
   // ---------------------------------------------------------------------------
   // 2. SEED USERS (ADMIN, WORKERS, MEMBERS - DATA DUMMY)
@@ -140,49 +148,49 @@ async function main() {
       name: "Arya Satria",
       phone: "081234567890",
       email: "arya.satria@example.com",
-      points: 900,
+      points: 9000,
     },
     {
       name: "Nadia Putri",
       phone: "081987654321",
       email: "nadia.putri@example.com",
-      points: 650,
+      points: 6500,
     },
     {
       name: "Rina Maharani",
       phone: "081200000003",
       email: "rina.maharani@example.com",
-      points: 700,
+      points: 7000,
     },
     {
       name: "Fajar Nugroho",
       phone: "081200000004",
       email: "fajar.nugroho@example.com",
-      points: 120,
+      points: 1200,
     },
     {
       name: "Putri Anjani",
       phone: "081200000005",
       email: "putri.anjani@example.com",
-      points: 340,
+      points: 3400,
     },
     {
       name: "Budi Santoso",
       phone: "081200000006",
       email: "budi.santoso@example.com",
-      points: 80,
+      points: 800,
     },
     {
       name: "Citra Lestari",
       phone: "081200000007",
       email: "citra.lestari@example.com",
-      points: 15,
+      points: 150,
     },
     {
       name: "Dewi Kusuma",
       phone: "081200000008",
       email: "dewi.kusuma@example.com",
-      points: 410,
+      points: 4100,
     },
     {
       name: "Gilang Ramadhan",
@@ -194,19 +202,19 @@ async function main() {
       name: "Hana Safitra",
       phone: "081200000010",
       email: "hana.safitra@example.com",
-      points: 560,
+      points: 5600,
     },
     {
       name: "Indra Wijaya",
       phone: "081200000011",
       email: "indra.wijaya@example.com",
-      points: 250,
+      points: 2500,
     },
     {
       name: "Maya Sari",
       phone: "081200000012",
       email: "maya.sari@example.com",
-      points: 300,
+      points: 3000,
     },
   ];
 
@@ -515,6 +523,11 @@ async function main() {
     },
   ];
 
+  // Ambil referensi ruangan (dipakai konfigurasi ruangan dan seed berikutnya)
+  const roomBySlug = new Map(
+    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
+  );
+
   const configByName = new Map<string, { id: string }>();
   for (const cfg of roomConfigsData) {
     const roomIds = cfg.rooms.map((slug) => roomBySlug.get(slug)!.id);
@@ -636,25 +649,25 @@ async function main() {
       id: "tier-free-latte",
       name: "Free Kaktus Creamy Latte",
       value: 29000,
-      pointCost: 100,
+      pointCost: 1000,
     },
     {
       id: "tier-voucher-25k",
       name: "Voucher Diskon Rp 25.000",
       value: 25000,
-      pointCost: 200,
+      pointCost: 2000,
     },
     {
       id: "tier-voucher-50k",
       name: "Voucher Diskon Rp 50.000",
       value: 50000,
-      pointCost: 400,
+      pointCost: 4000,
     },
     {
       id: "tier-voucher-100k",
       name: "Voucher Diskon Rp 100.000",
       value: 100000,
-      pointCost: 750,
+      pointCost: 7500,
     },
   ];
 
@@ -1080,6 +1093,17 @@ async function main() {
     })
   ).map((r) => r.id);
 
+  const oldSaleIds = (
+    await prisma.sale.findMany({
+      where: { receiptNumber: { startsWith: "DEMO-" } },
+      select: { id: true },
+    })
+  ).map((x) => x.id);
+  // Rekomendasi harus dihapus sebelum redemption karena memegang FK redemptionId
+  await prisma.voucherRecommendation.deleteMany({
+    where: { id: { startsWith: "demo-rec-" } },
+  });
+
   await prisma.monitoringReport.deleteMany({
     where: { notes: { startsWith: "[DEMO]" } },
   });
@@ -1102,18 +1126,19 @@ async function main() {
       OR: [
         { bookingId: { in: oldBookingIds } },
         { redemptionId: { in: oldRedemptionIds } },
+        { saleId: { in: oldSaleIds } },
+        { id: { startsWith: "demo-pl-" } },
       ],
     },
   });
+  // SaleItem ikut terhapus (onDelete: Cascade)
+  await prisma.sale.deleteMany({ where: { id: { in: oldSaleIds } } });
   await prisma.booking.deleteMany({ where: { id: { in: oldBookingIds } } });
   await prisma.voucherRedemption.deleteMany({
     where: { id: { in: oldRedemptionIds } },
   });
 
   // 7b. Ambil referensi master data
-  const roomBySlug = new Map(
-    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
-  );
   const addonByName = new Map(
     (await prisma.addon.findMany()).map((a) => [a.name, a] as const),
   );
@@ -1523,8 +1548,8 @@ async function main() {
       paymentStatus === PaymentStatus.REFUNDED;
     const yyyymm = `${createdAt.getUTCFullYear()}${String(createdAt.getUTCMonth() + 1).padStart(2, "0")}`;
 
-    // Poin dari booking selesai (Rp 10.000 = 1 poin), hanya untuk member
-    const earnedPoints = Math.floor(total / 10000);
+    // Poin dari booking selesai (Rp 1.000 = 1 poin, dari total setelah diskon), hanya untuk member
+    const earnedPoints = earnPoints(total);
     const pointsData =
       b.status === BookingStatus.COMPLETED && member && earnedPoints > 0
         ? [
@@ -1806,6 +1831,9 @@ async function main() {
       validationScore: 0.95,
       validationReason: "Foto sesuai area dan jam shift",
       notes: "[DEMO] Semua kondisi baik.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.04,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: true,
       adminNotes: "Sudah dicek, aman.",
     },
@@ -1824,6 +1852,9 @@ async function main() {
       validationScore: 0.88,
       validationReason: "Foto valid, ditemukan temuan teknis",
       notes: "[DEMO] Dua colokan di meja barat mati, AC kurang dingin.",
+      aiStatus: CleanlinessStatus.MERAGUKAN,
+      aiProbMessy: 0.47,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1842,6 +1873,9 @@ async function main() {
       validationScore: 0.91,
       validationReason: "Foto valid",
       notes: "[DEMO] Tanaman di sudut jendela mulai layu, perlu disiram.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.09,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: true,
       adminNotes: "Sudah dijadwalkan penyiraman.",
     },
@@ -1860,6 +1894,9 @@ async function main() {
       validationScore: 0.52,
       validationReason: "Foto buram, area taman tidak terlihat jelas",
       notes: "[DEMO] Foto kurang jelas, meja belum dirapikan.",
+      aiStatus: CleanlinessStatus.MESSY,
+      aiProbMessy: 0.83,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1879,6 +1916,9 @@ async function main() {
       validationReason:
         "Tidak ada jadwal shift untuk petugas ini pada hari tersebut",
       notes: "[DEMO] Laporan tanpa shift terdaftar.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.12,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1898,6 +1938,9 @@ async function main() {
       validationReason:
         "Ruangan ini bukan tugas patroli petugas tersebut (ditugaskan ke petugas lain)",
       notes: "[DEMO] Melapor untuk ruangan di luar penugasan.",
+      aiStatus: null, // contoh: tanpa foto / layanan CV error
+      aiProbMessy: null,
+      aiModelName: null,
       verified: false,
       adminNotes: null,
     },
@@ -1917,6 +1960,9 @@ async function main() {
       validationReason:
         "Laporan dikirim pukul 23:30, di luar jam shift 08:00-15:00",
       notes: "[DEMO] Laporan terlambat dikirim.",
+      aiStatus: CleanlinessStatus.CLEAN,
+      aiProbMessy: 0.07,
+      aiModelName: "kaktus_efficientnetv2b0",
       verified: false,
       adminNotes: null,
     },
@@ -1940,8 +1986,16 @@ async function main() {
         validationStatus: r.validationStatus,
         validationScore: r.validationScore,
         validationReason: r.validationReason,
-        photoUrl: null, // foto dummy tidak disertakan
+        // Hasil AI hanya ada bila foto dikirim ke /room-cleanliness/predict.
+        // Jadi foto placeholder hanya dibuat untuk laporan yang punya aiStatus.
+        photoUrl:
+          r.aiStatus !== null
+            ? `/demo/patrol/${r.room}-${r.aiStatus.toLowerCase()}.jpg`
+            : null,
         notes: r.notes,
+        aiStatus: r.aiStatus,
+        aiProbMessy: r.aiProbMessy,
+        aiModelName: r.aiModelName,
         verifiedById: r.verified ? admin.id : null,
         adminNotes: r.adminNotes,
         verifiedAt: r.verified ? addMinutes(r.createdAt, 90) : null,
@@ -1951,6 +2005,644 @@ async function main() {
   }
   console.log(
     `🧹 Seeded ${shifts.length} worker shifts and ${reportSeeds.length} patrol reports`,
+  );
+
+  // ---------------------------------------------------------------------------
+  // 8. DATASET SEGMENTASI PELANGGAN (100% DUMMY, DETERMINISTIK)
+  // 500 member + ribuan Sale/SaleItem untuk melatih model segmentasi perilaku beli.
+  // Fitur = 12 kategori menu apa adanya (MenuItem.category). Tidak ada pengelompokan di DB;
+  // encoding dilakukan manual oleh tim data.
+  // Persona laten HANYA dipakai untuk membangkitkan data dan TIDAK disimpan di DB (mencegah kebocoran label).
+  // Data sengaja "kotor": tamu tanpa akun, nama/telepon tamu tidak konsisten, outlier pesanan besar,
+  // qty tidak wajar, harga lama, jam transaksi di luar jam wajar, penulisan metode bayar tidak seragam.
+  // Idempotent: Sale demo dihapus lewat prefix receiptNumber "DEMO-" (lihat 7a); semua ID memakai prefix "demo-".
+  // Generator memakai PRNG dengan seed tetap, jadi struktur datanya sama setiap seed dijalankan
+  // (tanggal tetap relatif terhadap hari seed dijalankan).
+  // ---------------------------------------------------------------------------
+  const BULK_MEMBER_COUNT = 500;
+  const HORIZON_DAYS = 180; // 6 bulan ke belakang
+
+  const makeRng = (seed: number) => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+  const rng = makeRng(20260101);
+  const rint = (lo: number, hi: number) =>
+    lo + Math.floor(rng() * (hi - lo + 1));
+  const pick = <T>(arr: readonly T[]): T =>
+    arr[Math.floor(rng() * arr.length)] as T;
+  const pickWeighted = <T>(
+    items: readonly T[],
+    weights: readonly number[],
+  ): T => {
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let r = rng() * sum;
+    for (let i = 0; i < items.length; i++) {
+      r -= weights[i] ?? 0;
+      if (r <= 0) return items[i] as T;
+    }
+    return items[items.length - 1] as T;
+  };
+  const chunk = <T>(arr: T[], size: number) => {
+    const out: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  };
+
+  // 12 kategori menu asli (urutan bobot persona mengikuti urutan ini)
+  const CATEGORIES = [
+    "STARTER",
+    "APPETIZER",
+    "MAIN_COURSE",
+    "RAMEN",
+    "RICE_BOWL",
+    "EXTRAS",
+    "CLASSIC",
+    "SIGNATURE",
+    "NON_COFFEE",
+    "REFRESHER",
+    "TEA_BASED",
+    "FLAVOURED_LATTE",
+  ] as const;
+
+  type Persona = {
+    share: number;
+    visits: readonly [number, number]; // jumlah kunjungan dalam 6 bulan
+    items: readonly [number, number]; // jumlah baris item per kunjungan
+    weights: readonly number[];
+  };
+  const PERSONAS: Persona[] = [
+    // pecinta kopi: sering datang, belanja kecil
+    {
+      share: 0.24,
+      visits: [4, 20],
+      items: [1, 2],
+      weights: [0.2, 0.5, 0.5, 0.2, 0.2, 0.1, 3, 2.5, 0.3, 0.3, 0.2, 3],
+    },
+    // pecinta non-kopi
+    {
+      share: 0.2,
+      visits: [2, 12],
+      items: [1, 3],
+      weights: [0.3, 0.8, 0.6, 0.3, 0.4, 0.2, 0.2, 0.1, 3, 3, 3, 0.3],
+    },
+    // pemburu snack
+    {
+      share: 0.16,
+      visits: [2, 10],
+      items: [2, 4],
+      weights: [1.5, 4, 0.5, 0.2, 0.3, 0.3, 1, 0.5, 0.5, 1.5, 0.5, 0.8],
+    },
+    // pecinta makanan berat: jarang datang, belanja besar
+    {
+      share: 0.22,
+      visits: [1, 7],
+      items: [2, 4],
+      weights: [0.4, 0.4, 3, 3, 3, 1.5, 0.8, 0.4, 0.4, 0.6, 0.4, 0.4],
+    },
+    // campuran / sesekali
+    {
+      share: 0.18,
+      visits: [1, 5],
+      items: [1, 3],
+      weights: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    },
+  ];
+
+  const dbMenu = await prisma.menuItem.findMany({
+    where: { isAvailable: true },
+  });
+  const menuByCategory = new Map<string, typeof dbMenu>();
+  for (const m of dbMenu) {
+    const list = menuByCategory.get(m.category) ?? [];
+    list.push(m);
+    menuByCategory.set(m.category, list);
+  }
+  for (const c of CATEGORIES) {
+    if (!menuByCategory.get(c)?.length) {
+      throw new Error(`Seed: menu untuk kategori ${c} tidak ditemukan`);
+    }
+  }
+
+  type SaleLine = {
+    menuItemId: string;
+    itemName: string;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+  };
+  type SaleSeed = {
+    memberId: string | null;
+    customerName: string | null;
+    customerPhone: string | null;
+    createdAt: Date;
+    paymentMethod: string;
+    createdById: string;
+    lines: SaleLine[];
+    total: number;
+    fixedReceipt?: string;
+  };
+
+  const buildLines = (
+    weights: readonly number[],
+    itemRange: readonly [number, number],
+    mode: "normal" | "outlier" | "weird",
+    old: boolean,
+  ): SaleLine[] => {
+    const acc = new Map<string, SaleLine>();
+    const nLines =
+      mode === "outlier" ? rint(6, 12) : rint(itemRange[0], itemRange[1]);
+    for (let k = 0; k < nLines; k++) {
+      // 12% pilihan acak lintas kategori = noise supaya cluster tidak terlalu rapi
+      const cat =
+        rng() < 0.12 ? pick(CATEGORIES) : pickWeighted(CATEGORIES, weights);
+      const item = pick(menuByCategory.get(cat) ?? []);
+      let qty: number;
+      if (mode === "outlier")
+        qty = rint(2, 5); // traktiran / rombongan
+      else if (mode === "weird" && k === 0)
+        qty = rint(10, 20); // qty tidak wajar
+      else {
+        const r = rng();
+        qty = r < 0.85 ? 1 : r < 0.98 ? 2 : 3;
+      }
+      // Penjualan lama: sebagian memakai harga sebelum kenaikan
+      const unitPrice =
+        old && rng() < 0.08 ? Math.max(5000, item.price - 2000) : item.price;
+      const prev = acc.get(item.id);
+      if (prev) {
+        prev.quantity += qty;
+        prev.subtotal = prev.quantity * prev.unitPrice;
+      } else {
+        acc.set(item.id, {
+          menuItemId: item.id,
+          itemName: item.name,
+          quantity: qty,
+          unitPrice,
+          subtotal: qty * unitPrice,
+        });
+      }
+    }
+    return [...acc.values()];
+  };
+
+  const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+  const HOUR_WEIGHTS = [1, 2, 3, 4, 5, 4, 3, 4, 5, 5, 4, 5, 5, 3, 1]; // jam sibuk: siang, sore, malam
+  const saleTime = (dayOffset: number) => {
+    const h = rng() < 0.007 ? rint(0, 5) : pickWeighted(HOURS, HOUR_WEIGHTS); // sebagian kecil jam janggal
+    return addMinutes(wib(dayOffset, h), rint(0, 59));
+  };
+  const PAYMENTS = ["CASH", "QRIS", "DEBIT", "TRANSFER"];
+  const PAYMENT_W = [0.35, 0.4, 0.18, 0.07];
+  const payment = () => {
+    const m = pickWeighted(PAYMENTS, PAYMENT_W);
+    if (rng() < 0.06) {
+      return pick([
+        m.toLowerCase(),
+        m.charAt(0) + m.slice(1).toLowerCase(),
+        `${m} `,
+      ]);
+    }
+    return m;
+  };
+
+  const FIRST_NAMES = [
+    "Adi",
+    "Agus",
+    "Ahmad",
+    "Aldi",
+    "Amel",
+    "Andi",
+    "Anisa",
+    "Bagas",
+    "Bayu",
+    "Bella",
+    "Dani",
+    "Dea",
+    "Dian",
+    "Dika",
+    "Eka",
+    "Elsa",
+    "Erik",
+    "Farah",
+    "Galih",
+    "Hendra",
+    "Intan",
+    "Ilham",
+    "Joko",
+    "Kevin",
+    "Lina",
+    "Lutfi",
+    "Mira",
+    "Nanda",
+    "Novi",
+    "Oka",
+    "Putra",
+    "Rani",
+    "Reza",
+    "Rizki",
+    "Salsa",
+    "Tari",
+    "Vina",
+    "Wulan",
+    "Yoga",
+    "Zahra",
+  ];
+  const LAST_NAMES = [
+    "Pratama",
+    "Saputra",
+    "Wijaya",
+    "Lestari",
+    "Hidayat",
+    "Kurniawan",
+    "Ramadhan",
+    "Setiawan",
+    "Nugraha",
+    "Permana",
+    "Utami",
+    "Fauzi",
+    "Hakim",
+    "Syahputra",
+    "Maulana",
+    "Firmansyah",
+    "Santoso",
+    "Wibowo",
+    "Purnama",
+    "Aditya",
+  ];
+  const messyName = (name: string) => {
+    const r = rng();
+    const first = name.split(" ")[0] ?? name;
+    if (r < 0.25) return name.toUpperCase();
+    if (r < 0.45) return name.toLowerCase();
+    if (r < 0.6) return `  ${name} `;
+    if (r < 0.72) return first;
+    if (r < 0.82) return `Kak ${first}`;
+    if (r < 0.9) return name.replace(" ", "  ");
+    return name;
+  };
+  const messyPhone = (digits: string) => {
+    const r = rng();
+    if (r < 0.4) return digits;
+    if (r < 0.6) return `+62${digits.slice(1)}`;
+    if (r < 0.75)
+      return `${digits.slice(0, 4)}-${digits.slice(4, 8)}-${digits.slice(8)}`;
+    if (r < 0.9) return `62${digits.slice(1)}`;
+    return "";
+  };
+
+  // 8a. Member massal (domain email khusus supaya tidak ikut pembersihan @example.com di 7a)
+  const bulkMembersData = Array.from({ length: BULK_MEMBER_COUNT }, (_, i) => ({
+    name: `${FIRST_NAMES[i % FIRST_NAMES.length]} ${LAST_NAMES[Math.floor(i / FIRST_NAMES.length) % LAST_NAMES.length]}`,
+    phone: `0899${String(i + 1).padStart(7, "0")}`,
+    email: `member${String(i + 1).padStart(3, "0")}@seed.kaktus.test`,
+  }));
+  await prisma.user.createMany({
+    data: bulkMembersData.map((m) => ({
+      name: m.name,
+      phone: m.phone,
+      email: m.email,
+      passwordHash: memberHash,
+      role: Role.MEMBER,
+    })),
+    skipDuplicates: true,
+  });
+  const bulkUsers = await prisma.user.findMany({
+    where: { phone: { in: bulkMembersData.map((m) => m.phone) } },
+  });
+  const userByPhone = new Map(bulkUsers.map((u) => [u.phone, u] as const));
+
+  // 8b. Bangkitkan riwayat pembelian per member
+  const cashiers = [admin, ...workers];
+  const allSales: SaleSeed[] = [];
+  const initialPoints: { userId: string; delta: number; idx: number }[] = [];
+
+  // Contoh dari spesifikasi: member beli 2x Kaktus Creamy Latte = Rp 58.000 -> 58 poin
+  {
+    const latte = must(
+      dbMenu.find((m) => m.name === "Kaktus Creamy Latte"),
+      "menu Kaktus Creamy Latte",
+    );
+    const exMember = must(members[0], "member index 0");
+    allSales.push({
+      memberId: exMember.id,
+      customerName: null,
+      customerPhone: null,
+      createdAt: wib(-1, 10),
+      paymentMethod: "QRIS",
+      createdById: admin.id,
+      lines: [
+        {
+          menuItemId: latte.id,
+          itemName: latte.name,
+          quantity: 2,
+          unitPrice: latte.price,
+          subtotal: latte.price * 2,
+        },
+      ],
+      total: latte.price * 2,
+      fixedReceipt: "DEMO-EX-0001",
+    });
+  }
+
+  for (let i = 0; i < BULK_MEMBER_COUNT; i++) {
+    const md = must(bulkMembersData[i], `bulk member ${i}`);
+    const user = must(userByPhone.get(md.phone), `bulk user ${md.phone}`);
+    const persona = pickWeighted(
+      PERSONAS,
+      PERSONAS.map((p) => p.share),
+    );
+    // preferensi pribadi = bobot persona x jitter 0.6-1.6
+    const prefs = persona.weights.map((w) => w * (0.6 + rng()));
+
+    const regular = rng() < 0.04; // pelanggan "super sering" (20+ kunjungan)
+    let n = rint(persona.visits[0], persona.visits[1]) * (regular ? 2 : 1);
+    let from = -HORIZON_DAYS;
+    let to = -1;
+    const w = rng();
+    if (w < 0.22)
+      to = -rint(45, 150); // sudah lama tidak datang (churn)
+    else if (w < 0.37) from = -rint(20, 70); // member baru
+    const span = to - from + 1;
+    if (span < HORIZON_DAYS)
+      n = Math.max(1, Math.round((n * span) / HORIZON_DAYS));
+
+    if (rng() < 0.25) {
+      initialPoints.push({ userId: user.id, delta: rint(3, 60) * 100, idx: i });
+    }
+
+    for (let v = 0; v < n; v++) {
+      const day = rint(from, to);
+      const r = rng();
+      const mode = r < 0.02 ? "outlier" : r < 0.032 ? "weird" : "normal";
+      const lines = buildLines(prefs, persona.items, mode, day < -90);
+      allSales.push({
+        memberId: user.id,
+        customerName: rng() < 0.08 ? messyName(md.name) : null,
+        customerPhone: null,
+        createdAt: saleTime(day),
+        paymentMethod: payment(),
+        createdById: pick(cashiers).id,
+        lines,
+        total: lines.reduce((s, l) => s + l.subtotal, 0),
+      });
+    }
+  }
+
+  // Tamu tanpa akun (~15% dari seluruh transaksi), identitas berulang tapi penulisannya tidak konsisten
+  const guestPool = Array.from({ length: 150 }, () => ({
+    name: `${pick(FIRST_NAMES)} ${pick(LAST_NAMES)}`,
+    phone: rng() < 0.6 ? `0812${rint(10000000, 99999999)}` : null,
+  }));
+  const memberSaleCount = allSales.length;
+  const guestSaleCount = Math.round((memberSaleCount * 0.15) / 0.85);
+  for (let g = 0; g < guestSaleCount; g++) {
+    const identity = must(
+      guestPool[Math.floor(rng() * rng() * guestPool.length)],
+      "guest identity",
+    );
+    const day = rint(-HORIZON_DAYS, -1);
+    const r = rng();
+    const mode = r < 0.02 ? "outlier" : r < 0.032 ? "weird" : "normal";
+    const lines = buildLines(
+      CATEGORIES.map(() => 0.4 + rng() * 1.6),
+      [1, 3],
+      mode,
+      day < -90,
+    );
+    allSales.push({
+      memberId: null,
+      customerName: rng() < 0.85 ? messyName(identity.name) : null,
+      customerPhone:
+        identity.phone && rng() < 0.7 ? messyPhone(identity.phone) : null,
+      createdAt: saleTime(day),
+      paymentMethod: payment(),
+      createdById: pick(cashiers).id,
+      lines,
+      total: lines.reduce((s, l) => s + l.subtotal, 0),
+    });
+  }
+
+  // Urutkan kronologis, lalu beri nomor struk & ID deterministik
+  allSales.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  let seq = 0;
+  const saleRows: Prisma.SaleCreateManyInput[] = [];
+  const itemRows: Prisma.SaleItemCreateManyInput[] = [];
+  const pointRows: Prisma.PointLedgerCreateManyInput[] = [];
+  const stats = new Map<
+    string,
+    { visits: number; lastAt: Date; spend: number }
+  >();
+
+  for (const s of allSales) {
+    const key = s.fixedReceipt ? "ex1" : String(++seq).padStart(5, "0");
+    const receiptNumber = s.fixedReceipt ?? `DEMO-${key}`;
+    const saleId = `demo-sale-${key}`;
+    saleRows.push({
+      id: saleId,
+      receiptNumber,
+      memberId: s.memberId,
+      customerName: s.customerName,
+      customerPhone: s.customerPhone,
+      total: s.total,
+      paymentMethod: s.paymentMethod,
+      createdById: s.createdById,
+      createdAt: s.createdAt,
+    });
+    s.lines.forEach((l, j) => {
+      itemRows.push({
+        id: `demo-si-${key}-${j}`,
+        saleId,
+        menuItemId: l.menuItemId,
+        itemName: l.itemName,
+        quantity: l.quantity,
+        unitPrice: l.unitPrice,
+        subtotal: l.subtotal,
+      });
+    });
+    if (s.memberId) {
+      const pts = earnPoints(s.total);
+      if (pts > 0) {
+        pointRows.push({
+          id: `demo-pl-sale-${key}`,
+          userId: s.memberId,
+          delta: pts,
+          reason: PointReason.SALE_COMPLETED,
+          saleId,
+          note: `Poin pembelian ${receiptNumber}`,
+          createdAt: s.createdAt,
+        });
+      }
+      if (!s.fixedReceipt) {
+        const st = stats.get(s.memberId) ?? {
+          visits: 0,
+          lastAt: s.createdAt,
+          spend: 0,
+        };
+        st.visits += 1;
+        st.spend += s.total;
+        if (s.createdAt > st.lastAt) st.lastAt = s.createdAt;
+        stats.set(s.memberId, st);
+      }
+    }
+  }
+  for (const ip of initialPoints) {
+    pointRows.push({
+      id: `demo-pl-init-${ip.idx}`,
+      userId: ip.userId,
+      delta: ip.delta,
+      reason: PointReason.MIGRATION_INITIAL_POINTS,
+      note: "Saldo awal (data dummy)",
+      createdAt: wib(-HORIZON_DAYS - 1, 9),
+    });
+  }
+
+  for (const c of chunk(saleRows, 1000))
+    await prisma.sale.createMany({ data: c });
+  for (const c of chunk(itemRows, 1000))
+    await prisma.saleItem.createMany({ data: c });
+  for (const c of chunk(pointRows, 1000))
+    await prisma.pointLedger.createMany({ data: c });
+  console.log(
+    `🧾 Seeded ${BULK_MEMBER_COUNT} dummy members, ${saleRows.length} sales (${guestSaleCount} tamu), ${itemRows.length} sale items, ${pointRows.length} point ledger rows`,
+  );
+
+  // 8c. Rekomendasi voucher contoh (placeholder output model, status bervariasi untuk demo alur admin)
+  // Label segmen & perilaku diturunkan dari fitur yang teramati (frekuensi, recency), BUKAN dari persona,
+  // dan nama segmen hanyalah placeholder yang nanti diganti output model asli.
+  const balances = new Map(
+    (
+      await prisma.pointLedger.groupBy({
+        by: ["userId"],
+        _sum: { delta: true },
+      })
+    ).map((g) => [g.userId, g._sum.delta ?? 0] as const),
+  );
+  type Behavior = { segment: string; behavior: string; tierId: string };
+  const classify = (visits: number, lastDays: number): Behavior | null => {
+    if (visits >= 4 && lastDays > 45)
+      return {
+        segment: "demo_segment_b",
+        behavior: "AT_RISK_CHURN",
+        tierId: "tier-voucher-25k",
+      };
+    if (visits >= 12)
+      return {
+        segment: "demo_segment_a",
+        behavior: "HIGH_VALUE_LOYAL",
+        tierId: "tier-voucher-50k",
+      };
+    if (visits >= 3)
+      return {
+        segment: "demo_segment_c",
+        behavior: "LIKELY_REPEAT",
+        tierId: "tier-free-latte",
+      };
+    return null;
+  };
+  const candidates = [...stats.entries()].map(([userId, st]) => ({
+    userId,
+    behavior: classify(
+      st.visits,
+      Math.floor((Date.now() - st.lastAt.getTime()) / 86400000),
+    ),
+  }));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [candidates[i], candidates[j]] = [
+      candidates[j] as (typeof candidates)[number],
+      candidates[i] as (typeof candidates)[number],
+    ];
+  }
+  const perBehavior = new Map<string, number>();
+  const chosen = candidates.filter((c) => {
+    if (!c.behavior) return false;
+    const count = perBehavior.get(c.behavior.behavior) ?? 0;
+    if (count >= 8) return false;
+    perBehavior.set(c.behavior.behavior, count + 1);
+    return true;
+  });
+
+  let approved = 0;
+  let rejected = 0;
+  let pending = 0;
+  for (const [idx, c] of chosen.entries()) {
+    const b = must(c.behavior, "behavior");
+    const tier = must(tierById.get(b.tierId), `voucher tier ${b.tierId}`);
+    const createdAt = wib(-rint(2, 6), 9);
+    const confidence = Math.round((0.55 + rng() * 0.4) * 100) / 100;
+    const n = String(idx + 1).padStart(3, "0");
+    const balance = balances.get(c.userId) ?? 0;
+
+    let status: RecommendationStatus = RecommendationStatus.PENDING;
+    if (approved < 4 && balance >= tier.pointCost)
+      status = RecommendationStatus.APPROVED;
+    else if (rejected < 3 && rng() < 0.3)
+      status = RecommendationStatus.REJECTED;
+
+    let redemptionId: string | null = null;
+    if (status === RecommendationStatus.APPROVED) {
+      approved++;
+      balances.set(c.userId, balance - tier.pointCost);
+      const reviewedAt = addMinutes(createdAt, 120);
+      const redemption = await prisma.voucherRedemption.create({
+        data: {
+          userId: c.userId,
+          tierId: tier.id,
+          code: `VCR-DEMO-R${n}`,
+          status: RedemptionStatus.ACTIVE,
+          expiresAt: wib(30, 23),
+          createdAt: reviewedAt,
+        },
+      });
+      await prisma.pointLedger.create({
+        data: {
+          id: `demo-pl-red-${n}`,
+          userId: c.userId,
+          delta: -tier.pointCost,
+          reason: PointReason.VOUCHER_REDEEMED,
+          redemptionId: redemption.id,
+          note: `Tukar poin: ${tier.name} (rekomendasi disetujui)`,
+          createdAt: reviewedAt,
+        },
+      });
+      redemptionId = redemption.id;
+    } else if (status === RecommendationStatus.REJECTED) {
+      rejected++;
+    } else {
+      pending++;
+    }
+
+    const reviewed = status !== RecommendationStatus.PENDING;
+    await prisma.voucherRecommendation.create({
+      data: {
+        id: `demo-rec-${n}`,
+        userId: c.userId,
+        tierId: tier.id,
+        segmentLabel: b.segment,
+        predictedBehavior: b.behavior,
+        confidence,
+        modelName: "demo_placeholder_model",
+        status,
+        reviewedById: reviewed ? admin.id : null,
+        reviewedAt: reviewed ? addMinutes(createdAt, 120) : null,
+        adminNotes:
+          status === RecommendationStatus.REJECTED
+            ? "[DEMO] Ditolak admin."
+            : null,
+        redemptionId,
+        createdAt,
+      },
+    });
+  }
+  console.log(
+    `🎯 Seeded ${chosen.length} voucher recommendations (${pending} pending, ${approved} approved, ${rejected} rejected)`,
   );
 
   console.log(
