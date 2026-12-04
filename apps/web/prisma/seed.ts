@@ -378,6 +378,10 @@ async function main() {
   }
   console.log(`🏢 Seeded ${roomsData.length} rooms and patrol areas`);
 
+  const roomBySlug = new Map(
+    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
+  );
+
   // ---------------------------------------------------------------------------
   // 4. SEED ADD-ON & PAKET MEETING
   // ---------------------------------------------------------------------------
@@ -1111,9 +1115,6 @@ async function main() {
   });
 
   // 7b. Ambil referensi master data
-  const roomBySlug = new Map(
-    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
-  );
   const addonByName = new Map(
     (await prisma.addon.findMany()).map((a) => [a.name, a] as const),
   );
