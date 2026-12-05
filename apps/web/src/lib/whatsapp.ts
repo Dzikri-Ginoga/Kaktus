@@ -38,7 +38,7 @@ export function sanitizeWhatsAppPhone(phone: string): string {
 export function createBookingWhatsAppLink(
   payload: BookingWhatsAppPayload,
   adminPhone: string = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ||
-    "6281234567890",
+    "6287703637788",
 ): string {
   const sanitizedAdmin = sanitizeWhatsAppPhone(adminPhone);
   const roomsText = payload.roomNames.join(" + ");

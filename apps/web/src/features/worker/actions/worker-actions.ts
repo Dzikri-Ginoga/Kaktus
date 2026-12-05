@@ -1,11 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { Role, ValidationStatus } from "@prisma/client";
+import { CleanlinessStatus, Role, ValidationStatus } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { retryUploadMonitoringPhoto } from "@/lib/google-drive";
+import {
+  readMonitoringPhoto,
+  retryUploadMonitoringPhoto,
+} from "@/lib/google-drive";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -156,7 +159,7 @@ export async function createMonitoringReportAction(formData: FormData) {
   }
 
   try {
-    await db.monitoringReport.create({
+    const report = await db.monitoringReport.create({
       data: {
         workerId: session.user.id,
         shiftId: shift?.id ?? null,
@@ -179,11 +182,63 @@ export async function createMonitoringReportAction(formData: FormData) {
         notes: parsed.data.notes || null,
       },
     });
+    let aiResult: { status: CleanlinessStatus; probMessy: number } | null =
+      null;
+    const photoId = beforePhotoId ?? afterPhotoId;
+    const aiUrl = process.env.AI_SERVICE_URL;
+    if (photoId && aiUrl) {
+      try {
+        const photo = await readMonitoringPhoto(photoId);
+        const form = new FormData();
+        form.set(
+          "file",
+          new File([new Uint8Array(photo.body)], "monitoring-photo", {
+            type: photo.mimeType,
+          }),
+        );
+        const response = await fetch(
+          `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
+          { method: "POST", body: form, signal: AbortSignal.timeout(15000) },
+        );
+        if (!response.ok) throw new Error("Prediksi AI gagal.");
+        const result: unknown = await response.json();
+        if (
+          typeof result !== "object" ||
+          result === null ||
+          !("status" in result) ||
+          !("prob_messy" in result) ||
+          !("model_name" in result) ||
+          !["CLEAN", "MERAGUKAN", "MESSY"].includes(String(result.status)) ||
+          typeof result.prob_messy !== "number" ||
+          typeof result.model_name !== "string"
+        )
+          throw new Error("Respons AI tidak valid.");
+        aiResult = {
+          status: result.status as CleanlinessStatus,
+          probMessy: result.prob_messy,
+        };
+        await db.monitoringReport.update({
+          where: { id: report.id },
+          data: {
+            aiStatus: aiResult.status,
+            aiProbMessy: aiResult.probMessy,
+            aiModelName: result.model_name,
+          },
+        });
+      } catch {
+        aiResult = null;
+      }
+    }
     revalidatePath("/worker");
     revalidatePath("/worker/jadwal");
     revalidatePath("/worker/monitoring");
     revalidatePath("/admin/monitoring");
-    return { success: true as const, status: validationStatus, compliant };
+    return {
+      success: true as const,
+      status: validationStatus,
+      compliant,
+      aiProcessed: aiResult !== null,
+    };
   } catch {
     return { success: false as const, error: "Laporan gagal disimpan." };
   }

@@ -30,6 +30,7 @@ enum PaymentStatus {
 
 enum PointReason {
   BOOKING_COMPLETED
+  SALE_COMPLETED
   VOUCHER_REDEEMED
   MIGRATION_INITIAL_POINTS
   ADJUSTMENT
@@ -39,6 +40,13 @@ enum RedemptionStatus {
   ACTIVE
   USED
   EXPIRED
+}
+
+// Status rekomendasi voucher dari model segmentasi/prediksi, menunggu keputusan admin.
+enum RecommendationStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum BookingEventType {
@@ -71,6 +79,14 @@ enum ValidationStatus {
   MERAGUKAN
 }
 
+// Hasil klasifikasi kerapian ruangan dari layanan CV (/room-cleanliness/predict).
+// Sama persis dengan 3 zona output: CLEAN, MERAGUKAN (zona abu-abu), MESSY.
+enum CleanlinessStatus {
+  CLEAN
+  MERAGUKAN
+  MESSY
+}
+
 model SystemSetting {
   key         String   @id
   value       String
@@ -89,29 +105,32 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  bookings        Booking[]
-  pointLedger     PointLedger[]
-  redemptions     VoucherRedemption[]
-  reviews         Review[]
-  sales           Sale[]
-  createdSales    Sale[]              @relation("SaleCreatedBy")
-  shifts          WorkerShift[]
-  reports         MonitoringReport[]
-  verifiedReports MonitoringReport[]  @relation("VerifiedReports")
+  bookings                       Booking[]
+  pointLedger                    PointLedger[]
+  redemptions                    VoucherRedemption[]
+  reviews                        Review[]
+  sales                          Sale[]
+  voucherRecommendations         VoucherRecommendation[]
+  reviewedVoucherRecommendations VoucherRecommendation[] @relation("RecommendationReviewedBy")
+  createdSales                   Sale[]                  @relation("SaleCreatedBy")
+  shifts                         WorkerShift[]
+  reports                        MonitoringReport[]
+  verifiedReports                MonitoringReport[]      @relation("VerifiedReports")
 }
 
 model Room {
-  id          String  @id @default(cuid())
-  slug        String  @unique
-  name        String
-  areaFloor   String  @default("Lantai 1")
-  capacity    Int
-  hourlyRate  Int
-  description String?
-  imageUrl    String?
-  qrToken     String  @unique
-  isBookable  Boolean @default(true)
-  isActive    Boolean @default(true)
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  name          String
+  areaFloor     String   @default("Lantai 1")
+  capacity      Int
+  hourlyRate    Int
+  description   String?
+  imageUrl      String?
+  images        String[] @default([])
+  qrToken       String   @unique
+  isBookable    Boolean  @default(true)
+  isActive      Boolean  @default(true)
   maxGuestCount Int?
 
   bookingRooms BookingRoom[]
@@ -147,6 +166,8 @@ model RoomConfiguration {
   name          String   @unique
   totalCapacity Int
   description   String?
+  imageUrl      String?
+  images        String[] @default([])
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -158,10 +179,10 @@ model RoomConfiguration {
 }
 
 model RoomConfigurationItem {
-  id                   String   @id @default(cuid())
-  roomConfigurationId  String
-  roomId               String
-  createdAt            DateTime @default(now())
+  id                  String   @id @default(cuid())
+  roomConfigurationId String
+  roomId              String
+  createdAt           DateTime @default(now())
 
   config RoomConfiguration @relation(fields: [roomConfigurationId], references: [id], onDelete: Cascade)
   room   Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
@@ -203,9 +224,10 @@ model Sale {
   createdById   String
   createdAt     DateTime @default(now())
 
-  member    User?      @relation(fields: [memberId], references: [id])
-  createdBy User       @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  member    User?         @relation(fields: [memberId], references: [id])
+  createdBy User          @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   items     SaleItem[]
+  points    PointLedger[]
 
   @@index([createdAt])
   @@index([memberId, createdAt])
@@ -225,6 +247,7 @@ model SaleItem {
   menuItem MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
 
   @@index([saleId])
+  @@index([menuItemId])
 }
 
 model Booking {
@@ -333,15 +356,22 @@ model PointLedger {
   delta        Int
   reason       PointReason
   bookingId    String?
+  saleId       String?
   redemptionId String?
   note         String?
   createdAt    DateTime    @default(now())
 
   user       User               @relation(fields: [userId], references: [id])
   booking    Booking?           @relation(fields: [bookingId], references: [id])
+  sale       Sale?              @relation(fields: [saleId], references: [id])
   redemption VoucherRedemption? @relation(fields: [redemptionId], references: [id])
 
+  // Satu transaksi hanya boleh memberi poin satu kali per alasan.
+  // Kolom nullable: Postgres mengizinkan banyak baris NULL, jadi baris tanpa booking/sale tidak terpengaruh.
+  @@unique([bookingId, reason])
+  @@unique([saleId, reason])
   @@index([userId, createdAt])
+  @@index([saleId])
 }
 
 model VoucherTier {
@@ -351,7 +381,8 @@ model VoucherTier {
   pointCost Int
   isActive  Boolean @default(true)
 
-  redemptions VoucherRedemption[]
+  redemptions     VoucherRedemption[]
+  recommendations VoucherRecommendation[]
 }
 
 model VoucherRedemption {
@@ -364,10 +395,38 @@ model VoucherRedemption {
   usedAt    DateTime?
   createdAt DateTime         @default(now())
 
-  user          User          @relation(fields: [userId], references: [id])
-  tier          VoucherTier   @relation(fields: [tierId], references: [id])
-  booking       Booking?
-  ledgerEntries PointLedger[]
+  user           User                   @relation(fields: [userId], references: [id])
+  tier           VoucherTier            @relation(fields: [tierId], references: [id])
+  booking        Booking?
+  ledgerEntries  PointLedger[]
+  recommendation VoucherRecommendation?
+}
+
+// Rekomendasi voucher dari model (segmentasi -> prediksi perilaku). Admin menyetujui/menolak.
+// Saat APPROVED, backend membuat VoucherRedemption lalu mengisi redemptionId.
+// Bentuk tabel ini bergantung ke output model, jadi boleh diubah setelah model jadi.
+model VoucherRecommendation {
+  id                String               @id @default(cuid())
+  userId            String
+  tierId            String
+  segmentLabel      String
+  predictedBehavior String
+  confidence        Float
+  modelName         String?
+  status            RecommendationStatus @default(PENDING)
+  reviewedById      String?
+  reviewedAt        DateTime?
+  adminNotes        String?
+  redemptionId      String?              @unique
+  createdAt         DateTime             @default(now())
+
+  user       User               @relation(fields: [userId], references: [id])
+  tier       VoucherTier        @relation(fields: [tierId], references: [id])
+  reviewedBy User?              @relation("RecommendationReviewedBy", fields: [reviewedById], references: [id])
+  redemption VoucherRedemption? @relation(fields: [redemptionId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
 }
 
 model Review {
@@ -385,14 +444,14 @@ model Review {
 }
 
 model WorkerShift {
-  id          String   @id @default(cuid())
-  workerId    String
-  roomId      String?
-  shiftName   String   @default("Shift 1")
-  dayOfWeek   Int      @default(1)
-  startsAt    DateTime @db.Timestamptz(3)
-  endsAt      DateTime @db.Timestamptz(3)
-  notes       String?
+  id        String   @id @default(cuid())
+  workerId  String
+  roomId    String?
+  shiftName String   @default("Shift 1")
+  dayOfWeek Int      @default(1)
+  startsAt  DateTime @db.Timestamptz(3)
+  endsAt    DateTime @db.Timestamptz(3)
+  notes     String?
 
   worker  User               @relation(fields: [workerId], references: [id])
   room    Room?              @relation(fields: [roomId], references: [id])
@@ -403,35 +462,44 @@ model WorkerShift {
 }
 
 model MonitoringReport {
-  id                 String           @id @default(cuid())
-  workerId           String
-  shiftId            String?
-  roomId             String?
-  cleanlinessStatus  String           @default("bersih")
-  furnitureStatus    String           @default("rapi")
-  outletsStatus      String           @default("normal")
-  acStatus           String           @default("dingin")
-  plantsStatus       String           @default("segar")
-  isCompliant        Boolean          @default(true)
-  validationStatus   ValidationStatus @default(VALID)
-  validationScore    Float?
-  validationReason   String?
-  photoUrl           String?
-  beforePhotoUrl     String?
-  afterPhotoUrl      String?
-  viaManual          Boolean          @default(false)
-  notes              String?
-  verifiedById       String?
-  adminNotes         String?
-  verifiedAt         DateTime?
-  createdAt          DateTime         @default(now())
+  id                String           @id @default(cuid())
+  workerId          String
+  shiftId           String?
+  roomId            String?
+  cleanlinessStatus String           @default("bersih")
+  furnitureStatus   String           @default("rapi")
+  outletsStatus     String           @default("normal")
+  acStatus          String           @default("dingin")
+  plantsStatus      String           @default("segar")
+  isCompliant       Boolean          @default(true)
+  validationStatus  ValidationStatus @default(VALID)
+  validationScore   Float?
+  validationReason  String?
+  photoUrl          String?
+  beforePhotoUrl    String?
+  afterPhotoUrl     String?
+  viaManual         Boolean          @default(false)
+  notes             String?
+  verifiedById      String?
+  adminNotes        String?
+  verifiedAt        DateTime?
+
+  // Hasil klasifikasi foto oleh layanan CV. Nullable: laporan tetap bisa disimpan
+  // bila tidak ada foto atau layanan CV sedang error.
+  aiStatus    CleanlinessStatus?
+  aiProbMessy Float? // prob_messy 0.0-1.0, untuk ringkasan LLM dan audit zona MERAGUKAN
+  aiModelName String? // mis. kaktus_efficientnetv2b0
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   worker     User         @relation(fields: [workerId], references: [id])
   shift      WorkerShift? @relation(fields: [shiftId], references: [id])
   room       Room?        @relation(fields: [roomId], references: [id])
   verifiedBy User?        @relation("VerifiedReports", fields: [verifiedById], references: [id])
 
-   @@index([workerId, createdAt])
+  @@index([workerId, createdAt])
+  @@index([roomId, createdAt])
+  @@index([shiftId, createdAt])
 }
 
 model ValidationConfig {

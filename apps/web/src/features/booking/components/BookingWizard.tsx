@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  ImageOff,
   Loader2,
   Search,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
 import { BackButton } from "@/components/shared/BackButton";
 import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
+import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
 import { formatRupiah } from "@/lib/money";
 import { createBookingAction } from "@/features/booking/actions/create-booking";
 import type { BookedSlotItem } from "@/features/booking/queries/booking-queries";
@@ -28,6 +30,18 @@ export interface RoomItem {
   capacity: number;
   hourlyRate: number;
   description: string | null;
+  imageUrl: string | null;
+  images: string[];
+}
+
+export interface RoomConfigurationOption {
+  id: string;
+  name: string;
+  totalCapacity: number;
+  description: string | null;
+  imageUrl: string | null;
+  images: string[];
+  roomIds: string[];
 }
 
 export interface AddonItem {
@@ -40,6 +54,7 @@ export interface AddonItem {
 interface BookingWizardProps {
   rooms: RoomItem[];
   addons: AddonItem[];
+  roomConfigurations?: RoomConfigurationOption[];
   initialDate: string;
   initialBookedSlots: BookedSlotItem[];
   currentUser?: {
@@ -110,9 +125,16 @@ function formatHourRange(startHour: number, durationHours: number): string {
   return `${start}–${end}`;
 }
 
+function sameIdSet(a: string[], b: string[]): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
+  const setA = new Set(a);
+  return b.every((id) => setA.has(id));
+}
+
 export function BookingWizard({
   rooms,
   addons,
+  roomConfigurations = [],
   initialDate,
   initialBookedSlots,
   currentUser,
@@ -241,6 +263,45 @@ export function BookingWizard({
   );
 
   const totalAmount = roomSubtotal + addonSubtotal;
+
+  const matchedConfiguration = useMemo(
+    () =>
+      roomConfigurations.find((cfg) =>
+        sameIdSet(cfg.roomIds, selectedRoomIds),
+      ) ?? null,
+    [roomConfigurations, selectedRoomIds],
+  );
+
+  const activeGallery = useMemo(() => {
+    if (matchedConfiguration && matchedConfiguration.images.length > 0) {
+      return {
+        title: matchedConfiguration.name,
+        subtitle: matchedConfiguration.description,
+        images: matchedConfiguration.images,
+      };
+    }
+
+    const fallbackImages = Array.from(
+      new Set(
+        selectedRooms.flatMap((r) =>
+          r.images.length > 0 ? r.images : r.imageUrl ? [r.imageUrl] : [],
+        ),
+      ),
+    );
+    if (fallbackImages.length === 0) return null;
+
+    return {
+      title: selectedRooms.map((r) => r.name).join(" + ") || "Galeri Ruangan",
+      subtitle: selectedRooms.length === 1 ? selectedRooms[0].areaFloor : null,
+      images: fallbackImages,
+    };
+  }, [matchedConfiguration, selectedRooms]);
+
+  const selectConfiguration = (cfg: RoomConfigurationOption) => {
+    const hasConflict = cfg.roomIds.some((id) => roomConflictMap.has(id));
+    if (hasConflict) return;
+    setSelectedRoomIds(cfg.roomIds);
+  };
 
   const toggleRoom = (roomId: string) => {
     if (roomConflictMap.has(roomId)) return;
@@ -456,11 +517,47 @@ export function BookingWizard({
               )}
             </div>
 
+            {roomConfigurations.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-medium text-kaktus-muted">
+                  Pilih cepat kategori ruangan
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {roomConfigurations.map((cfg) => {
+                    const isActive = sameIdSet(cfg.roomIds, selectedRoomIds);
+                    const hasConflict = cfg.roomIds.some((id) =>
+                      roomConflictMap.has(id),
+                    );
+                    const shortLabel = cfg.name.replace(" Configuration", "");
+                    return (
+                      <button
+                        key={cfg.id}
+                        type="button"
+                        disabled={hasConflict}
+                        onClick={() => selectConfiguration(cfg)}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-[11px] font-medium transition-colors",
+                          hasConflict
+                            ? "border-kaktus-border/40 bg-kaktus-surface-alt text-kaktus-muted/50 cursor-not-allowed"
+                            : isActive
+                              ? "border-kaktus-green bg-[#0e6b3b] text-kaktus-text"
+                              : "border-kaktus-border bg-kaktus-surface text-kaktus-muted hover:text-kaktus-text",
+                        )}
+                      >
+                        {shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2.5">
               {rooms.map((room) => {
                 const conflictRange = roomConflictMap.get(room.id);
                 const isBooked = Boolean(conflictRange);
                 const isSelected = selectedRoomIds.includes(room.id);
+                const thumb = room.imageUrl ?? room.images[0] ?? null;
 
                 return (
                   <button
@@ -469,7 +566,7 @@ export function BookingWizard({
                     disabled={isBooked}
                     onClick={() => toggleRoom(room.id)}
                     className={cn(
-                      "w-full text-left rounded-[16px] border p-4 transition-all space-y-2",
+                      "w-full text-left rounded-[16px] border p-3.5 transition-all flex items-center gap-3",
                       isBooked
                         ? "border-kaktus-border/60 bg-kaktus-surface-alt opacity-65 cursor-not-allowed"
                         : isSelected
@@ -477,38 +574,63 @@ export function BookingWizard({
                           : "border-kaktus-border bg-kaktus-surface hover:bg-kaktus-surface-hover",
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-serif text-base font-semibold text-kaktus-text flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "inline-flex h-4 w-4 items-center justify-center rounded-[4px] border text-[10px]",
-                            isSelected
-                              ? "border-kaktus-green bg-kaktus-green text-kaktus-green-ink"
-                              : "border-kaktus-muted/50",
-                          )}
-                        >
-                          {isSelected && <Check className="h-3 w-3" />}
-                        </span>
-                        {room.name} · {room.capacity} orang
-                      </span>
+                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt flex items-center justify-center">
+                      {thumb ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={encodeURI(thumb)}
+                          alt={room.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <ImageOff className="h-4 w-4 text-kaktus-muted/60" />
+                      )}
                     </div>
 
-                    {isBooked ? (
-                      <p className="text-xs text-kaktus-danger">
-                        Terisi pada {conflictRange}
-                      </p>
-                    ) : (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-kaktus-muted">
-                          {formatRupiah(room.hourlyRate)} / jam
-                        </span>
-                        {isSelected && (
-                          <span className="font-semibold text-kaktus-green">
-                            Terpilih
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-serif text-[15px] font-semibold text-kaktus-text flex items-center gap-2 min-w-0">
+                          <span
+                            className={cn(
+                              "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border text-[10px]",
+                              isSelected
+                                ? "border-kaktus-green bg-kaktus-green text-kaktus-green-ink"
+                                : "border-kaktus-muted/50",
+                            )}
+                          >
+                            {isSelected && <Check className="h-3 w-3" />}
                           </span>
-                        )}
+                          <span className="truncate">
+                            {room.name} · {room.capacity} orang
+                          </span>
+                        </span>
                       </div>
-                    )}
+
+                      {isBooked ? (
+                        <p className="text-xs text-kaktus-danger">
+                          Terisi pada {conflictRange}
+                        </p>
+                      ) : (
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-bold text-kaktus-muted">
+                            {formatRupiah(room.hourlyRate)} / jam
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {room.images.length > 0 && (
+                              <span className="text-[11px] text-kaktus-muted">
+                                {room.images.length} foto
+                              </span>
+                            )}
+                            {isSelected && (
+                              <span className="font-semibold text-kaktus-green">
+                                Terpilih
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -524,6 +646,18 @@ export function BookingWizard({
                   Partisi dibuka; tarif per ruangan tetap dihitung.
                 </p>
               </div>
+            )}
+
+            {activeGallery && (
+              <Card>
+                <CardContent className="p-3.5">
+                  <RoomImageGallery
+                    title={activeGallery.title}
+                    subtitle={activeGallery.subtitle}
+                    images={activeGallery.images}
+                  />
+                </CardContent>
+              </Card>
             )}
           </section>
 
@@ -616,17 +750,29 @@ export function BookingWizard({
         <form onSubmit={handleSubmitBooking} className="space-y-5">
           {/* Ringkasan Ruangan Terpilih */}
           <Card>
-            <CardContent className="p-4 space-y-1.5">
-              <h3 className="font-serif text-base font-semibold text-kaktus-text">
-                {selectedRooms.map((r) => r.name).join(" + ")}
-              </h3>
-              <p className="text-xs text-kaktus-muted">
-                {formatLongDate(selectedDate)}
-              </p>
-              <p className="text-xs text-kaktus-muted">
-                {formatHourRange(startHour, durationHours)} · {durationHours}{" "}
-                jam · {totalCapacity} orang
-              </p>
+            <CardContent className="p-4 flex items-center gap-3">
+              {activeGallery?.images[0] && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={encodeURI(activeGallery.images[0])}
+                  alt={activeGallery.title}
+                  className="h-14 w-14 shrink-0 rounded-[12px] object-cover border border-kaktus-border"
+                />
+              )}
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-serif text-base font-semibold text-kaktus-text">
+                  {matchedConfiguration
+                    ? matchedConfiguration.name.replace(" Configuration", "")
+                    : selectedRooms.map((r) => r.name).join(" + ")}
+                </h3>
+                <p className="text-xs text-kaktus-muted">
+                  {formatLongDate(selectedDate)}
+                </p>
+                <p className="text-xs text-kaktus-muted">
+                  {formatHourRange(startHour, durationHours)} · {durationHours}{" "}
+                  jam · {totalCapacity} orang
+                </p>
+              </div>
             </CardContent>
           </Card>
 

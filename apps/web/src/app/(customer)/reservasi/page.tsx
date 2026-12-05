@@ -22,10 +22,11 @@ export default async function ReservasiPage() {
   const session = await auth();
   const todayStr = getTodayJakartaString();
 
-  const [{ rooms, addons }, initialBookedSlots] = await Promise.all([
-    getBookableRoomsAndAddons(),
-    getBookedSlotsForDate(todayStr),
-  ]);
+  const [{ rooms, addons, roomConfigurations }, initialBookedSlots] =
+    await Promise.all([
+      getBookableRoomsAndAddons(),
+      getBookedSlotsForDate(todayStr),
+    ]);
 
   return (
     <div className="min-h-screen bg-kaktus-bg">
@@ -36,6 +37,7 @@ export default async function ReservasiPage() {
       <BookingWizard
         rooms={rooms}
         addons={addons}
+        roomConfigurations={roomConfigurations}
         initialDate={todayStr}
         initialBookedSlots={initialBookedSlots}
         currentUser={session?.user ?? null}

@@ -123,7 +123,7 @@ export function MonitoringForm({
       }
       setResult({
         ok: true,
-        text: `Laporan tersimpan: ${WORKER_STATUS_LABEL[response.status] ?? response.status}.`,
+        text: `Laporan tersimpan: ${WORKER_STATUS_LABEL[response.status] ?? response.status}.${response.aiProcessed ? " Analisis AI selesai." : " Analisis AI belum tersedia."}`,
       });
       formRef.current?.reset();
       setBeforePhoto(null);

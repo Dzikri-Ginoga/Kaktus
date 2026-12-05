@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import Image from "next/image";
 import { Coffee, Star } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
@@ -38,8 +39,19 @@ export default async function MenuDetailPage({ params }: PageProps) {
       <div className="px-6 pt-4 pb-8 space-y-5">
         <BackButton label="Kembali ke Menu" />
 
-        <div className="h-[180px] rounded-[16px] border border-kaktus-border bg-gradient-to-br from-[#16291d] via-[#131d16] to-[#0d0d0d] flex items-center justify-center">
-          <Coffee className="h-12 w-12 text-kaktus-green/80" />
+        <div className="relative h-[220px] overflow-hidden rounded-[16px] border border-kaktus-border bg-gradient-to-br from-[#16291d] via-[#131d16] to-[#0d0d0d] flex items-center justify-center">
+          {item.imageUrl ? (
+            <Image
+              src={item.imageUrl}
+              alt={item.name}
+              fill
+              sizes="(max-width: 768px) 100vw, 720px"
+              className="object-cover"
+              priority
+            />
+          ) : (
+            <Coffee className="h-12 w-12 text-kaktus-green/80" />
+          )}
         </div>
 
         <div className="space-y-2">
