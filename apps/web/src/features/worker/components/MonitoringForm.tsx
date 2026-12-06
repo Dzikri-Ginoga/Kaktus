@@ -78,7 +78,6 @@ export function MonitoringForm({
       : "",
   );
   const [checking, setChecking] = useState(false);
-  const [beforePhoto, setBeforePhoto] = useState<File | null>(null);
   const [afterPhoto, setAfterPhoto] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
@@ -113,7 +112,6 @@ export function MonitoringForm({
     const data = formData;
     data.set("roomToken", token);
     data.set("via", via);
-    if (beforePhoto) data.set("beforePhoto", beforePhoto);
     if (afterPhoto) data.set("afterPhoto", afterPhoto);
     startTransition(async () => {
       const response = await createMonitoringReportAction(data);
@@ -126,7 +124,6 @@ export function MonitoringForm({
         text: `Laporan tersimpan: ${WORKER_STATUS_LABEL[response.status] ?? response.status}.${response.aiProcessed ? " Analisis AI selesai." : " Analisis AI belum tersedia."}`,
       });
       formRef.current?.reset();
-      setBeforePhoto(null);
       setAfterPhoto(null);
     });
   };
@@ -197,31 +194,18 @@ export function MonitoringForm({
         </div>
       ))}
       <div className="space-y-3">
-        <Label>Bukti foto (Sebelum &amp; Sesudah sesi)</Label>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt text-xs text-kaktus-muted hover:text-kaktus-text">
-            <Upload className="h-4 w-4" />
-            {beforePhoto ? `Sebelum: ${beforePhoto.name}` : "Foto Sebelum Sesi"}
-            <Input
-              className="hidden"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              onChange={(e) => setBeforePhoto(e.target.files?.[0] ?? null)}
-            />
-          </label>
-          <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt text-xs text-kaktus-muted hover:text-kaktus-text">
-            <Upload className="h-4 w-4" />
-            {afterPhoto ? `Sesudah: ${afterPhoto.name}` : "Foto Sesudah Sesi"}
-            <Input
-              className="hidden"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              capture="environment"
-              onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
-            />
-          </label>
-        </div>
+        <Label>Bukti foto (Sesudah sesi)</Label>
+        <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt text-xs text-kaktus-muted hover:text-kaktus-text">
+          <Upload className="h-4 w-4" />
+          {afterPhoto ? `Sesudah: ${afterPhoto.name}` : "Foto Sesudah Sesi"}
+          <Input
+            className="hidden"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            capture="environment"
+            onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
+          />
+        </label>
       </div>
       <div className="space-y-2">
         <Label htmlFor="notes">Catatan</Label>

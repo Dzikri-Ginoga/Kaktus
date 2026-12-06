@@ -106,32 +106,6 @@ export async function createMonitoringReportAction(formData: FormData) {
     parsed.data.acStatus === "dingin" &&
     parsed.data.plantsStatus === "segar";
 
-  const beforePhoto = formData.get("beforePhoto");
-  let beforePhotoId: string | null = null;
-  if (beforePhoto instanceof File && beforePhoto.size > 0) {
-    if (beforePhoto.size > 5 * 1024 * 1024)
-      return { success: false as const, error: "Foto sebelum maksimal 5 MB." };
-    if (
-      !new Set(["image/jpeg", "image/png", "image/webp"]).has(beforePhoto.type)
-    )
-      return {
-        success: false as const,
-        error: "Format foto sebelum harus JPEG, PNG, atau WEBP.",
-      };
-    try {
-      beforePhotoId = await retryUploadMonitoringPhoto(
-        beforePhoto,
-        session.user.id,
-      );
-    } catch (error) {
-      return {
-        success: false as const,
-        error:
-          error instanceof Error ? error.message : "Upload foto sebelum gagal.",
-      };
-    }
-  }
-
   const afterPhoto = formData.get("afterPhoto");
   let afterPhotoId: string | null = null;
   if (afterPhoto instanceof File && afterPhoto.size > 0) {
@@ -175,8 +149,7 @@ export async function createMonitoringReportAction(formData: FormData) {
           validationStatus === ValidationStatus.VALID
             ? null
             : validationStatus.replaceAll("_", " "),
-        photoUrl: beforePhotoId ?? afterPhotoId,
-        beforePhotoUrl: beforePhotoId,
+        photoUrl: afterPhotoId,
         afterPhotoUrl: afterPhotoId,
         viaManual: formData.get("via") === "manual",
         notes: parsed.data.notes || null,
@@ -184,7 +157,7 @@ export async function createMonitoringReportAction(formData: FormData) {
     });
     let aiResult: { status: CleanlinessStatus; probMessy: number } | null =
       null;
-    const photoId = beforePhotoId ?? afterPhotoId;
+    const photoId = afterPhotoId;
     const aiUrl = process.env.AI_SERVICE_URL;
     if (photoId && aiUrl) {
       try {
