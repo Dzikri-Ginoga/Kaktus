@@ -12,7 +12,6 @@ import {
   ValidationStatus,
   CleanlinessStatus,
   type User,
-  type WorkerShift,
 } from "@prisma/client";
 import { hash } from "bcryptjs";
 import fs from "node:fs";
@@ -133,7 +132,7 @@ async function main() {
     },
   });
 
-  // Workers (data dummy)
+  // Workers (data dummy - 8 staf operasional kafe untuk 2 shift/hari & rotasi libur)
   const workersData = [
     {
       name: "Bima Satrio",
@@ -154,6 +153,26 @@ async function main() {
       name: "Dimas Anggara (Server Duty)",
       phone: "081100000006",
       email: "dimas.worker@kaktuscoffee.com",
+    },
+    {
+      name: "Nadia Kusuma",
+      phone: "081100000007",
+      email: "nadia.worker@kaktuscoffee.com",
+    },
+    {
+      name: "Bagas Pratama",
+      phone: "081100000008",
+      email: "bagas.worker@kaktuscoffee.com",
+    },
+    {
+      name: "Tania Putri",
+      phone: "081100000009",
+      email: "tania.worker@kaktuscoffee.com",
+    },
+    {
+      name: "Rizky Fauzan",
+      phone: "081100000010",
+      email: "rizky.worker@kaktuscoffee.com",
     },
   ];
 
@@ -584,11 +603,6 @@ async function main() {
       images: roomImagesByCategory.gkr,
     },
   ];
-
-  // Ambil referensi ruangan (dipakai konfigurasi ruangan dan seed berikutnya)
-  const roomBySlug = new Map(
-    (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
-  );
 
   const configByName = new Map<string, { id: string }>();
   for (const cfg of roomConfigsData) {
@@ -1173,10 +1187,20 @@ async function main() {
   });
 
   await prisma.monitoringReport.deleteMany({
-    where: { notes: { startsWith: "[DEMO]" } },
+    where: {
+      OR: [
+        { id: { startsWith: "demo-rep-" } },
+        { notes: { startsWith: "[DEMO]" } },
+      ],
+    },
   });
   await prisma.workerShift.deleteMany({
-    where: { notes: { startsWith: "[DEMO]" } },
+    where: {
+      OR: [
+        { id: { startsWith: "demo-shift-" } },
+        { notes: { startsWith: "[DEMO]" } },
+      ],
+    },
   });
   await prisma.review.deleteMany({
     where: {
@@ -1794,285 +1818,634 @@ async function main() {
   }
   console.log(`⭐ Seeded ${reviewSeeds.length} demo reviews`);
 
-  // 7f. Shift worker demo
-  const shiftPlan = [
+  // Helper PRNG deterministik (dipakai untuk monitoring patroli & dataset segmentasi)
+  const makeRng = (seed: number) => {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+
+  // 7f. Shift worker demo (30 hari ke belakang s.d. besok, rotasi 8 worker & 8 ruangan/area)
+  const mRng = makeRng(20260701);
+  const mRint = (lo: number, hi: number) =>
+    lo + Math.floor(mRng() * (hi - lo + 1));
+  const mPick = <T>(arr: readonly T[]): T =>
+    arr[Math.floor(mRng() * arr.length)] as T;
+  const mWeightedIdx = (weights: readonly number[]): number => {
+    const sum = weights.reduce((a, b) => a + b, 0);
+    let r = mRng() * sum;
+    for (let i = 0; i < weights.length; i++) {
+      r -= weights[i] ?? 0;
+      if (r <= 0) return i;
+    }
+    return weights.length - 1;
+  };
+  const mShuffle = <T>(arr: readonly T[]): T[] => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(mRng() * (i + 1));
+      [copy[i], copy[j]] = [copy[j] as T, copy[i] as T];
+    }
+    return copy;
+  };
+
+  const ROOM_SLUGS = [
+    "saguaro",
+    "parodia",
+    "opuntia",
+    "gkr",
+    "main-building",
+    "semi-indoor",
+    "smoking-room",
+    "outdoor-blkg",
+  ] as const;
+  type RoomSlug = (typeof ROOM_SLUGS)[number];
+
+  // Ruangan high-traffic (outdoor, smoking, main building, GKR) punya risiko temuan kebersihan lebih tinggi
+  const ROOM_MESSY_PENALTY: Record<RoomSlug, number> = {
+    saguaro: 0.0,
+    parodia: 0.02,
+    opuntia: 0.02,
+    gkr: 0.08,
+    "main-building": 0.1,
+    "semi-indoor": 0.12,
+    "smoking-room": 0.16,
+    "outdoor-blkg": 0.18,
+  };
+
+  // Profil laten tiap worker (HANYA untuk pembangkitan data dummy, TIDAK disimpan di DB)
+  // Mencerminkan variasi kedisiplinan jadwal, kualitas bersih-bersih, kejujuran checklist vs AI,
+  // kebiasaan input manual vs QR, serta kelengkapan foto after.
+  type WorkerProfile = {
+    reportRate: number; // peluang shift terlaporkan
+    lateRate: number; // peluang DI_LUAR_JAM
+    doubtfulRate: number; // peluang MERAGUKAN pada validasi
+    cleanBase: number; // peluang kondisi ruangan benar-benar CLEAN
+    mismatchRate: number; // peluang self-report "bersih/rapi" padahal AI melihat MESSY/MERAGUKAN
+    manualRate: number; // peluang viaManual = true
+    photoRate: number; // peluang menyertakan afterPhotoUrl
+    offShiftWeight: number; // bobot insiden TANPA_JADWAL / BUKAN_PETUGAS
+    shift2Bias: number; // preferensi masuk Shift 2
+  };
+  const WORKER_PROFILES: readonly WorkerProfile[] = [
+    // 0: Bima Satrio — disiplin tinggi, teliti, jarang bermasalah
     {
-      dayOffset: -2,
-      worker: 0,
-      room: "saguaro",
-      name: "Shift 1",
-      start: 8,
-      end: 15,
+      reportRate: 0.95,
+      lateRate: 0.05,
+      doubtfulRate: 0.02,
+      cleanBase: 0.9,
+      mismatchRate: 0.04,
+      manualRate: 0.1,
+      photoRate: 0.96,
+      offShiftWeight: 0.3,
+      shift2Bias: 0.35,
     },
+    // 1: Raka Pratama — cukup baik, tapi sering input manual (tanpa scan QR)
     {
-      dayOffset: -2,
-      worker: 1,
-      room: "gkr",
-      name: "Shift 2",
-      start: 15,
-      end: 22,
+      reportRate: 0.83,
+      lateRate: 0.13,
+      doubtfulRate: 0.08,
+      cleanBase: 0.74,
+      mismatchRate: 0.14,
+      manualRate: 0.52,
+      photoRate: 0.82,
+      offShiftWeight: 1.2,
+      shift2Bias: 0.55,
     },
+    // 2: Sari Rahayu — rajin dan jujur melaporkan temuan teknis/tanaman
     {
-      dayOffset: -1,
-      worker: 2,
-      room: "parodia",
-      name: "Shift 1",
-      start: 8,
-      end: 15,
+      reportRate: 0.92,
+      lateRate: 0.07,
+      doubtfulRate: 0.04,
+      cleanBase: 0.86,
+      mismatchRate: 0.06,
+      manualRate: 0.15,
+      photoRate: 0.93,
+      offShiftWeight: 0.4,
+      shift2Bias: 0.3,
     },
+    // 3: Dimas Anggara (Server Duty) — beban tinggi di area server/outdoor, agak sering lupa lapor & mismatch
     {
-      dayOffset: -1,
-      worker: 3,
-      room: "outdoor-blkg",
-      name: "Shift 2",
-      start: 15,
-      end: 22,
+      reportRate: 0.71,
+      lateRate: 0.18,
+      doubtfulRate: 0.13,
+      cleanBase: 0.6,
+      mismatchRate: 0.25,
+      manualRate: 0.45,
+      photoRate: 0.74,
+      offShiftWeight: 1.5,
+      shift2Bias: 0.65,
     },
+    // 4: Nadia Kusuma — hasil bersih bagus, tapi paling sering telat kirim laporan (DI_LUAR_JAM)
     {
-      dayOffset: 0,
-      worker: 0,
-      room: "opuntia",
-      name: "Shift 1",
-      start: 8,
-      end: 15,
+      reportRate: 0.9,
+      lateRate: 0.24,
+      doubtfulRate: 0.05,
+      cleanBase: 0.84,
+      mismatchRate: 0.08,
+      manualRate: 0.2,
+      photoRate: 0.9,
+      offShiftWeight: 0.7,
+      shift2Bias: 0.45,
     },
+    // 5: Bagas Pratama — spesialis Shift 2, performa solid di area sibuk
     {
-      dayOffset: 0,
-      worker: 1,
-      room: "main-building",
-      name: "Shift 2",
-      start: 15,
-      end: 22,
+      reportRate: 0.88,
+      lateRate: 0.09,
+      doubtfulRate: 0.04,
+      cleanBase: 0.81,
+      mismatchRate: 0.1,
+      manualRate: 0.24,
+      photoRate: 0.89,
+      offShiftWeight: 0.8,
+      shift2Bias: 0.78,
     },
+    // 6: Tania Putri — staf baru, kadang salah ruangan (BUKAN_PETUGAS) atau lapor tanpa jadwal
     {
-      dayOffset: 1,
-      worker: 2,
-      room: "saguaro",
-      name: "Shift 1",
-      start: 8,
-      end: 15,
+      reportRate: 0.81,
+      lateRate: 0.11,
+      doubtfulRate: 0.09,
+      cleanBase: 0.76,
+      mismatchRate: 0.12,
+      manualRate: 0.35,
+      photoRate: 0.85,
+      offShiftWeight: 2.4,
+      shift2Bias: 0.5,
     },
+    // 7: Rizky Fauzan — butuh pembinaan: sering absen laporan, hasil sering MESSY tapi diisi "bersih"
     {
-      dayOffset: 1,
-      worker: 3,
-      room: "gkr",
-      name: "Shift 2",
-      start: 15,
-      end: 22,
+      reportRate: 0.63,
+      lateRate: 0.22,
+      doubtfulRate: 0.14,
+      cleanBase: 0.52,
+      mismatchRate: 0.34,
+      manualRate: 0.58,
+      photoRate: 0.66,
+      offShiftWeight: 2.0,
+      shift2Bias: 0.55,
     },
   ];
 
-  const shifts: WorkerShift[] = [];
-  for (const s of shiftPlan) {
-    const worker = must(workers[s.worker], `worker index ${s.worker}`);
-    const room = must(roomBySlug.get(s.room), `room ${s.room}`);
-    const shift = await prisma.workerShift.create({
-      data: {
-        workerId: worker.id,
-        roomId: room.id,
-        shiftName: s.name,
-        dayOfWeek: isoDow(s.dayOffset),
-        startsAt: wib(s.dayOffset, s.start),
-        endsAt: wib(s.dayOffset, s.end),
-        notes: `[DEMO] Patroli ${room.name}`,
-      },
-    });
-    shifts.push(shift);
-  }
+  type ShiftSlot = {
+    id: string;
+    dayOffset: number;
+    workerIdx: number;
+    roomSlug: RoomSlug;
+    shiftName: "Shift 1" | "Shift 2";
+    startsAt: Date;
+    endsAt: Date;
+  };
+  const shiftRows: Prisma.WorkerShiftCreateManyInput[] = [];
+  const generatedShifts: ShiftSlot[] = [];
+  let shiftSeq = 0;
 
-  // 7g. Laporan patroli demo: mencakup kelima status validasi AI
-  const mainRoom = (slug: string) =>
-    must(roomBySlug.get(slug), `room ${slug}`).id;
-  const reportSeeds = [
-    {
-      worker: 0,
-      shift: 0,
-      room: "saguaro",
-      createdAt: wib(-2, 14),
-      cleanlinessStatus: "bersih",
-      furnitureStatus: "rapi",
-      outletsStatus: "normal",
-      acStatus: "dingin",
-      plantsStatus: "segar",
-      isCompliant: true,
-      validationStatus: ValidationStatus.VALID,
-      validationScore: 0.95,
-      validationReason: "Foto sesuai area dan jam shift",
-      notes: "[DEMO] Semua kondisi baik.",
-      aiStatus: CleanlinessStatus.CLEAN,
-      aiProbMessy: 0.04,
-      aiModelName: "kaktus_efficientnetv2b0",
-      verified: true,
-      adminNotes: "Sudah dicek, aman.",
-    },
-    {
-      worker: 1,
-      shift: 1,
-      room: "gkr",
-      createdAt: wib(-2, 20),
-      cleanlinessStatus: "cukup",
-      furnitureStatus: "rapi",
-      outletsStatus: "ada yang mati",
-      acStatus: "kurang dingin",
-      plantsStatus: "segar",
-      isCompliant: false,
-      validationStatus: ValidationStatus.VALID,
-      validationScore: 0.88,
-      validationReason: "Foto valid, ditemukan temuan teknis",
-      notes: "[DEMO] Dua colokan di meja barat mati, AC kurang dingin.",
-      aiStatus: CleanlinessStatus.MERAGUKAN,
-      aiProbMessy: 0.47,
-      aiModelName: "kaktus_efficientnetv2b0",
-      verified: false,
-      adminNotes: null,
-    },
-    {
-      worker: 2,
-      shift: 2,
-      room: "parodia",
-      createdAt: wib(-1, 13),
-      cleanlinessStatus: "bersih",
-      furnitureStatus: "rapi",
-      outletsStatus: "normal",
-      acStatus: "dingin",
-      plantsStatus: "layu",
-      isCompliant: false,
-      validationStatus: ValidationStatus.VALID,
-      validationScore: 0.91,
-      validationReason: "Foto valid",
-      notes: "[DEMO] Tanaman di sudut jendela mulai layu, perlu disiram.",
-      aiStatus: CleanlinessStatus.CLEAN,
-      aiProbMessy: 0.09,
-      aiModelName: "kaktus_efficientnetv2b0",
-      verified: true,
-      adminNotes: "Sudah dijadwalkan penyiraman.",
-    },
-    {
-      worker: 3,
-      shift: 3,
-      room: "outdoor-blkg",
-      createdAt: wib(-1, 18),
-      cleanlinessStatus: "cukup",
-      furnitureStatus: "berantakan",
-      outletsStatus: "normal",
-      acStatus: "dingin",
-      plantsStatus: "segar",
-      isCompliant: false,
-      validationStatus: ValidationStatus.MERAGUKAN,
-      validationScore: 0.52,
-      validationReason: "Foto buram, area taman tidak terlihat jelas",
-      notes: "[DEMO] Foto kurang jelas, meja belum dirapikan.",
+  // Bangkitkan jadwal 30 hari ke belakang (-30..-1) + hari ini (0) & besok (+1)
+  for (let dayOffset = -30; dayOffset <= 1; dayOffset++) {
+    const dow = isoDow(dayOffset);
+    const isWeekend = dow >= 6;
+    const roomsPerShift = isWeekend ? 5 : 4;
+    const shuffledRooms = mShuffle(ROOM_SLUGS);
+    const shift1Rooms = shuffledRooms.slice(0, roomsPerShift);
+    const shift2Rooms = mShuffle(ROOM_SLUGS).slice(0, roomsPerShift);
+
+    // Pilih worker tanpa bentrok dalam slot shift yang sama; sebagian worker libur/rotasi
+    const workerIndices = workers.map((_, idx) => idx);
+    const shift1Workers = mShuffle(
+      workerIndices.sort(
+        (a, b) =>
+          (WORKER_PROFILES[a]?.shift2Bias ?? 0.5) -
+          (WORKER_PROFILES[b]?.shift2Bias ?? 0.5),
+      ),
+    ).slice(0, roomsPerShift);
+    const shift2Workers = mShuffle(workerIndices).slice(0, roomsPerShift);
+
+    const daySlots: Array<{
+      shiftName: "Shift 1" | "Shift 2";
+      startHour: number;
+      endHour: number;
+      rooms: RoomSlug[];
+      assignedWorkers: number[];
+    }> = [
+      {
+        shiftName: "Shift 1",
+        startHour: 8,
+        endHour: 15,
+        rooms: shift1Rooms,
+        assignedWorkers: shift1Workers,
+      },
+      {
+        shiftName: "Shift 2",
+        startHour: 15,
+        endHour: 22,
+        rooms: shift2Rooms,
+        assignedWorkers: shift2Workers,
+      },
+    ];
+
+    for (const slot of daySlots) {
+      for (let i = 0; i < slot.rooms.length; i++) {
+        const roomSlug = slot.rooms[i]!;
+        const workerIdx = slot.assignedWorkers[i]!;
+        const worker = must(workers[workerIdx], `worker index ${workerIdx}`);
+        const room = must(roomBySlug.get(roomSlug), `room ${roomSlug}`);
+        const shiftId = `demo-shift-${String(++shiftSeq).padStart(4, "0")}`;
+        const startsAt = wib(dayOffset, slot.startHour);
+        const endsAt = wib(dayOffset, slot.endHour);
+
+        shiftRows.push({
+          id: shiftId,
+          workerId: worker.id,
+          roomId: room.id,
+          shiftName: slot.shiftName,
+          dayOfWeek: dow,
+          startsAt,
+          endsAt,
+          notes: `[DEMO] Patroli ${room.name}`,
+        });
+        generatedShifts.push({
+          id: shiftId,
+          dayOffset,
+          workerIdx,
+          roomSlug,
+          shiftName: slot.shiftName,
+          startsAt,
+          endsAt,
+        });
+      }
+    }
+  }
+  await prisma.workerShift.createMany({ data: shiftRows });
+
+  // 7g. Laporan patroli demo 30 hari ke belakang (-30..-1)
+  // Catatan: hanya memakai satu foto sesudah (afterPhotoUrl & photoUrl).
+  // Sekitar ~7-8% baris disuntikkan noise ringan (variasi kapital/spasi, label lama, duplikat, notes kosong)
+  // untuk latihan data cleaning pada notebook EDA.
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const round4 = (n: number) => Math.round(n * 10000) / 10000;
+
+  const noisyCleanliness = (val: "bersih" | "perlu_dibersihkan"): string => {
+    if (mRng() >= 0.08) return val;
+    if (val === "bersih")
+      return mPick(["Bersih", "BERSIH ", " bersih", "cukup"]);
+    return mPick([
+      "perlu dibersihkan",
+      "Perlu_dibersihkan",
+      " perlu_dibersihkan",
+      "cukup",
+    ]);
+  };
+  const noisyFurniture = (val: "rapi" | "perlu_dirapikan"): string => {
+    if (mRng() >= 0.07) return val;
+    if (val === "rapi") return mPick(["Rapi", "RAPI ", " rapi"]);
+    return mPick(["perlu dirapikan", "berantakan", "Perlu_dirapikan"]);
+  };
+  const noisyOutlets = (val: "normal" | "rusak"): string => {
+    if (mRng() >= 0.06) return val;
+    if (val === "normal") return mPick(["Normal", "normal ", "NORMAL"]);
+    return mPick(["ada yang mati", "Rusak", "rusak "]);
+  };
+  const noisyAc = (val: "dingin" | "tidak_dingin"): string => {
+    if (mRng() >= 0.06) return val;
+    if (val === "dingin") return mPick(["Dingin", "dingin ", "DINGIN"]);
+    return mPick(["kurang dingin", "tidak dingin", "Tidak_dingin"]);
+  };
+  const noisyPlants = (val: "segar" | "perlu_perawatan"): string => {
+    if (mRng() >= 0.06) return val;
+    if (val === "segar") return mPick(["Segar", "segar ", "SEGAR"]);
+    return mPick(["layu", "perlu perawatan", "Perlu_perawatan"]);
+  };
+  const noisyNotes = (text: string): string | null => {
+    const r = mRng();
+    if (r < 0.04) return "";
+    if (r < 0.07) return "   ";
+    if (r < 0.12) return `  ${text}  `;
+    return text;
+  };
+
+  const reportRows: Prisma.MonitoringReportCreateManyInput[] = [];
+  let reportSeq = 0;
+
+  const buildAiOutcome = (
+    hasPhoto: boolean,
+    cleanProb: number,
+  ): {
+    aiStatus: CleanlinessStatus | null;
+    aiProbMessy: number | null;
+    aiModelName: string | null;
+  } => {
+    // ~3% foto gagal dianalisis layanan CV -> null
+    if (!hasPhoto || mRng() < 0.03) {
+      return { aiStatus: null, aiProbMessy: null, aiModelName: null };
+    }
+    const r = mRng();
+    const clampedClean = Math.max(0.25, Math.min(0.95, cleanProb));
+    const meragukanBand = 0.12;
+    if (r < clampedClean) {
+      return {
+        aiStatus: CleanlinessStatus.CLEAN,
+        aiProbMessy: round4(0.02 + mRng() * 0.31), // < 0.35
+        aiModelName: "kaktus_efficientnetv2b0",
+      };
+    }
+    if (r < clampedClean + meragukanBand) {
+      return {
+        aiStatus: CleanlinessStatus.MERAGUKAN,
+        aiProbMessy: round4(0.36 + mRng() * 0.27), // [0.35, 0.65)
+        aiModelName: "kaktus_efficientnetv2b0",
+      };
+    }
+    return {
       aiStatus: CleanlinessStatus.MESSY,
-      aiProbMessy: 0.83,
+      aiProbMessy: round4(0.66 + mRng() * 0.31), // >= 0.65
       aiModelName: "kaktus_efficientnetv2b0",
-      verified: false,
-      adminNotes: null,
-    },
-    {
-      worker: 3,
-      shift: null,
-      room: "saguaro",
-      createdAt: wib(-3, 11),
-      cleanlinessStatus: "bersih",
-      furnitureStatus: "rapi",
-      outletsStatus: "normal",
-      acStatus: "dingin",
-      plantsStatus: "segar",
-      isCompliant: true,
-      validationStatus: ValidationStatus.TANPA_JADWAL,
-      validationScore: 0.1,
-      validationReason:
-        "Tidak ada jadwal shift untuk petugas ini pada hari tersebut",
-      notes: "[DEMO] Laporan tanpa shift terdaftar.",
-      aiStatus: CleanlinessStatus.CLEAN,
-      aiProbMessy: 0.12,
-      aiModelName: "kaktus_efficientnetv2b0",
-      verified: false,
-      adminNotes: null,
-    },
-    {
-      worker: 0,
-      shift: null,
-      room: "parodia",
-      createdAt: wib(-1, 14),
-      cleanlinessStatus: "bersih",
-      furnitureStatus: "rapi",
-      outletsStatus: "normal",
-      acStatus: "dingin",
-      plantsStatus: "segar",
-      isCompliant: true,
-      validationStatus: ValidationStatus.BUKAN_PETUGAS,
-      validationScore: 0.2,
-      validationReason:
-        "Ruangan ini bukan tugas patroli petugas tersebut (ditugaskan ke petugas lain)",
-      notes: "[DEMO] Melapor untuk ruangan di luar penugasan.",
-      aiStatus: null, // contoh: tanpa foto / layanan CV error
-      aiProbMessy: null,
-      aiModelName: null,
-      verified: false,
-      adminNotes: null,
-    },
-    {
-      worker: 2,
-      shift: 2,
-      room: "parodia",
-      createdAt: addMinutes(wib(-1, 23), 30),
-      cleanlinessStatus: "bersih",
-      furnitureStatus: "rapi",
-      outletsStatus: "normal",
-      acStatus: "dingin",
-      plantsStatus: "segar",
-      isCompliant: true,
-      validationStatus: ValidationStatus.DI_LUAR_JAM,
-      validationScore: 0.35,
-      validationReason:
-        "Laporan dikirim pukul 23:30, di luar jam shift 08:00-15:00",
-      notes: "[DEMO] Laporan terlambat dikirim.",
-      aiStatus: CleanlinessStatus.CLEAN,
-      aiProbMessy: 0.07,
-      aiModelName: "kaktus_efficientnetv2b0",
-      verified: false,
-      adminNotes: null,
-    },
-  ];
+    };
+  };
 
-  for (const r of reportSeeds) {
-    await prisma.monitoringReport.create({
-      data: {
-        workerId: must(workers[r.worker], `worker index ${r.worker}`).id,
-        shiftId:
-          r.shift !== null
-            ? must(shifts[r.shift], `shift index ${r.shift}`).id
-            : null,
-        roomId: mainRoom(r.room),
-        cleanlinessStatus: r.cleanlinessStatus,
-        furnitureStatus: r.furnitureStatus,
-        outletsStatus: r.outletsStatus,
-        acStatus: r.acStatus,
-        plantsStatus: r.plantsStatus,
-        isCompliant: r.isCompliant,
-        validationStatus: r.validationStatus,
-        validationScore: r.validationScore,
-        validationReason: r.validationReason,
-        // Hasil AI hanya ada bila foto dikirim ke /room-cleanliness/predict.
-        // Jadi foto placeholder hanya dibuat untuk laporan yang punya aiStatus.
-        photoUrl:
-          r.aiStatus !== null
-            ? `/demo/patrol/${r.room}-${r.aiStatus.toLowerCase()}.jpg`
-            : null,
-        notes: r.notes,
-        aiStatus: r.aiStatus,
-        aiProbMessy: r.aiProbMessy,
-        aiModelName: r.aiModelName,
-        verifiedById: r.verified ? admin.id : null,
-        adminNotes: r.adminNotes,
-        verifiedAt: r.verified ? addMinutes(r.createdAt, 90) : null,
-        createdAt: r.createdAt,
-      },
+  const pushReport = (params: {
+    workerIdx: number;
+    shiftId: string | null;
+    roomSlug: RoomSlug | null;
+    createdAt: Date;
+    validationStatus: ValidationStatus;
+    validationScore: number | null;
+    validationReason: string | null;
+    cleanProb: number;
+    allowDuplicate?: boolean;
+  }) => {
+    const profile = WORKER_PROFILES[params.workerIdx]!;
+    const worker = must(
+      workers[params.workerIdx],
+      `worker index ${params.workerIdx}`,
+    );
+    const room = params.roomSlug
+      ? must(roomBySlug.get(params.roomSlug), `room ${params.roomSlug}`)
+      : null;
+
+    const hasPhoto = mRng() < profile.photoRate;
+    const ai = buildAiOutcome(hasPhoto, params.cleanProb);
+    const effectiveAi =
+      ai.aiStatus ??
+      (mRng() < params.cleanProb
+        ? CleanlinessStatus.CLEAN
+        : CleanlinessStatus.MESSY);
+
+    const isRubberStamped =
+      effectiveAi !== CleanlinessStatus.CLEAN && mRng() < profile.mismatchRate;
+
+    let cleanVal: "bersih" | "perlu_dibersihkan" = "bersih";
+    let furnVal: "rapi" | "perlu_dirapikan" = "rapi";
+    let outletVal: "normal" | "rusak" = "normal";
+    let acVal: "dingin" | "tidak_dingin" = "dingin";
+    let plantVal: "segar" | "perlu_perawatan" = "segar";
+
+    if (!isRubberStamped) {
+      if (effectiveAi === CleanlinessStatus.MESSY) {
+        cleanVal = "perlu_dibersihkan";
+        if (mRng() < 0.7) furnVal = "perlu_dirapikan";
+      } else if (effectiveAi === CleanlinessStatus.MERAGUKAN) {
+        if (mRng() < 0.55) cleanVal = "perlu_dibersihkan";
+        if (mRng() < 0.45) furnVal = "perlu_dirapikan";
+      }
+      // Temuan teknis independen dari kebersihan visual
+      if (mRng() < 0.07) outletVal = "rusak";
+      if (mRng() < 0.08) acVal = "tidak_dingin";
+      if (mRng() < 0.1) plantVal = "perlu_perawatan";
+    }
+
+    const isCompliant =
+      cleanVal === "bersih" &&
+      furnVal === "rapi" &&
+      outletVal === "normal" &&
+      acVal === "dingin" &&
+      plantVal === "segar";
+
+    const photoTag = (ai.aiStatus ?? CleanlinessStatus.CLEAN).toLowerCase();
+    const afterPhotoPath = hasPhoto
+      ? `/demo/patrol/${params.roomSlug ?? "general"}-${photoTag}-after.jpg`
+      : null;
+
+    const ageDays = Math.max(
+      1,
+      Math.round((wib(0, 0).getTime() - params.createdAt.getTime()) / 86400000),
+    );
+    const verifyChance =
+      (ageDays >= 3 ? 0.78 : ageDays === 2 ? 0.62 : 0.4) +
+      (!isCompliant || ai.aiStatus === CleanlinessStatus.MESSY ? 0.12 : 0);
+    const isVerified = mRng() < verifyChance;
+
+    const noteText =
+      params.validationStatus === ValidationStatus.DI_LUAR_JAM
+        ? "[DEMO] Laporan dikirim di luar jam shift."
+        : params.validationStatus === ValidationStatus.TANPA_JADWAL
+          ? "[DEMO] Laporan patroli tanpa jadwal shift terdaftar."
+          : params.validationStatus === ValidationStatus.BUKAN_PETUGAS
+            ? "[DEMO] Melapor untuk ruangan yang ditugaskan ke petugas lain."
+            : params.validationStatus === ValidationStatus.MERAGUKAN
+              ? "[DEMO] Foto atau kecocokan jadwal perlu verifikasi ulang."
+              : !isCompliant
+                ? "[DEMO] Ditemukan aspek ruangan yang perlu tindak lanjut."
+                : "[DEMO] Kondisi ruangan terpantau baik setelah dibersihkan.";
+
+    const cleanStr = noisyCleanliness(cleanVal);
+    const furnStr = noisyFurniture(furnVal);
+    const outletStr = noisyOutlets(outletVal);
+    const acStr = noisyAc(acVal);
+    const plantStr = noisyPlants(plantVal);
+    const finalNotes = noisyNotes(noteText);
+    const adminNotes = isVerified
+      ? isCompliant
+        ? mPick(["Sudah dicek, aman.", "Terverifikasi sesuai standar.", "OK."])
+        : mPick([
+            "Sudah diteruskan untuk tindak lanjut.",
+            "Perlu perhatian di shift berikutnya.",
+            "Dicatat admin.",
+          ])
+      : null;
+
+    const baseRow: Prisma.MonitoringReportCreateManyInput = {
+      id: `demo-rep-${String(++reportSeq).padStart(4, "0")}`,
+      workerId: worker.id,
+      shiftId: params.shiftId,
+      roomId: room?.id ?? null,
+      cleanlinessStatus: cleanStr,
+      furnitureStatus: furnStr,
+      outletsStatus: outletStr,
+      acStatus: acStr,
+      plantsStatus: plantStr,
+      isCompliant,
+      validationStatus: params.validationStatus,
+      // Sebagian kecil laporan tanpa validationScore (sama seperti worker-actions.ts)
+      validationScore: mRng() < 0.04 ? null : params.validationScore,
+      validationReason: params.validationReason,
+      photoUrl: afterPhotoPath,
+      afterPhotoUrl: afterPhotoPath,
+      viaManual: mRng() < profile.manualRate,
+      notes: finalNotes,
+      aiStatus: ai.aiStatus,
+      aiProbMessy: ai.aiProbMessy,
+      aiModelName: ai.aiModelName,
+      verifiedById: isVerified ? admin.id : null,
+      adminNotes,
+      verifiedAt: isVerified
+        ? addMinutes(params.createdAt, mRint(20, 300))
+        : null,
+      createdAt: params.createdAt,
+    };
+    reportRows.push(baseRow);
+
+    // ~1.5% duplikat submit tidak sengaja dalam 1-3 menit (untuk latihan drop_duplicates di EDA)
+    if (params.allowDuplicate && mRng() < 0.015) {
+      reportRows.push({
+        ...baseRow,
+        id: `demo-rep-${String(++reportSeq).padStart(4, "0")}`,
+        createdAt: addMinutes(params.createdAt, mRint(1, 3)),
+        verifiedById: null,
+        adminNotes: null,
+        verifiedAt: null,
+      });
+    }
+
+    return { isCompliant, aiStatus: ai.aiStatus };
+  };
+
+  // 1) Laporan dari jadwal shift historis (-30..-1)
+  const historicalShifts = generatedShifts.filter((s) => s.dayOffset < 0);
+  for (const s of historicalShifts) {
+    const profile = WORKER_PROFILES[s.workerIdx]!;
+    if (mRng() >= profile.reportRate) continue; // shift terlewat (tidak melapor)
+
+    const isWeekend = isoDow(s.dayOffset) >= 6;
+    const shiftPenalty = s.shiftName === "Shift 2" ? 0.06 : 0;
+    const weekendPenalty = isWeekend ? 0.06 : 0;
+    const cleanProb =
+      profile.cleanBase -
+      ROOM_MESSY_PENALTY[s.roomSlug] -
+      shiftPenalty -
+      weekendPenalty;
+
+    const r = mRng();
+    let vStatus: ValidationStatus = ValidationStatus.VALID;
+    let vScore: number;
+    let vReason: string | null = null;
+    let createdAt: Date;
+
+    if (r < profile.lateRate) {
+      vStatus = ValidationStatus.DI_LUAR_JAM;
+      vScore = round2(0.25 + mRng() * 0.2);
+      const isLateAfter = mRng() < 0.85;
+      createdAt = isLateAfter
+        ? addMinutes(s.endsAt, mRint(20, 160))
+        : addMinutes(s.startsAt, -mRint(15, 60));
+      vReason = isLateAfter
+        ? `Laporan dikirim setelah jam ${s.shiftName} berakhir`
+        : `Laporan dikirim sebelum jam ${s.shiftName} dimulai`;
+    } else if (r < profile.lateRate + profile.doubtfulRate) {
+      vStatus = ValidationStatus.MERAGUKAN;
+      vScore = round2(0.4 + mRng() * 0.24);
+      createdAt = addMinutes(s.startsAt, mRint(45, 390));
+      vReason = "Foto kurang jelas atau pencahayaan redup, perlu cek admin";
+    } else {
+      vStatus = ValidationStatus.VALID;
+      vScore = round2(0.84 + mRng() * 0.15);
+      // Worker disiplin cenderung melapor tepat waktu di pertengahan-akhir shift
+      const offsetMins =
+        s.shiftName === "Shift 1" ? mRint(60, 405) : mRint(60, 405);
+      createdAt = addMinutes(s.startsAt, offsetMins);
+      vReason = "Sesuai ruangan dan jam shift";
+    }
+
+    const res = pushReport({
+      workerIdx: s.workerIdx,
+      shiftId: s.id,
+      roomSlug: s.roomSlug,
+      createdAt,
+      validationStatus: vStatus,
+      validationScore: vScore,
+      validationReason: vReason,
+      cleanProb,
+      allowDuplicate: true,
     });
+
+    // Jika temuan awal tidak compliant / MESSY dan masih di dalam shift, sebagian worker kirim laporan ulang setelah dibersihkan
+    if (
+      vStatus === ValidationStatus.VALID &&
+      (!res.isCompliant || res.aiStatus === CleanlinessStatus.MESSY) &&
+      createdAt.getTime() + 60 * 60 * 1000 <= s.endsAt.getTime() &&
+      mRng() < 0.35
+    ) {
+      pushReport({
+        workerIdx: s.workerIdx,
+        shiftId: s.id,
+        roomSlug: s.roomSlug,
+        createdAt: addMinutes(createdAt, mRint(25, 55)),
+        validationStatus: ValidationStatus.VALID,
+        validationScore: round2(0.88 + mRng() * 0.11),
+        validationReason: "Laporan tindak lanjut setelah pembersihan ulang",
+        cleanProb: Math.min(0.95, profile.cleanBase + 0.08),
+      });
+    }
   }
+
+  // 2) Insiden laporan di luar jadwal (TANPA_JADWAL & BUKAN_PETUGAS) selama 30 hari
+  const workerOffWeights = WORKER_PROFILES.map((p) => p.offShiftWeight);
+  const offShiftCount = 28;
+  for (let i = 0; i < offShiftCount; i++) {
+    const dayOffset = mRint(-30, -1);
+    const workerIdx = mWeightedIdx(workerOffWeights);
+    const profile = WORKER_PROFILES[workerIdx]!;
+    const hour = mRint(8, 21);
+    const createdAt = addMinutes(wib(dayOffset, hour), mRint(0, 55));
+
+    const sameDayShifts = historicalShifts.filter(
+      (s) => s.dayOffset === dayOffset,
+    );
+    const workerShiftToday = sameDayShifts.find(
+      (s) => s.workerIdx === workerIdx,
+    );
+
+    if (workerShiftToday && mRng() < 0.6) {
+      // Worker punya shift di hari itu tapi melapor ruangan milik worker lain -> BUKAN_PETUGAS
+      const otherShift = sameDayShifts.find((s) => s.workerIdx !== workerIdx);
+      const wrongRoom = otherShift?.roomSlug ?? mPick(ROOM_SLUGS);
+      pushReport({
+        workerIdx,
+        shiftId: null,
+        roomSlug: wrongRoom,
+        createdAt: addMinutes(workerShiftToday.startsAt, mRint(60, 360)),
+        validationStatus: ValidationStatus.BUKAN_PETUGAS,
+        validationScore: round2(0.12 + mRng() * 0.18),
+        validationReason:
+          "Ruangan ini bukan tugas patroli petugas tersebut (ditugaskan ke petugas lain)",
+        cleanProb: profile.cleanBase - ROOM_MESSY_PENALTY[wrongRoom],
+      });
+    } else {
+      // Tidak ada shift aktif pada hari/jam tersebut -> TANPA_JADWAL
+      const hasNullRoomNoise = i < 3; // 3 baris tanpa roomId untuk latihan data cleaning
+      const chosenRoom = hasNullRoomNoise ? null : mPick(ROOM_SLUGS);
+      pushReport({
+        workerIdx,
+        shiftId: null,
+        roomSlug: chosenRoom,
+        createdAt,
+        validationStatus: ValidationStatus.TANPA_JADWAL,
+        validationScore: round2(0.05 + mRng() * 0.15),
+        validationReason:
+          "Tidak ada jadwal shift untuk petugas ini pada hari tersebut",
+        cleanProb:
+          profile.cleanBase -
+          (chosenRoom ? ROOM_MESSY_PENALTY[chosenRoom] : 0.05),
+      });
+    }
+  }
+
+  await prisma.monitoringReport.createMany({ data: reportRows });
   console.log(
-    `🧹 Seeded ${shifts.length} worker shifts and ${reportSeeds.length} patrol reports`,
+    `🧹 Seeded ${shiftRows.length} worker shifts (30d history + upcoming) and ${reportRows.length} patrol monitoring reports`,
   );
 
   // ---------------------------------------------------------------------------
@@ -2090,16 +2463,6 @@ async function main() {
   const BULK_MEMBER_COUNT = 500;
   const HORIZON_DAYS = 180; // 6 bulan ke belakang
 
-  const makeRng = (seed: number) => {
-    let a = seed >>> 0;
-    return () => {
-      a = (a + 0x6d2b79f5) >>> 0;
-      let t = a;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  };
   const rng = makeRng(20260101);
   const rint = (lo: number, hi: number) =>
     lo + Math.floor(rng() * (hi - lo + 1));
