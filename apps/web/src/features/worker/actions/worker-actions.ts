@@ -186,6 +186,14 @@ export async function createMonitoringReportAction(formData: FormData) {
       null;
     const photoId = beforePhotoId ?? afterPhotoId;
     const aiUrl = process.env.AI_SERVICE_URL;
+    if (!photoId || !aiUrl) {
+      console.warn("Monitoring classification skipped", {
+        reportId: report.id,
+        reason: !photoId
+          ? "Monitoring photo unavailable"
+          : "AI_SERVICE_URL unset",
+      });
+    }
     if (photoId && aiUrl) {
       try {
         const photo = await readMonitoringPhoto(photoId);
@@ -200,7 +208,8 @@ export async function createMonitoringReportAction(formData: FormData) {
           `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
           { method: "POST", body: form, signal: AbortSignal.timeout(15000) },
         );
-        if (!response.ok) throw new Error("Prediksi AI gagal.");
+        if (!response.ok)
+          throw new Error(`Prediksi AI gagal (HTTP ${response.status}).`);
         const result: unknown = await response.json();
         if (
           typeof result !== "object" ||
@@ -210,6 +219,9 @@ export async function createMonitoringReportAction(formData: FormData) {
           !("model_name" in result) ||
           !["CLEAN", "MERAGUKAN", "MESSY"].includes(String(result.status)) ||
           typeof result.prob_messy !== "number" ||
+          !Number.isFinite(result.prob_messy) ||
+          result.prob_messy < 0 ||
+          result.prob_messy > 1 ||
           typeof result.model_name !== "string"
         )
           throw new Error("Respons AI tidak valid.");
@@ -225,7 +237,11 @@ export async function createMonitoringReportAction(formData: FormData) {
             aiModelName: result.model_name,
           },
         });
-      } catch {
+      } catch (error) {
+        console.error("Monitoring classification failed", {
+          reportId: report.id,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
         aiResult = null;
       }
     }
