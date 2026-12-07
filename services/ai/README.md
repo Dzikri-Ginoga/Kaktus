@@ -84,3 +84,79 @@ curl -X POST "http://127.0.0.1:8000/room-cleanliness/predict" \
 ### Environment Variables (Opsional)
 
 - `ORT_THREADS`: jumlah _thread_ CPU untuk ONNX Runtime (default: `2`).
+
+---
+
+## Fitur: Monthly Monitoring Summary (LLM / Gemini)
+
+Modul LLM (`monitoring_summary/`) untuk menyusun ringkasan evaluasi bulanan monitoring patroli worker menggunakan **Google Gemini API** (`google-genai`). Seluruh angka metrik dihitung secara deterministik terlebih dahulu dari PostgreSQL menggunakan akun baca-saja (`analytics_ro`) agar narasi bebas halusinasi.
+
+### Konfigurasi Environment (`.env`)
+
+Salin `.env.example` menjadi `.env` di dalam `services/ai/`, lalu isi variabel berikut:
+
+- `ANALYTICS_DATABASE_URL`: connection string PostgreSQL read-only (`analytics_ro`) ke `kaktus_coffee_db` (tanpa `?schema=public`).
+- `GEMINI_API_KEY`: API key dari Google AI Studio.
+- `GEMINI_MODEL`: model utama Gemini (default: `gemini-2.5-flash`).
+- `GEMINI_FALLBACK_MODEL`: model cadangan Gemini jika model utama mengalami gangguan/503 (default: `gemini-2.5-flash`).
+- `GEMINI_TIMEOUT_SECONDS`: batas waktu panggilan API Gemini dalam detik (default: `20`).
+- `APP_TIMEZONE`: zona waktu operasional untuk batas bulan kalender (default: `Asia/Jakarta`).
+- `CORS_ALLOW_ORIGINS`: origin frontend yang diizinkan, dipisahkan koma (default: `http://localhost:3000`).
+
+### Endpoint
+
+| Method | Endpoint                      | Deskripsi                                                                       |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------- |
+| `POST` | `/monitoring-summary/monthly` | Menghitung metrik patroli 1 bulan kalender (WIB) dan menyusun ringkasan narasi. |
+
+### Contoh Request (`POST /monitoring-summary/monthly`)
+
+Parameter `month` (`YYYY-MM`) bersifat opsional. Jika dikosongkan (`{}`), layanan otomatis menghitung **bulan kalender selesai terakhir** pada zona waktu `Asia/Jakarta` (selaras dengan `getAdminAnalytics()` di `apps/web`).
+
+```bash
+curl -X POST "http://127.0.0.1:8000/monitoring-summary/monthly" \
+  -H "Content-Type: application/json" \
+  -d '{"month": "2026-12"}'
+```
+
+### Contoh Response (`200 OK`)
+
+```json
+{
+  "month": "2026-12",
+  "summary": "Evaluasi bulanan monitoring patroli kebersihan periode Desember 2026 ...",
+  "metrics": {
+    "period": { "month": "2026-12", "timezone": "Asia/Jakarta" },
+    "has_data": true,
+    "overview": {
+      "total_reports": 7,
+      "compliant_reports": 4,
+      "compliance_rate_pct": 57.1
+    },
+    "shifts": {
+      "total_shifts": 8,
+      "shifts_with_report": 4,
+      "shift_coverage_rate_pct": 50.0
+    },
+    "validation_distribution": {
+      "VALID": 3,
+      "TANPA_JADWAL": 1,
+      "BUKAN_PETUGAS": 1,
+      "DI_LUAR_JAM": 1,
+      "MERAGUKAN": 1
+    },
+    "cv_summary": {
+      "classified_reports": 6,
+      "status_distribution": { "CLEAN": 4, "MERAGUKAN": 1, "MESSY": 1 }
+    }
+  },
+  "source": "gemini",
+  "model_name": "gemini-2.5-flash",
+  "fallback_reason": null
+}
+```
+
+### Ketahanan & Format Output
+
+- Output `summary` berupa **2–3 paragraf teks polos tanpa simbol Markdown**, siap disimpan langsung ke kolom `AnalyticsSummary.summary` dan ditampilkan di halaman `/admin/analytics`.
+- Jika model utama terkena `503`/timeout, layanan otomatis mencoba `GEMINI_FALLBACK_MODEL`. Jika semua panggilan Gemini gagal atau data bulan tersebut kosong, layanan tetap mengembalikan `200 OK` dengan ringkasan deterministik (`"source": "fallback"`).
