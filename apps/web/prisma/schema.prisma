@@ -94,6 +94,13 @@ model SystemSetting {
   updatedAt   DateTime @default(now()) @updatedAt
 }
 
+model AnalyticsSummary {
+  month     String   @id
+  summary   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String

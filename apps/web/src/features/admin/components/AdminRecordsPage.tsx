@@ -435,8 +435,22 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
       <div className="space-y-6">
         <PageHeading
           title="Analytics"
-          subtitle="Ringkasan transaksi dan aktivitas dari database."
+          subtitle={`Periode ${a.period} · data bulan selesai terakhir.`}
         />
+        <Card>
+          <CardHeader>
+            <CardTitle>Ringkasan bulanan {a.period}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {a.summary ? (
+              <p className="text-sm">{a.summary}</p>
+            ) : (
+              <p className="text-sm text-kaktus-muted">
+                Ringkasan belum tersedia. Integrasi AI belum diaktifkan.
+              </p>
+            )}
+          </CardContent>
+        </Card>
         <div className="grid gap-4 md:grid-cols-4">
           <Metric label="Total booking" value={a.bookings} />
           <Metric label="Pembayaran lunas" value={formatRupiah(a.revenue)} />
