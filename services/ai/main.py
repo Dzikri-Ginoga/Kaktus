@@ -16,7 +16,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 from monitoring_summary.router import router as monitoring_summary_router
 from room_cleanliness.predictor import get_predictor
 from room_cleanliness.router import router as room_cleanliness_router
-
+from transaction_voucher.router import router as transaction_voucher_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
