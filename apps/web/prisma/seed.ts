@@ -122,6 +122,7 @@ async function main() {
     update: {
       name: "Admin Kaktus",
       email: "admin@kaktuscoffee.com",
+      passwordHash: adminHash,
       role: Role.ADMIN,
     },
     create: {
@@ -161,7 +162,12 @@ async function main() {
   for (const w of workersData) {
     const user = await prisma.user.upsert({
       where: { phone: w.phone },
-      update: { name: w.name, email: w.email, role: Role.WORKER },
+      update: {
+        name: w.name,
+        email: w.email,
+        passwordHash: workerHash,
+        role: Role.WORKER,
+      },
       create: {
         name: w.name,
         phone: w.phone,
@@ -254,7 +260,12 @@ async function main() {
   for (const m of membersData) {
     const user = await prisma.user.upsert({
       where: { phone: m.phone },
-      update: { name: m.name, email: m.email, role: Role.MEMBER },
+      update: {
+        name: m.name,
+        email: m.email,
+        passwordHash: memberHash,
+        role: Role.MEMBER,
+      },
       create: {
         name: m.name,
         phone: m.phone,

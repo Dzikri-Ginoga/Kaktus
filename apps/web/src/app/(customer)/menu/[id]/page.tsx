@@ -1,8 +1,8 @@
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import Image from "next/image";
-import { Coffee, Star } from "lucide-react";
+import { Star } from "lucide-react";
+import { MenuItemArtwork } from "@/components/shared/MenuItemArtwork";
 import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
 import { BackButton } from "@/components/shared/BackButton";
@@ -36,22 +36,19 @@ export default async function MenuDetailPage({ params }: PageProps) {
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
-      <div className="px-6 pt-4 pb-8 space-y-5">
-        <BackButton label="Kembali ke Menu" />
+      <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-6 md:pb-10 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0 xl:px-12 xl:gap-8">
+        <div className="md:col-span-2">
+          <BackButton label="Kembali ke Menu" />
+        </div>
 
-        <div className="relative h-[220px] overflow-hidden rounded-[16px] border border-kaktus-border bg-gradient-to-br from-[#16291d] via-[#131d16] to-[#0d0d0d] flex items-center justify-center">
-          {item.imageUrl ? (
-            <Image
-              src={item.imageUrl}
-              alt={item.name}
-              fill
-              sizes="(max-width: 768px) 100vw, 720px"
-              className="object-cover"
-              priority
-            />
-          ) : (
-            <Coffee className="h-12 w-12 text-kaktus-green/80" />
-          )}
+        <div className="relative h-[220px] overflow-hidden rounded-[16px] border border-kaktus-border bg-kaktus-surface-alt md:h-[360px] xl:h-[440px]">
+          <MenuItemArtwork
+            id={item.id}
+            name={item.name}
+            category={item.category}
+            imageUrl={item.imageUrl}
+            sizes="(max-width: 767px) 100vw, 720px"
+          />
         </div>
 
         <div className="space-y-2">
@@ -69,7 +66,7 @@ export default async function MenuDetailPage({ params }: PageProps) {
           )}
         </div>
 
-        <Card>
+        <Card className="md:col-span-2 xl:col-span-1">
           <CardContent className="p-4 space-y-3">
             <h2 className="font-serif text-base font-semibold text-kaktus-text">
               Ulasan untuk menu ini
@@ -104,7 +101,7 @@ export default async function MenuDetailPage({ params }: PageProps) {
         </Card>
 
         {/* Form Beri Ulasan */}
-        <Card>
+        <Card className="md:col-span-2 xl:col-span-1">
           <CardContent className="p-4 space-y-3">
             <h2 className="font-serif text-base font-semibold text-kaktus-text">
               Beri ulasan

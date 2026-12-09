@@ -33,7 +33,7 @@ export default function CekReservasiPage() {
   return (
     <div className="min-h-screen bg-kaktus-bg">
       <AppHeader />
-      <div className="px-6 pt-4 pb-8 space-y-5">
+      <div className="mx-auto w-full max-w-3xl px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-8 md:pb-12 xl:max-w-4xl xl:px-12">
         <BackButton label="Kembali" />
 
         <div className="space-y-1.5">

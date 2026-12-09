@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { KaktusLogo } from "@/components/shared/KaktusLogo";
 
 const PRIMARY_NAV = [
   { num: "01", label: "Ringkasan", href: "/admin" },
@@ -34,14 +35,10 @@ export function AdminSidebar() {
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <aside className="w-[228px] shrink-0 border-r border-kaktus-border bg-kaktus-bg p-6 hidden md:flex flex-col gap-6 min-h-screen">
+    <aside className="w-[228px] shrink-0 border-r border-kaktus-border bg-kaktus-bg p-6 hidden lg:flex flex-col gap-6 min-h-screen">
       <div>
-        <Link href="/admin" className="block">
-          <div className="font-serif text-xl font-semibold leading-tight tracking-tight text-kaktus-text">
-            KAKTUS
-            <br />
-            COFFEE
-          </div>
+        <Link href="/admin" className="inline-flex">
+          <KaktusLogo compact />
         </Link>
         <p className="mt-3 text-[11px] font-medium tracking-[1px] text-kaktus-muted uppercase">
           ADMIN OPERASIONAL
@@ -121,10 +118,14 @@ export function AdminMobileNav() {
   const items = [...PRIMARY_NAV, ...SECONDARY_NAV, ...EXTRA_NAV];
 
   return (
-    <div className="border-b border-kaktus-border bg-kaktus-bg px-4 py-3 md:hidden">
+    <div className="border-b border-kaktus-border bg-kaktus-bg px-4 py-3 lg:hidden">
       <div className="flex items-center justify-between">
-        <Link href="/admin" className="font-serif text-base font-semibold">
-          KAKTUS <span className="text-kaktus-green">ADMIN</span>
+        <Link
+          href="/admin"
+          aria-label="Kaktus Coffee Place Admin"
+          className="inline-flex"
+        >
+          <KaktusLogo compact />
         </Link>
       </div>
       <nav className="mt-3 flex gap-1.5 overflow-x-auto pb-1">

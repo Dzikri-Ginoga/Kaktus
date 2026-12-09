@@ -20,8 +20,8 @@ export default async function ProfilPage() {
   if (!session?.user?.id) {
     return (
       <div className="min-h-screen bg-kaktus-bg">
-        <AppHeader />
-        <div className="px-6 pt-6 pb-8 space-y-5">
+        <AppHeader rightLabel="Beranda" rightHref="/" />
+        <main className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
           <div className="space-y-1.5">
             <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
               Profil member
@@ -54,7 +54,7 @@ export default async function ProfilPage() {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </main>
       </div>
     );
   }
@@ -73,7 +73,7 @@ export default async function ProfilPage() {
         rightHref="/profil"
       />
 
-      <div className="px-6 pt-4 pb-8 space-y-6">
+      <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 xl:px-12 xl:gap-8">
         <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
           Profil member
         </h1>

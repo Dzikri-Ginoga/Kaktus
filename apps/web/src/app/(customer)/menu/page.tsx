@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { Coffee, Star } from "lucide-react";
+import { Star } from "lucide-react";
+import { MenuItemArtwork } from "@/components/shared/MenuItemArtwork";
 import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,8 +26,8 @@ export default async function MenuPage() {
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
-      <div className="px-6 pt-4 pb-8 space-y-6">
-        <div className="space-y-1.5">
+      <div className="mx-auto w-full max-w-[1440px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0 xl:px-12 xl:gap-8">
+        <div className="space-y-1.5 md:col-span-2">
           <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
             Menu Kaktus
           </h1>
@@ -59,17 +59,13 @@ export default async function MenuPage() {
                       <CardContent className="p-4 flex items-center justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
                           <div className="relative h-14 w-14 overflow-hidden rounded-[12px] bg-kaktus-green-dark flex items-center justify-center shrink-0">
-                            {item.imageUrl ? (
-                              <Image
-                                src={item.imageUrl}
-                                alt={item.name}
-                                fill
-                                sizes="56px"
-                                className="object-cover"
-                              />
-                            ) : (
-                              <Coffee className="h-5 w-5 text-kaktus-green" />
-                            )}
+                            <MenuItemArtwork
+                              id={item.id}
+                              name={item.name}
+                              category={item.category}
+                              imageUrl={item.imageUrl}
+                              sizes="56px"
+                            />
                           </div>
                           <div className="min-w-0 space-y-0.5">
                             <p className="font-serif text-sm font-semibold text-kaktus-text truncate">
@@ -95,12 +91,12 @@ export default async function MenuPage() {
         })}
 
         {/* Ulasan Pelanggan */}
-        <section className="space-y-3 pt-2 border-t border-kaktus-border/60">
+        <section className="space-y-3 pt-2 border-t border-kaktus-border/60 md:col-span-2">
           <h2 className="font-serif text-lg font-semibold text-kaktus-text">
             Ulasan pelanggan
           </h2>
           {reviews.length > 0 ? (
-            <div className="space-y-2.5">
+            <div className="grid gap-2.5 md:grid-cols-2">
               {reviews.map((rev) => (
                 <Card key={rev.id}>
                   <CardContent className="p-4 space-y-2">

@@ -11,7 +11,12 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "verify:phase6": "tsx scripts/verify-phase6.ts",
-    "export:sales": "tsx scripts/export-sales.ts"
+    "export:sales": "tsx scripts/export-sales.ts",
+    "photos:check": "tsx scripts/migrate-monitoring-photos.ts check",
+    "photos:test-upload": "tsx scripts/test-monitoring-photo-upload.ts",
+    "photos:prepare": "tsx scripts/migrate-monitoring-photos.ts prepare",
+    "photos:apply": "tsx scripts/migrate-monitoring-photos.ts apply",
+    "photos:verify": "tsx scripts/migrate-monitoring-photos.ts verify"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -19,6 +24,7 @@
   "dependencies": {
     "@auth/core": "^0.37.4",
     "@prisma/client": "^6.4.1",
+    "@supabase/supabase-js": "^2.120.0",
     "bcryptjs": "^2.4.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

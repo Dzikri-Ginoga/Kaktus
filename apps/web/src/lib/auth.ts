@@ -36,6 +36,7 @@ const loginSchema = z.object({
 });
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  trustHost: true,
   session: {
     strategy: "jwt",
     maxAge: 30 * 24 * 60 * 60, // 30 hari
@@ -56,12 +57,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
-        const { identifier, password } = parsed.data;
+        const { identifier: rawIdentifier, password } = parsed.data;
+        const identifier = rawIdentifier.trim();
+        const isEmail = identifier.includes("@");
 
-        // Cari user berdasarkan email atau nomor telepon
         const user = await db.user.findFirst({
           where: {
-            OR: [{ email: identifier }, { phone: identifier }],
+            OR: isEmail
+              ? [
+                  {
+                    email: {
+                      equals: identifier.toLowerCase(),
+                      mode: "insensitive",
+                    },
+                  },
+                ]
+              : [{ phone: identifier }],
             isActive: true,
           },
         });

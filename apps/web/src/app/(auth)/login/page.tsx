@@ -3,11 +3,12 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { signIn } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { BackButton } from "@/components/shared/BackButton";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
-import { loginAction } from "@/features/auth/actions/auth-actions";
+import { getAuthenticatedRole } from "@/features/auth/actions/auth-actions";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -21,21 +22,34 @@ export default function LoginPage() {
     setError(null);
     setIsLoading(true);
 
-    const res = await loginAction({ identifier, password });
-    if (!res.success) {
-      setError(res.error);
-      setIsLoading(false);
-      return;
-    }
+    try {
+      const result = await signIn("credentials", {
+        identifier: identifier.trim(),
+        password,
+        redirect: false,
+      });
 
-    if (res.role === "ADMIN") {
-      router.push("/admin");
-    } else if (res.role === "WORKER") {
-      router.push("/worker");
-    } else {
-      router.push("/profil");
+      if (!result || result.error) {
+        setError("Nomor WhatsApp / email atau kata sandi salah.");
+        setIsLoading(false);
+        return;
+      }
+
+      const role = await getAuthenticatedRole();
+      if (!role) {
+        setError("Sesi login tidak tersimpan. Silakan coba lagi.");
+        setIsLoading(false);
+        return;
+      }
+
+      router.replace(
+        role === "ADMIN" ? "/admin" : role === "WORKER" ? "/worker" : "/profil",
+      );
+      router.refresh();
+    } catch {
+      setError("Gagal masuk. Silakan coba lagi.");
+      setIsLoading(false);
     }
-    router.refresh();
   };
 
   return (

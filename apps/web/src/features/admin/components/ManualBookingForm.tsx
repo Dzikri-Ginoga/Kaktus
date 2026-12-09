@@ -51,7 +51,10 @@ export function ManualBookingForm({
   };
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-3 md:grid-cols-4">
+    <form
+      onSubmit={onSubmit}
+      className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+    >
       <div>
         <Label>Nama tamu *</Label>
         <Input
@@ -130,7 +133,7 @@ export function ManualBookingForm({
           onChange={(e) => setTotal(e.target.value)}
         />
       </div>
-      <div className="md:col-span-3">
+      <div className="sm:col-span-2 xl:col-span-3">
         <Label>Catatan</Label>
         <Input
           value={notes}
@@ -149,7 +152,7 @@ export function ManualBookingForm({
       </div>
       {msg && (
         <p
-          className={`md:col-span-4 text-xs ${msg.ok ? "text-kaktus-green" : "text-kaktus-danger"}`}
+          className={`sm:col-span-2 xl:col-span-4 text-xs ${msg.ok ? "text-kaktus-green" : "text-kaktus-danger"}`}
         >
           {msg.text}
         </p>

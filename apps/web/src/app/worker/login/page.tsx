@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { KaktusLogo } from "@/components/shared/KaktusLogo";
 import { Input, Label } from "@/components/ui/input";
 import { loginAction } from "@/features/auth/actions/auth-actions";
 
@@ -37,9 +38,7 @@ export default function WorkerLoginPage() {
   return (
     <div className="flex min-h-screen flex-col justify-center px-6 py-10">
       <div className="mb-8">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-kaktus-green-dark text-kaktus-green">
-          <ShieldCheck className="h-6 w-6" />
-        </div>
+        <KaktusLogo compact />
         <p className="mt-4 text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
           Kaktus Staff
         </p>

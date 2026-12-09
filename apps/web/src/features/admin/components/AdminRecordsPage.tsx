@@ -133,7 +133,7 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
             <CardHeader>
               <CardTitle>Kategori &amp; Galeri Ruangan Meeting</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {roomConfigurations.map((cfg) => (
                 <div
                   key={cfg.id}

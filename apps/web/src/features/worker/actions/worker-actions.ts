@@ -7,8 +7,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   readMonitoringPhoto,
-  retryUploadMonitoringPhoto,
-} from "@/lib/google-drive";
+  uploadMonitoringPhoto,
+} from "@/lib/supabase-storage";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -119,10 +119,7 @@ export async function createMonitoringReportAction(formData: FormData) {
         error: "Format foto sebelum harus JPEG, PNG, atau WEBP.",
       };
     try {
-      beforePhotoId = await retryUploadMonitoringPhoto(
-        beforePhoto,
-        session.user.id,
-      );
+      beforePhotoId = await uploadMonitoringPhoto(beforePhoto, session.user.id);
     } catch (error) {
       return {
         success: false as const,
@@ -145,10 +142,7 @@ export async function createMonitoringReportAction(formData: FormData) {
         error: "Format foto sesudah harus JPEG, PNG, atau WEBP.",
       };
     try {
-      afterPhotoId = await retryUploadMonitoringPhoto(
-        afterPhoto,
-        session.user.id,
-      );
+      afterPhotoId = await uploadMonitoringPhoto(afterPhoto, session.user.id);
     } catch (error) {
       return {
         success: false as const,

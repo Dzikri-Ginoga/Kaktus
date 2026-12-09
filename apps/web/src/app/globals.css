@@ -61,6 +61,51 @@
 }
 
 @layer utilities {
+  .kaktus-botanical {
+    background-image:
+      radial-gradient(
+        ellipse at 4% 18%,
+        rgb(29 82 55 / 20%),
+        transparent 26rem
+      ),
+      radial-gradient(
+        ellipse at 96% 48%,
+        rgb(23 67 45 / 18%),
+        transparent 30rem
+      ),
+      radial-gradient(
+        ellipse at 50% 100%,
+        rgb(15 48 32 / 14%),
+        transparent 34rem
+      );
+    background-attachment: fixed;
+  }
+
+  .kaktus-botanical::before,
+  .kaktus-botanical::after {
+    position: fixed;
+    z-index: 0;
+    width: 19rem;
+    height: 19rem;
+    pointer-events: none;
+    content: "";
+    opacity: 0.09;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cg fill='%2379db8d'%3E%3Cellipse cx='70' cy='75' rx='19' ry='58' transform='rotate(-48 70 75)'/%3E%3Cellipse cx='130' cy='58' rx='17' ry='54' transform='rotate(14 130 58)'/%3E%3Cellipse cx='166' cy='126' rx='18' ry='56' transform='rotate(54 166 126)'/%3E%3Cellipse cx='78' cy='156' rx='17' ry='52' transform='rotate(-25 78 156)'/%3E%3Cpath d='M28 216Q115 130 208 28' fill='none' stroke='%2379db8d' stroke-width='3'/%3E%3C/g%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .kaktus-botanical::before {
+    top: 8rem;
+    left: -6rem;
+    transform: rotate(-28deg);
+  }
+
+  .kaktus-botanical::after {
+    right: -7rem;
+    bottom: 2rem;
+    transform: rotate(145deg);
+  }
+
   .page-enter {
     animation: kaktus-page-enter 180ms ease-out;
   }

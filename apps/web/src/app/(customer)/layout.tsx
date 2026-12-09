@@ -8,10 +8,11 @@ export default function CustomerLayout({
 }) {
   return (
     <div className="min-h-screen bg-[#070707] flex justify-center">
-      <div className="w-full max-w-[390px] min-h-screen bg-kaktus-bg border-x border-kaktus-border/60 flex flex-col relative overflow-x-hidden pb-24">
-        {/* Mobile Viewport Container (Target 390px) */}
-        <main className="flex-1">{children}</main>
-        <BottomNav />
+      <div className="kaktus-botanical relative min-h-screen w-full max-w-[390px] overflow-x-hidden border-x border-kaktus-border/60 bg-kaktus-bg md:max-w-none xl:max-w-none xl:border-x-0">
+        <div className="relative z-10 flex min-h-screen flex-col pb-24 md:pb-0">
+          <main className="flex-1">{children}</main>
+          <BottomNav />
+        </div>
       </div>
     </div>
   );
