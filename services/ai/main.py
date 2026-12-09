@@ -45,6 +45,7 @@ app.add_middleware(
 
 app.include_router(room_cleanliness_router)
 app.include_router(monitoring_summary_router)
+app.include_router(transaction_voucher_router)
 
 
 @app.get("/health")
