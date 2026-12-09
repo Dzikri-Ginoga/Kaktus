@@ -563,3 +563,88 @@ export async function updateValidationConfigAction(input: {
     };
   }
 }
+
+export async function generateMonthlyAnalyticsSummaryAction(month: string) {
+  await requireAdmin();
+  const parsed = z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format periode harus YYYY-MM.")
+    .safeParse(month);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Periode tidak valid.",
+    };
+  }
+
+  const aiUrl = process.env.AI_SERVICE_URL?.trim();
+  if (!aiUrl) {
+    return {
+      success: false as const,
+      error: "AI_SERVICE_URL belum dikonfigurasi pada environment aplikasi.",
+    };
+  }
+
+  try {
+    const response = await fetch(
+      `${aiUrl.replace(/\/$/, "")}/monitoring-summary/monthly`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ month: parsed.data }),
+        signal: AbortSignal.timeout(45000),
+      },
+    );
+
+    if (!response.ok) {
+      throw new Error(`Layanan AI gagal merespons (HTTP ${response.status}).`);
+    }
+
+    const result: unknown = await response.json();
+    if (
+      typeof result !== "object" ||
+      result === null ||
+      !("summary" in result) ||
+      typeof result.summary !== "string" ||
+      !result.summary.trim()
+    ) {
+      throw new Error("Respons ringkasan dari layanan AI tidak valid.");
+    }
+
+    const summaryText = result.summary.trim();
+    const source =
+      "source" in result && typeof result.source === "string"
+        ? result.source
+        : "unknown";
+    const modelName =
+      "model_name" in result && typeof result.model_name === "string"
+        ? result.model_name
+        : "unknown";
+
+    await db.analyticsSummary.upsert({
+      where: { month: parsed.data },
+      create: { month: parsed.data, summary: summaryText },
+      update: { summary: summaryText },
+    });
+
+    revalidatePath("/admin/analytics");
+    return {
+      success: true as const,
+      month: parsed.data,
+      source,
+      modelName,
+    };
+  } catch (error) {
+    console.error("Monthly analytics summary generation failed", {
+      month: parsed.data,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal membuat ringkasan bulanan AI.",
+    };
+  }
+}

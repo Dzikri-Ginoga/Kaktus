@@ -15,6 +15,7 @@ import {
   getAdminTransactions,
 } from "@/features/admin/queries/admin-queries";
 import {
+  GenerateAnalyticsSummaryAction,
   ReviewModerationAction,
   MonitoringVerifyAction,
   SettingForm,
@@ -438,15 +439,22 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
           subtitle={`Periode ${a.period} · data bulan selesai terakhir.`}
         />
         <Card>
-          <CardHeader>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
             <CardTitle>Ringkasan bulanan {a.period}</CardTitle>
+            <GenerateAnalyticsSummaryAction
+              period={a.period}
+              hasSummary={Boolean(a.summary)}
+            />
           </CardHeader>
           <CardContent>
             {a.summary ? (
-              <p className="text-sm">{a.summary}</p>
+              <p className="whitespace-pre-line text-sm leading-relaxed">
+                {a.summary}
+              </p>
             ) : (
               <p className="text-sm text-kaktus-muted">
-                Ringkasan belum tersedia. Integrasi AI belum diaktifkan.
+                Ringkasan belum tersedia. Klik Generate Ringkasan AI untuk
+                membuat ringkasan periode ini.
               </p>
             )}
           </CardContent>
