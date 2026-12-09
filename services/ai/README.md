@@ -5,6 +5,7 @@ Layanan AI microservice untuk:
 1. Rekomendasi menu kopi & pairing ruangan cerdas (Collaborative Filtering / LLM).
 2. Estimasi okupansi dan peramalan load ruangan.
 3. Otomasi evaluasi kepatuhan monitoring ruangan (Computer Vision / Multimodal AI).
+4. Rekomendasi voucher transaksi berdasarkan klasifikasi perilaku pembelian (Machine Learning / Random Forest).
 
 ## Setup Lokal
 
@@ -160,3 +161,49 @@ curl -X POST "http://127.0.0.1:8000/monitoring-summary/monthly" \
 
 - Output `summary` berupa **2–3 paragraf teks polos tanpa simbol Markdown**, siap disimpan langsung ke kolom `AnalyticsSummary.summary` dan ditampilkan di halaman `/admin/analytics`.
 - Jika model utama terkena `503`/timeout, layanan otomatis mencoba `GEMINI_FALLBACK_MODEL`. Jika semua panggilan Gemini gagal atau data bulan tersebut kosong, layanan tetap mengembalikan `200 OK` dengan ringkasan deterministik (`"source": "fallback"`).
+
+---
+
+## Fitur: Transaction Voucher Recommendation (Machine Learning)
+
+Modul Machine Learning (`transaction_voucher/`) untuk mengklasifikasikan segmen transaksi dan memberikan rekomendasi voucher menggunakan model **Tuned Random Forest** berformat `.joblib` (`scikit-learn`), tanpa memerlukan konversi ONNX.
+
+### Artefak Model
+
+Disimpan di `services/ai/models/`:
+
+- `transaction_voucher_classifier.joblib` — bundel model Tuned Random Forest, urutan 7 fitur input, dan kamus `VOUCHER_RECOMMENDATIONS`.
+
+### Endpoint
+
+| Method | Endpoint                        | Deskripsi                                                                      |
+| ------ | ------------------------------- | ------------------------------------------------------------------------------ |
+| `POST` | `/transaction-voucher/predict`  | Memprediksi segmen transaksi dan mengembalikan rekomendasi voucher.              |
+
+### Contoh Request (`POST /transaction-voucher/predict`)
+
+```bash
+curl -X POST "[http://127.0.0.1:8000/transaction-voucher/predict](http://127.0.0.1:8000/transaction-voucher/predict)" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "n_kopi": 2,
+    "n_non_kopi": 0,
+    "n_makanan_berat": 1,
+    "n_snack": 1,
+    "total": 145000,
+    "jumlah_kelompok_berbeda": 3,
+    "rata2_harga_item": 36250
+  }'
+```
+### Contoh Response (`200 OK`)
+
+```json
+{
+  "cluster_id": 2,
+  "segment_name": "Combo Explorer",
+  "confidence": 0.965,
+  "voucher_title": "Voucher Diskon Combo",
+  "recommendation": "Berikan diskon 15% untuk pembelian paket minuman + makanan pada kunjungan berikutnya.",
+  "reason": "Transaksi memiliki variasi kelompok menu tinggi dengan nilai belanja di atas rata-rata."
+}
+```
