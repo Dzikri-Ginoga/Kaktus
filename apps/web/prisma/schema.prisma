@@ -47,6 +47,7 @@ enum RecommendationStatus {
   PENDING
   APPROVED
   REJECTED
+  CONTROL
 }
 
 enum BookingEventType {
@@ -234,7 +235,8 @@ model Sale {
   member    User?         @relation(fields: [memberId], references: [id])
   createdBy User          @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   items     SaleItem[]
-  points    PointLedger[]
+  points          PointLedger[]
+  recommendations VoucherRecommendation[]
 
   @@index([createdAt])
   @@index([memberId, createdAt])
@@ -415,11 +417,13 @@ model VoucherRedemption {
 model VoucherRecommendation {
   id                String               @id @default(cuid())
   userId            String
-  tierId            String
+  tierId            String?
+  saleId            String?              @unique
   segmentLabel      String
   predictedBehavior String
   confidence        Float
   modelName         String?
+  isControlGroup    Boolean              @default(false)
   status            RecommendationStatus @default(PENDING)
   reviewedById      String?
   reviewedAt        DateTime?
@@ -428,7 +432,8 @@ model VoucherRecommendation {
   createdAt         DateTime             @default(now())
 
   user       User               @relation(fields: [userId], references: [id])
-  tier       VoucherTier        @relation(fields: [tierId], references: [id])
+  tier       VoucherTier?       @relation(fields: [tierId], references: [id])
+  sale       Sale?              @relation(fields: [saleId], references: [id], onDelete: SetNull)
   reviewedBy User?              @relation("RecommendationReviewedBy", fields: [reviewedById], references: [id])
   redemption VoucherRedemption? @relation(fields: [redemptionId], references: [id])
 
@@ -440,10 +445,12 @@ model Review {
   id          String   @id @default(cuid())
   userId      String?
   bookingId   String?  @unique
-  rating      Int
-  comment     String
-  menuName    String?
-  isPublished Boolean  @default(false)
+  rating       Int
+  comment      String
+  menuName     String?
+  reviewerName String?
+  category     String   @default("menu")
+  isPublished  Boolean  @default(false)
   createdAt   DateTime @default(now())
 
   user    User?    @relation(fields: [userId], references: [id])

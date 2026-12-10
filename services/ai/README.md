@@ -176,15 +176,29 @@ Disimpan di `services/ai/models/`:
 
 ### Endpoint
 
-| Method | Endpoint                        | Deskripsi                                                                      |
-| ------ | ------------------------------- | ------------------------------------------------------------------------------ |
-| `POST` | `/transaction-voucher/predict`  | Memprediksi segmen transaksi dan mengembalikan rekomendasi voucher.              |
+| Method | Endpoint                       | Deskripsi                                                                                          |
+| ------ | ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `GET`  | `/health`                      | Memeriksa kesiapan model; mengembalikan `{"status": "ok"}` jika siap atau `503` jika gagal dimuat. |
+| `POST` | `/transaction-voucher/predict` | Memprediksi segmen transaksi dan mengembalikan rekomendasi voucher.                                |
+
+Endpoint prediksi mensyaratkan header `X-Internal-Api-Key`, cocok dengan `AI_INTERNAL_API_KEY`. Jangan expose key ke browser. Service memuat model saat startup. Artefak `.joblib` dapat mengeksekusi kode saat dimuat; gunakan hanya artefak tepercaya dari repository ini.
+
+Semua dependency produksi dikunci di `requirements.txt`. Versi training patch tidak tersedia di notebook atau metadata model; pin `scikit-learn==1.6.1`, `joblib==1.4.2`, `numpy==1.26.4`, dan `pandas==2.2.3` memakai versi yang sudah tercantum di environment proyek. Asumsi ini perlu diverifikasi terhadap environment training sebelum produksi.
+
+Health check tidak memerlukan autentikasi:
+
+```bash
+curl "http://127.0.0.1:8000/health"
+```
+
+Respons: `{"status":"ok"}`.
 
 ### Contoh Request (`POST /transaction-voucher/predict`)
 
 ```bash
-curl -X POST "[http://127.0.0.1:8000/transaction-voucher/predict](http://127.0.0.1:8000/transaction-voucher/predict)" \
+curl -X POST "http://127.0.0.1:8000/transaction-voucher/predict" \
   -H "Content-Type: application/json" \
+  -H "X-Internal-Api-Key: $AI_INTERNAL_API_KEY" \
   -d '{
     "n_kopi": 2,
     "n_non_kopi": 0,
@@ -195,6 +209,16 @@ curl -X POST "[http://127.0.0.1:8000/transaction-voucher/predict](http://127.0.0
     "rata2_harga_item": 36250
   }'
 ```
+
+### Menjalankan Tes
+
+Dari direktori `services/ai`:
+
+```bash
+python -m pip install -r transaction_voucher/requirements-dev.txt
+python -m pytest transaction_voucher/tests
+```
+
 ### Contoh Response (`200 OK`)
 
 ```json

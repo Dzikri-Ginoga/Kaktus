@@ -124,6 +124,12 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
                     compact
                   />
                 )}
+                <a
+                  href={`/api/admin/qr-codes?roomId=${encodeURIComponent(room.id)}`}
+                  className="inline-flex rounded-lg border border-kaktus-border px-3 py-2 text-sm font-medium text-kaktus-green hover:bg-kaktus-green-dark"
+                >
+                  Unduh QR ruangan
+                </a>
               </CardContent>
             </Card>
           ))}

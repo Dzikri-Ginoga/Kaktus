@@ -11,7 +11,7 @@ const createReviewSchema = z.object({
     .string()
     .trim()
     .min(5, "Ulasan minimal 5 karakter")
-    .max(500, "Ulasan maksimal 500 karakter"),
+    .max(300, "Ulasan maksimal 300 karakter"),
   menuName: z.string().trim().optional(),
 });
 
@@ -45,7 +45,7 @@ export async function createReviewAction(input: {
       rating: parsed.data.rating,
       comment: parsed.data.comment,
       menuName: parsed.data.menuName || null,
-      isPublished: true,
+      isPublished: false,
     },
   });
 

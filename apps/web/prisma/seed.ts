@@ -1799,7 +1799,97 @@ async function main() {
       },
     });
   }
-  console.log(`⭐ Seeded ${reviewSeeds.length} demo reviews`);
+  const dummyReviewSeeds = [
+    [
+      "menu",
+      "Kopi Susu Kaktus",
+      5,
+      "Kopinya lembut, manisnya pas, dan cocok diminum kapan saja.",
+    ],
+    [
+      "menu",
+      "Matcha Latte",
+      4,
+      "Matchanya terasa, tidak terlalu manis. Akan pesan lagi.",
+    ],
+    [
+      "menu",
+      "Gyoza",
+      3,
+      "Rasanya enak, hanya menunggu sedikit lebih lama saat ramai.",
+    ],
+    [
+      "menu",
+      "Peach Mojito",
+      5,
+      "Segar dan pas untuk menemani siang yang panas.",
+    ],
+    [
+      "menu",
+      "Chicken Curry Rice",
+      4,
+      "Porsinya mengenyangkan dan bumbunya terasa.",
+    ],
+    [
+      "menu",
+      "Espresso",
+      3,
+      "Kopi cukup kuat, suasana tempatnya nyaman untuk santai.",
+    ],
+    [
+      "ruangan",
+      "Saguaro Room",
+      5,
+      "Ruangan nyaman, layar presentasi membantu diskusi tim.",
+    ],
+    [
+      "ruangan",
+      "Parodia Room",
+      4,
+      "Ruangannya rapi dan suasananya mendukung untuk kerja.",
+    ],
+    [
+      "ruangan",
+      "Opuntia Room",
+      3,
+      "Cukup nyaman untuk rapat kecil, suara dari luar kadang terdengar.",
+    ],
+    [
+      "ruangan",
+      "GKR",
+      5,
+      "Tempat luas untuk diskusi bersama dan stafnya ramah.",
+    ],
+    [
+      "ruangan",
+      "Medium Meeting Room",
+      4,
+      "Fasilitas memadai dan proses reservasinya mudah.",
+    ],
+    [
+      "ruangan",
+      "Saguaro Room",
+      5,
+      "Cocok untuk brainstorming, tersedia colokan dan meja yang lega.",
+    ],
+  ] as const;
+
+  for (const [category, menuName, rating, comment] of dummyReviewSeeds) {
+    await prisma.review.create({
+      data: {
+        reviewerName: `DUMMY — ${category === "menu" ? "Pelanggan Menu" : "Pelanggan Ruangan"}`,
+        category,
+        menuName,
+        rating,
+        comment: `[DUMMY] ${comment}`,
+        isPublished: true,
+        createdAt: wib(-1, 12),
+      },
+    });
+  }
+  console.log(
+    `⭐ Seeded ${reviewSeeds.length} demo reviews and ${dummyReviewSeeds.length} dummy reviews`,
+  );
 
   // 7f. Shift worker demo
   const shiftPlan = [

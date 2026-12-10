@@ -12,16 +12,17 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
-
 from monitoring_summary.router import router as monitoring_summary_router
 from room_cleanliness.predictor import get_predictor
 from room_cleanliness.router import router as room_cleanliness_router
 from transaction_voucher.router import router as transaction_voucher_router
+from transaction_voucher.health import router as transaction_voucher_health_router
+from transaction_voucher.service import load_artifact as load_transaction_voucher_artifact
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Preload model ONNX saat startup agar request pertama langsung cepat
     get_predictor()
+    load_transaction_voucher_artifact()
     yield
 
 
@@ -46,12 +47,4 @@ app.add_middleware(
 app.include_router(room_cleanliness_router)
 app.include_router(monitoring_summary_router)
 app.include_router(transaction_voucher_router)
-
-
-@app.get("/health")
-def health_check():
-    return {
-        "status": "healthy",
-        "service": "kaktus-coffee-ai",
-        "version": "0.1.0",
-    }
+app.include_router(transaction_voucher_health_router)

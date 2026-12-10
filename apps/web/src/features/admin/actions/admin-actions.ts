@@ -17,6 +17,7 @@ import {
 } from "@/features/booking/services/hold-expiry";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { reviewVoucherRecommendation } from "@/features/admin/services/voucher-review";
 
 const statusSchema = z.object({
   bookingId: z.string().min(1),
@@ -562,6 +563,32 @@ export async function updateValidationConfigAction(input: {
         error instanceof Error ? error.message : "Update konfigurasi gagal.",
     };
   }
+}
+
+export async function reviewVoucherRecommendationAction(input: {
+  recommendationId: string;
+  decision: "APPROVED" | "REJECTED";
+  voucherTitle: string;
+  recommendation: string;
+  discountPercent: number;
+  discountAmount: number;
+  validityDays: number;
+  benefitType: "discount" | "free-extra-hour" | "non-discount";
+  reason: string;
+}) {
+  const adminId = await requireAdmin();
+  const result = await reviewVoucherRecommendation(input, adminId, {
+    find: (id) =>
+      db.voucherRecommendation.findUnique({
+        where: { id },
+        select: { id: true, status: true, predictedBehavior: true },
+      }),
+    update: async (id, data) => {
+      await db.voucherRecommendation.update({ where: { id }, data });
+    },
+  });
+  if (result.success) revalidatePath("/admin/voucher-recommendations");
+  return result;
 }
 
 export async function generateMonthlyAnalyticsSummaryAction(month: string) {

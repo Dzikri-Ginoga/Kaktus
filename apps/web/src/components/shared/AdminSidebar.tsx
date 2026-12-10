@@ -26,6 +26,7 @@ const EXTRA_NAV = [
   { label: "Transaksi", href: "/admin/transaksi" },
   { label: "Analytics", href: "/admin/analytics" },
   { label: "Ulasan", href: "/admin/ulasan" },
+  { label: "Rekomendasi Voucher", href: "/admin/voucher-recommendations" },
 ];
 
 export function AdminSidebar() {

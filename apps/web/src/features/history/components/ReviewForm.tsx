@@ -76,6 +76,7 @@ export function ReviewForm({ menuName }: ReviewFormProps) {
         <Textarea
           id="reviewComment"
           required
+          maxLength={300}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="Ceritakan pengalaman rasa atau suasana..."

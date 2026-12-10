@@ -311,6 +311,33 @@ export async function getAdminReviews() {
   });
 }
 
+export async function getAdminVoucherRecommendations() {
+  const [recommendations, segments, pending, saleItems] = await Promise.all([
+    db.voucherRecommendation.findMany({
+      take: 500,
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: { select: { name: true, phone: true } },
+        sale: { select: { receiptNumber: true, total: true, createdAt: true } },
+        reviewedBy: { select: { name: true } },
+      },
+    }),
+    db.voucherRecommendation.groupBy({
+      by: ["segmentLabel"],
+      _count: { _all: true },
+    }),
+    db.voucherRecommendation.count({ where: { status: "PENDING" } }),
+    db.saleItem.findMany({
+      select: {
+        itemName: true,
+        quantity: true,
+        menuItem: { select: { category: true } },
+      },
+    }),
+  ]);
+  return { recommendations, segments, pending, saleItems };
+}
+
 export async function getAdminAnalytics() {
   const now = new Date();
   const monthParts = new Intl.DateTimeFormat("en-US", {

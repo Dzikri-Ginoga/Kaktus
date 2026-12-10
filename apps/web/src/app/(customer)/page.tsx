@@ -242,10 +242,13 @@ export default async function CustomerHomePage() {
                 </div>
               </div>
               <div className="relative min-h-[140px] overflow-hidden rounded-xl border border-kaktus-border bg-kaktus-surface-alt sm:min-h-full">
-                <div className="absolute inset-0 bg-gradient-to-br from-kaktus-green-dark to-kaktus-surface" />
-                <div className="absolute inset-0 flex items-center justify-center font-serif text-lg font-semibold tracking-[3px] text-kaktus-green/70">
-                  KAKTUS
-                </div>
+                <Image
+                  src="/images/logo/foto%20depan.jpg"
+                  alt="Tampak depan Kaktus Coffee Place"
+                  fill
+                  sizes="(max-width: 639px) 100vw, 40vw"
+                  className="object-cover"
+                />
               </div>
             </CardContent>
           </Card>
@@ -257,7 +260,7 @@ export default async function CustomerHomePage() {
               Kata mereka
             </h2>
             <Link
-              href="/menu"
+              href="/ulasan"
               className="shrink-0 text-xs font-semibold text-kaktus-green hover:underline"
             >
               Lihat semua <ArrowRight className="inline h-3.5 w-3.5" />
@@ -266,7 +269,8 @@ export default async function CustomerHomePage() {
           {reviews.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 md:gap-4">
               {reviews.map((rev) => {
-                const author = rev.user?.name ?? "Tamu Kaktus";
+                const author =
+                  rev.reviewerName ?? rev.user?.name ?? "Tamu Kaktus";
                 return (
                   <Card
                     key={rev.id}
