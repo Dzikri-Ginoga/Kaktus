@@ -164,6 +164,8 @@ curl -X POST "http://127.0.0.1:8000/monitoring-summary/monthly" \
 
 ---
 
+<<<<<<< Updated upstream
+
 ## Fitur: Transaction Voucher Recommendation (Machine Learning)
 
 Modul Machine Learning (`transaction_voucher/`) untuk mengklasifikasikan segmen transaksi dan memberikan rekomendasi voucher menggunakan model **Tuned Random Forest** berformat `.joblib` (`scikit-learn`), tanpa memerlukan konversi ONNX.
@@ -221,7 +223,7 @@ python -m pytest transaction_voucher/tests
 
 ### Contoh Response (`200 OK`)
 
-```json
+````json
 {
   "cluster_id": 2,
   "segment_name": "Combo Explorer",
@@ -230,4 +232,16 @@ python -m pytest transaction_voucher/tests
   "recommendation": "Berikan diskon 15% untuk pembelian paket minuman + makanan pada kunjungan berikutnya.",
   "reason": "Transaksi memiliki variasi kelompok menu tinggi dengan nilai belanja di atas rata-rata."
 }
-```
+=======
+## Automated Testing (`pytest`)
+
+Suite pengujian otomatis tersedia di `services/ai/tests/` untuk memverifikasi endpoint `/health`, Computer Vision (`/room-cleanliness/*`), agregasi periode WIB, pembersih Markdown, fallback Gemini, dan endpoint `/monitoring-summary/monthly` secara **offline** (tanpa menyentuh PostgreSQL maupun menghabiskan kuota Gemini API).
+
+```bash
+# Install dependensi pengembangan & testing
+pip install -r requirements-dev.txt
+
+# Jalankan seluruh test
+pytest -v
+>>>>>>> Stashed changes
+````

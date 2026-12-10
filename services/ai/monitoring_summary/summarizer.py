@@ -91,10 +91,10 @@ def strip_markdown(text: str) -> str:
     """Bersihkan simbol Markdown yang mungkin masih terselip agar aman dirender di <p>."""
     cleaned = text.replace("\r\n", "\n").replace("\r", "\n")
     # Hapus heading markdown (#, ##, ###)
-    cleaned = re.sub(r"^\s{0,3}#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
-    # Hapus bullet list atau numbered list di awal baris
-    cleaned = re.sub(r"^\s*[-*•]\s+", "", cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r"^\s*\d+[.)]\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^[ \t]{0,3}#{1,6}[ \t]+", "", cleaned, flags=re.MULTILINE)
+    # Hapus bullet list atau numbered list di awal baris (tanpa memakan baris kosong)
+    cleaned = re.sub(r"^[ \t]*[-*•][ \t]+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"^[ \t]*\d+[.)][ \t]+", "", cleaned, flags=re.MULTILINE)
     # Hapus bold/italic/code fences/inline code
     cleaned = cleaned.replace("```", "")
     cleaned = re.sub(r"\*\*(.+?)\*\*", r"\1", cleaned)
