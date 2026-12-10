@@ -164,8 +164,6 @@ curl -X POST "http://127.0.0.1:8000/monitoring-summary/monthly" \
 
 ---
 
-<<<<<<< Updated upstream
-
 ## Fitur: Transaction Voucher Recommendation (Machine Learning)
 
 Modul Machine Learning (`transaction_voucher/`) untuk mengklasifikasikan segmen transaksi dan memberikan rekomendasi voucher menggunakan model **Tuned Random Forest** berformat `.joblib` (`scikit-learn`), tanpa memerlukan konversi ONNX.
@@ -178,10 +176,10 @@ Disimpan di `services/ai/models/`:
 
 ### Endpoint
 
-| Method | Endpoint                       | Deskripsi                                                                                          |
-| ------ | ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `GET`  | `/health`                      | Memeriksa kesiapan model; mengembalikan `{"status": "ok"}` jika siap atau `503` jika gagal dimuat. |
-| `POST` | `/transaction-voucher/predict` | Memprediksi segmen transaksi dan mengembalikan rekomendasi voucher.                                |
+| Method | Endpoint                       | Deskripsi                                                                                                             |
+| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/health`                      | Memeriksa kesiapan model ONNX & Voucher; mengembalikan `200` (`status: "healthy"`) atau `503` (`status: "degraded"`). |
+| `POST` | `/transaction-voucher/predict` | Memprediksi segmen transaksi dan mengembalikan rekomendasi voucher.                                                   |
 
 Endpoint prediksi mensyaratkan header `X-Internal-Api-Key`, cocok dengan `AI_INTERNAL_API_KEY`. Jangan expose key ke browser. Service memuat model saat startup. Artefak `.joblib` dapat mengeksekusi kode saat dimuat; gunakan hanya artefak tepercaya dari repository ini.
 
@@ -193,7 +191,7 @@ Health check tidak memerlukan autentikasi:
 curl "http://127.0.0.1:8000/health"
 ```
 
-Respons: `{"status":"ok"}`.
+Respons (`200 OK`): `{"status":"healthy","service":"kaktus-coffee-ai","version":"0.1.0","models":{"room_cleanliness":"ok","transaction_voucher":"ok"}}`.
 
 ### Contoh Request (`POST /transaction-voucher/predict`)
 
@@ -223,7 +221,7 @@ python -m pytest transaction_voucher/tests
 
 ### Contoh Response (`200 OK`)
 
-````json
+```json
 {
   "cluster_id": 2,
   "segment_name": "Combo Explorer",
@@ -232,16 +230,51 @@ python -m pytest transaction_voucher/tests
   "recommendation": "Berikan diskon 15% untuk pembelian paket minuman + makanan pada kunjungan berikutnya.",
   "reason": "Transaksi memiliki variasi kelompok menu tinggi dengan nilai belanja di atas rata-rata."
 }
-=======
+```
+
+---
+
 ## Automated Testing (`pytest`)
 
-Suite pengujian otomatis tersedia di `services/ai/tests/` untuk memverifikasi endpoint `/health`, Computer Vision (`/room-cleanliness/*`), agregasi periode WIB, pembersih Markdown, fallback Gemini, dan endpoint `/monitoring-summary/monthly` secara **offline** (tanpa menyentuh PostgreSQL maupun menghabiskan kuota Gemini API).
+Suite pengujian otomatis (`tests/` dan `transaction_voucher/tests/`) memverifikasi `/health`, Computer Vision (`/room-cleanliness/*`), LLM Monitoring Summary (`/monitoring-summary/monthly`), dan Transaction Voucher (`/transaction-voucher/predict`) secara **offline** (tanpa menyentuh PostgreSQL maupun menghabiskan kuota Gemini API). Workflow GitHub Actions CI juga berjalan otomatis lewat `.github/workflows/ai-ci.yml`.
 
 ```bash
 # Install dependensi pengembangan & testing
 pip install -r requirements-dev.txt
 
-# Jalankan seluruh test
-pytest -v
->>>>>>> Stashed changes
-````
+# Jalankan seluruh 37 test
+pytest tests transaction_voucher/tests -v
+```
+
+---
+
+## Performance Baseline (Pengukuran Lokal)
+
+| Endpoint / Proses                                 | Latency Aktual  | Catatan                                                              |
+| :------------------------------------------------ | :-------------: | :------------------------------------------------------------------- |
+| `GET /health`                                     |    `~36 ms`     | Cek kesiapan ONNX + Joblib                                           |
+| `POST /room-cleanliness/predict` _(JPEG 800×600)_ |   `39–129 ms`   | Inferensi CPU `onnxruntime` (preloaded saat startup)                 |
+| Agregasi PostgreSQL (`analytics_ro`)              |    `~93 ms`     | Query _read-only_ 1 bulan kalender WIB                               |
+| `POST /monitoring-summary/monthly`                | `3.7–5.4 detik` | Live `gemini-2.5-flash` (hasil di-cache di tabel `AnalyticsSummary`) |
+
+---
+
+## Deployment Produksi (Docker)
+
+Layanan AI dikemas menggunakan `services/ai/Dockerfile` (Python 3.12 slim, kompatibel dengan Railway, Render, Google Cloud Run, Fly.io, dan VPS).
+
+```bash
+# Build image produksi
+docker build -t kaktus-ai:latest services/ai
+
+# Jalankan container lokal (pakai file .env)
+docker run --rm -p 8000:8000 --env-file services/ai/.env kaktus-ai:latest
+```
+
+### Checklist Environment Variable Produksi
+
+- `ANALYTICS_DATABASE_URL` — koneksi PostgreSQL _read-only_ (`analytics_ro`) ke database produksi.
+- `GEMINI_API_KEY`, `GEMINI_MODEL` (`gemini-2.5-flash`), `GEMINI_FALLBACK_MODEL` (`gemini-2.5-flash`), `GEMINI_TIMEOUT_SECONDS` (`20`).
+- `AI_INTERNAL_API_KEY` — kunci rahasia panjang yang **identik** dengan `apps/web` untuk autentikasi `/transaction-voucher/predict`.
+- `CORS_ALLOW_ORIGINS` — URL origin frontend produksi (mis. `https://kaktus.vercel.app`).
+- `APP_TIMEZONE` — `Asia/Jakarta`.

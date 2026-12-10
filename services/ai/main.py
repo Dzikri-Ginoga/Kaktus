@@ -10,13 +10,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 from monitoring_summary.router import router as monitoring_summary_router
 from room_cleanliness.predictor import get_predictor
 from room_cleanliness.router import router as room_cleanliness_router
 from transaction_voucher.router import router as transaction_voucher_router
-from transaction_voucher.health import router as transaction_voucher_health_router
 from transaction_voucher.service import load_artifact as load_transaction_voucher_artifact
 
 @asynccontextmanager
@@ -47,4 +47,33 @@ app.add_middleware(
 app.include_router(room_cleanliness_router)
 app.include_router(monitoring_summary_router)
 app.include_router(transaction_voucher_router)
-app.include_router(transaction_voucher_health_router)
+
+
+@app.get("/health", response_model=None)
+def health_check():
+    models_status: dict[str, str] = {}
+    degraded = False
+
+    try:
+        get_predictor()
+        models_status["room_cleanliness"] = "ok"
+    except Exception:
+        models_status["room_cleanliness"] = "unavailable"
+        degraded = True
+
+    try:
+        load_transaction_voucher_artifact()
+        models_status["transaction_voucher"] = "ok"
+    except Exception:
+        models_status["transaction_voucher"] = "unavailable"
+        degraded = True
+
+    payload = {
+        "status": "degraded" if degraded else "healthy",
+        "service": "kaktus-coffee-ai",
+        "version": "0.1.0",
+        "models": models_status,
+    }
+    if degraded:
+        return JSONResponse(status_code=503, content=payload)
+    return payload
