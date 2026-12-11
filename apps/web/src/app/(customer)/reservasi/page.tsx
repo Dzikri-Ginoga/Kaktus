@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
 import {
   getBookableRoomsAndAddons,
+  getBookedDateCountsForMonth,
   getBookedSlotsForDate,
 } from "@/features/booking/queries/booking-queries";
 import { BookingWizard } from "@/features/booking/components/BookingWizard";
@@ -22,11 +23,15 @@ export default async function ReservasiPage() {
   const session = await auth();
   const todayStr = getTodayJakartaString();
 
-  const [{ rooms, addons, roomConfigurations }, initialBookedSlots] =
-    await Promise.all([
-      getBookableRoomsAndAddons(),
-      getBookedSlotsForDate(todayStr),
-    ]);
+  const [
+    { rooms, addons, roomConfigurations },
+    initialBookedSlots,
+    initialMonthBookedDates,
+  ] = await Promise.all([
+    getBookableRoomsAndAddons(),
+    getBookedSlotsForDate(todayStr),
+    getBookedDateCountsForMonth(todayStr.slice(0, 7)),
+  ]);
 
   return (
     <div className="min-h-screen bg-kaktus-bg">
@@ -40,6 +45,7 @@ export default async function ReservasiPage() {
         roomConfigurations={roomConfigurations}
         initialDate={todayStr}
         initialBookedSlots={initialBookedSlots}
+        initialMonthBookedDates={initialMonthBookedDates}
         currentUser={session?.user ?? null}
       />
     </div>

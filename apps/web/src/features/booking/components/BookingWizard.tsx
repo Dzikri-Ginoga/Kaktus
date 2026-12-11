@@ -3,14 +3,8 @@
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  ImageOff,
-  Loader2,
-  Search,
-} from "lucide-react";
+import { Check, ImageOff, Loader2, Search } from "lucide-react";
+import { BookingCalendar } from "@/features/booking/components/BookingCalendar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
@@ -57,6 +51,7 @@ interface BookingWizardProps {
   roomConfigurations?: RoomConfigurationOption[];
   initialDate: string;
   initialBookedSlots: BookedSlotItem[];
+  initialMonthBookedDates?: Record<string, number>;
   currentUser?: {
     name?: string | null;
     phone?: string | null;
@@ -66,47 +61,6 @@ interface BookingWizardProps {
 
 const DURATIONS = [1, 2, 3, 4];
 const START_HOURS = [9, 11, 14, 16, 19];
-
-function getJakartaDateStrings(baseDateStr: string, count = 5): Date[] {
-  const base = new Date(`${baseDateStr}T12:00:00+07:00`);
-  return Array.from({ length: count }, (_, idx) => {
-    const d = new Date(base);
-    d.setDate(base.getDate() + idx);
-    return d;
-  });
-}
-
-function toJakartaDateValue(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
-}
-
-function formatDayShort(date: Date): { weekday: string; day: string } {
-  const weekday = new Intl.DateTimeFormat("id-ID", {
-    timeZone: "Asia/Jakarta",
-    weekday: "short",
-  })
-    .format(date)
-    .replace(".", "");
-  const day = new Intl.DateTimeFormat("id-ID", {
-    timeZone: "Asia/Jakarta",
-    day: "numeric",
-  }).format(date);
-  return { weekday, day };
-}
-
-function formatMonthYear(dateStr: string): string {
-  const d = new Date(`${dateStr}T12:00:00+07:00`);
-  return new Intl.DateTimeFormat("id-ID", {
-    timeZone: "Asia/Jakarta",
-    month: "long",
-    year: "numeric",
-  }).format(d);
-}
 
 function formatLongDate(dateStr: string): string {
   const d = new Date(`${dateStr}T12:00:00+07:00`);
@@ -137,13 +91,19 @@ export function BookingWizard({
   roomConfigurations = [],
   initialDate,
   initialBookedSlots,
+  initialMonthBookedDates = {},
   currentUser,
 }: BookingWizardProps) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
 
   // Step 1 state
-  const [stripAnchorDate, setStripAnchorDate] = useState(initialDate);
+  const initialMonth = initialDate.slice(0, 7);
+  const [visibleMonth, setVisibleMonth] = useState(initialMonth);
+  const [monthBookedCache, setMonthBookedCache] = useState<
+    Record<string, Record<string, number>>
+  >(() => ({ [initialMonth]: initialMonthBookedDates }));
+  const [isLoadingMonth, setIsLoadingMonth] = useState(false);
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [durationHours, setDurationHours] = useState(2);
   const [startHour, setStartHour] = useState(14);
@@ -163,10 +123,35 @@ export function BookingWizard({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const dateStrip = useMemo(
-    () => getJakartaDateStrings(stripAnchorDate, 5),
-    [stripAnchorDate],
-  );
+  // Fetch ringkasan tanggal terbooking saat berpindah bulan di kalender
+  useEffect(() => {
+    if (monthBookedCache[visibleMonth] !== undefined) return;
+
+    let cancelled = false;
+    setIsLoadingMonth(true);
+    fetch(
+      `/api/bookings/availability?month=${encodeURIComponent(visibleMonth)}`,
+    )
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data && typeof data.bookedDates === "object") {
+          setMonthBookedCache((prev) => ({
+            ...prev,
+            [visibleMonth]: data.bookedDates,
+          }));
+        }
+      })
+      .catch(() => {
+        // Fallback diam-diam jika gagal fetch
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingMonth(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [visibleMonth, monthBookedCache]);
 
   // Fetch booked slots when date changes
   useEffect(() => {
@@ -230,6 +215,29 @@ export function BookingWizard({
     }
     return map;
   }, [bookedSlots, slotStartMs, slotEndMs]);
+
+  // Cek slot jam mana saja yang bentrok dengan ruangan terpilih
+  const conflictingStartHours = useMemo(() => {
+    const busy = new Set<number>();
+    if (selectedRoomIds.length === 0 || bookedSlots.length === 0) return busy;
+    const selectedSet = new Set(selectedRoomIds);
+
+    for (const hour of START_HOURS) {
+      const h = String(hour).padStart(2, "0");
+      const hStart = new Date(`${selectedDate}T${h}:00:00+07:00`).getTime();
+      const hEnd = hStart + durationHours * 60 * 60 * 1000;
+      for (const slot of bookedSlots) {
+        if (!selectedSet.has(slot.roomId)) continue;
+        const bStart = new Date(slot.startsAt).getTime();
+        const bEnd = new Date(slot.endsAt).getTime();
+        if (bStart < hEnd && bEnd > hStart) {
+          busy.add(hour);
+          break;
+        }
+      }
+    }
+    return busy;
+  }, [bookedSlots, selectedRoomIds, selectedDate, durationHours]);
 
   // Otomatis hapus pilihan ruangan jika ternyata bentrok saat ganti jam/tanggal
   useEffect(() => {
@@ -320,17 +328,6 @@ export function BookingWizard({
     );
   };
 
-  const shiftDateStrip = (days: number) => {
-    const d = new Date(`${stripAnchorDate}T12:00:00+07:00`);
-    d.setDate(d.getDate() + days);
-    const nextAnchor = toJakartaDateValue(d);
-    if (nextAnchor >= initialDate) {
-      setStripAnchorDate(nextAnchor);
-    } else {
-      setStripAnchorDate(initialDate);
-    }
-  };
-
   const handleGoToStep2 = () => {
     setErrorMessage(null);
     if (selectedRoomIds.length === 0) {
@@ -408,59 +405,24 @@ export function BookingWizard({
           <div className="space-y-5 md:col-start-1 md:row-start-1">
             {/* Tanggal & Waktu */}
             <section className="space-y-3">
-              <h2 className="font-serif text-[17px] font-semibold text-kaktus-text">
-                Tanggal &amp; waktu
-              </h2>
-
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-kaktus-muted capitalize">
-                  {formatMonthYear(selectedDate)}
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif text-[17px] font-semibold text-kaktus-text">
+                  Tanggal &amp; waktu
+                </h2>
+                <span className="text-[11px] text-kaktus-muted">
+                  {formatLongDate(selectedDate)}
                 </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => shiftDateStrip(-5)}
-                    disabled={stripAnchorDate <= initialDate}
-                    aria-label="Sebelumnya"
-                    className="p-1 text-kaktus-green disabled:opacity-30"
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => shiftDateStrip(5)}
-                    aria-label="Berikutnya"
-                    className="p-1 text-kaktus-green"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </button>
-                </div>
               </div>
 
-              {/* 5-day horizontal picker */}
-              <div className="grid grid-cols-5 gap-1.5">
-                {dateStrip.map((dateObj) => {
-                  const value = toJakartaDateValue(dateObj);
-                  const { weekday, day } = formatDayShort(dateObj);
-                  const isSelected = value === selectedDate;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setSelectedDate(value)}
-                      className={cn(
-                        "flex flex-col items-center justify-center rounded-[16px] py-2.5 text-xs transition-all",
-                        isSelected
-                          ? "bg-[#0e6b3b] text-kaktus-text shadow-[0_0_12px_rgba(21,128,61,0.2)] font-semibold"
-                          : "bg-kaktus-surface border border-kaktus-border text-kaktus-text hover:bg-kaktus-surface-hover",
-                      )}
-                    >
-                      <span className="text-[11px] opacity-85">{weekday}</span>
-                      <span className="text-sm font-semibold">{day}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <BookingCalendar
+                visibleMonth={visibleMonth}
+                selectedDate={selectedDate}
+                minDate={initialDate}
+                bookedDates={monthBookedCache[visibleMonth] ?? {}}
+                isLoadingMonth={isLoadingMonth}
+                onSelectDate={setSelectedDate}
+                onChangeMonth={setVisibleMonth}
+              />
 
               {/* Durasi */}
               <div className="space-y-2 pt-1">
@@ -485,25 +447,43 @@ export function BookingWizard({
               </div>
 
               {/* Slot Waktu */}
-              <div className="grid grid-cols-2 gap-2">
-                {START_HOURS.map((hour) => {
-                  const isSelected = startHour === hour;
-                  return (
-                    <button
-                      key={hour}
-                      type="button"
-                      onClick={() => setStartHour(hour)}
-                      className={cn(
-                        "rounded-[14px] py-3.5 px-3 text-xs font-semibold transition-all text-center",
-                        isSelected
-                          ? "bg-[#0e6b3b] text-kaktus-text shadow-[0_0_12px_rgba(21,128,61,0.16)]"
-                          : "bg-kaktus-surface border border-kaktus-border text-kaktus-text hover:bg-kaktus-surface-hover",
-                      )}
-                    >
-                      {formatHourRange(hour, durationHours)}
-                    </button>
-                  );
-                })}
+              <div className="space-y-2">
+                <Label className="block">Slot waktu (WIB)</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {START_HOURS.map((hour) => {
+                    const isSelected = startHour === hour;
+                    const isBusy = conflictingStartHours.has(hour);
+                    return (
+                      <button
+                        key={hour}
+                        type="button"
+                        onClick={() => setStartHour(hour)}
+                        className={cn(
+                          "flex flex-col items-center justify-center rounded-[14px] py-3 px-3 text-xs font-semibold transition-all text-center",
+                          isSelected
+                            ? "bg-[#0e6b3b] text-kaktus-text shadow-[0_0_12px_rgba(21,128,61,0.16)]"
+                            : isBusy
+                              ? "bg-kaktus-amber-dark/40 border border-kaktus-amber/40 text-kaktus-amber hover:bg-kaktus-amber-dark/60"
+                              : "bg-kaktus-surface border border-kaktus-border text-kaktus-text hover:bg-kaktus-surface-hover",
+                        )}
+                      >
+                        <span>{formatHourRange(hour, durationHours)}</span>
+                        {isBusy && (
+                          <span
+                            className={cn(
+                              "mt-0.5 text-[10px] font-medium",
+                              isSelected
+                                ? "text-amber-200"
+                                : "text-kaktus-amber",
+                            )}
+                          >
+                            Ruangan terpilih terisi
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </section>
 
