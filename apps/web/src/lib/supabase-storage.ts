@@ -71,3 +71,18 @@ export async function uploadMonitoringPhotoBytes(
     .upload(objectKey, bytes, { contentType: mimeType, upsert: true });
   if (error) throw new Error(`Upload Supabase gagal: ${error.message}`);
 }
+
+export async function deleteMonitoringPhoto(reference: string) {
+  const objectKey = getSupabaseObjectKey(reference);
+  if (!objectKey) return;
+  const { error } = await getSupabase()
+    .storage.from(getMonitoringBucket())
+    .remove([objectKey]);
+  if (error) throw new Error(`Hapus foto Supabase gagal: ${error.message}`);
+}
+
+export function isPhotoOwnedBy(reference: string, workerId: string) {
+  const objectKey = getSupabaseObjectKey(reference);
+  if (!objectKey) return false;
+  return objectKey.startsWith(`monitoring/${workerId}/`);
+}
