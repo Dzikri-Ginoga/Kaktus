@@ -5,84 +5,134 @@ Folder ini dikhususkan untuk tim **Data Science Specialist** guna melakukan anal
 ## Konvensi
 
 1. Beri nama notebook dengan format nomor urut dan topik, contoh:
-   - `01_eda_booking_patterns.ipynb`
-   - `02_occupancy_forecasting.ipynb`
-   - `03_customer_segmentation_rfm.ipynb`
+   - `01_eda_rooms_packages.ipynb`
+   - `02_eda_booking_patterns.ipynb`
+   - `03_eda_room_monitoring.ipynb`
+   - `04_data_understanding_customer_behavior.ipynb`
 2. Simpan artefak model atau serialisasi pipeline ke folder `services/ai/models/` (jangan commit dataset raw yang berisi informasi sensitif).
 3. Gunakan koneksi PostgreSQL baca-saja (`analytics_ro`) sesuai panduan di `docs/database.md`.
+4. Tulis di bagian atas setiap notebook bahwa data yang dipakai adalah **data dummy** (kecuali data ruangan dan paket dari Kaktus). Hasil EDA tidak boleh dibaca sebagai temuan bisnis Kaktus.
+5. Jangan memakai data pribadi pelanggan (`customerName`, `customerPhone`); gunakan `memberId`.
 
-## Daftar Notebook dan Pertanyaan EDA
+## Daftar Notebook dan Pertanyaan
 
-### `01_eda_rooms_packages.ipynb`
+### `01_eda_rooms_packages.ipynb` (selesai)
 
-Sumber: tabel ruangan dan paket (data dari Kaktus).
+| #   | Pertanyaan                                                                    |
+| --- | ----------------------------------------------------------------------------- |
+| 1   | Ada berapa ruangan, dan bagaimana sebaran kapasitas, fasilitas, dan harganya? |
+| 2   | Berapa banyak jenis paket, dan bagaimana struktur harganya?                   |
 
-| #   | Pertanyaan                                                                                                   | Tujuan                                                                                     |
-| --- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
-| 1   | Ada berapa ruangan, dan bagaimana sebaran kapasitas, fasilitas, dan harganya?                                | Dasar katalog dan jadwal; rentang harga menentukan nilai transaksi dummy yang wajar        |
-| 2   | Berapa banyak jenis paket (ruangan saja, FNB inclusive 5%/10%, kolaborasi), dan bagaimana struktur harganya? | Menentukan apakah poin dihitung dari total tagihan, harga sewa saja, atau tergantung paket |
+### `02_eda_booking_patterns.ipynb` (selesai)
 
-### `02_eda_booking_patterns.ipynb`
+| #   | Pertanyaan                                                                 |
+| --- | -------------------------------------------------------------------------- |
+| 3   | Pada jam dan hari apa permintaan reservasi tinggi dan rendah?              |
+| 4   | Berapa durasi sewa yang umum, dan ruangan mana yang paling sering dipesan? |
+| 5   | Berapa proporsi reservasi yang dibatalkan atau berubah status?             |
 
-Sumber: tabel reservasi.
+### `03_eda_room_monitoring.ipynb`
 
-| #   | Pertanyaan                                                                                     | Tujuan                                                                      |
-| --- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| 3   | Pada jam dan hari apa permintaan reservasi tinggi dan rendah (jam, hari kerja vs akhir pekan)? | Data dummy punya pola waktu realistis, sehingga uji bentrok jadwal bermakna |
-| 4   | Berapa durasi sewa yang umum, dan ruangan mana yang paling sering dipesan?                     | Menentukan granularitas slot dan logika validasi bentrok                    |
-| 5   | Berapa proporsi reservasi yang dibatalkan atau berubah status (pending, terkonfirmasi, batal)? | Memastikan dummy mewakili semua status untuk skenario uji verifikasi admin  |
+Sumber: laporan scan QR dan jadwal staf. Hasilnya dipakai AE untuk modul validasi staf.
 
-### `03_eda_member_and_room_monitoring.ipynb`
+| #   | Pertanyaan                                                                                                       | Tujuan                                 |
+| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 9   | Seperti apa distribusi selisih waktu scan terhadap jadwal (tepat waktu, terlambat, terlalu awal, tidak scan)?    | Ambang kategori valid dan tidak sesuai |
+| 10  | Siapa saja staf dan bagaimana jadwal tugasnya per ruangan, dan apakah ada scan oleh staf yang tidak dijadwalkan? | Tabel referensi pencocokan jadwal      |
+| 11  | Berapa proporsi laporan dengan data tidak lengkap (foto kosong, kondisi kosong, QR tidak dikenal)?               | Aturan penolakan input                 |
 
-Sumber: tabel member, kunjungan, transaksi, laporan scan QR, dan jadwal staf.
+### `04_data_understanding_transaction_patterns.ipynb`
 
-| #   | Pertanyaan                                                                                                       | Tujuan                                                                     |
-| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| 6   | Bagaimana distribusi frekuensi kunjungan dan nilai transaksi per pelanggan dalam sample 10 member?               | Landasan aturan poin dan opsi redeem                                       |
-| 9   | Seperti apa distribusi selisih waktu scan terhadap jadwal (tepat waktu, terlambat, terlalu awal, tidak scan)?    | Menentukan ambang kategori valid dan tidak sesuai pada modul validasi staf |
-| 10  | Siapa saja staf dan bagaimana jadwal tugasnya per ruangan, dan apakah ada scan oleh staf yang tidak dijadwalkan? | Tabel referensi untuk pencocokan jadwal                                    |
-| 11  | Berapa proporsi laporan dengan data tidak lengkap (foto kosong, kondisi kosong, QR tidak dikenal)?               | Aturan penolakan input dan kualitas data di dashboard Head Area            |
+Tahap **data understanding** sebelum segmentasi dan klasifikasi pola pembelian untuk rekomendasi voucher. Analisis dilakukan di **level transaksi** (satu baris = satu struk `Sale`), tanpa identitas pembeli. Pendekatan tim AE: clustering transaksi dulu, lalu segmen hasilnya menjadi label klasifikasi, sehingga saat data understanding **belum ada label**. Keluaran model berupa rekomendasi; admin menerbitkan voucher secara manual. Peran DS: memahami data, membersihkan data, dan menentukan fitur yang paling relevan, terutama dari kombinasi kelompok menu dalam satu transaksi.
 
-> Jika terlalu padat, pecah menjadi `03_eda_member_visits` (pertanyaan 6) dan `04_eda_room_monitoring` (pertanyaan 9, 10, 11).
+Sumber: `Sale`, `SaleItem`, `MenuItem` (data dummy dari seed). Kolom pribadi tidak diambil, dan `memberId` hanya dipakai sebagai kolom turunan `is_member`.
 
-### Pertanyaan non-notebook (ditanyakan ke Kaktus/tim)
+Mapping kategori ke kelompok menu (disepakati dengan AE):
 
-Jawabannya dicatat di `docs/` atau sebagai asumsi di bagian atas notebook 03.
+| Kelompok      | Kategori                                  |
+| ------------- | ----------------------------------------- |
+| Kopi          | `CLASSIC`, `SIGNATURE`, `FLAVOURED_LATTE` |
+| Non-kopi      | `NON_COFFEE`, `REFRESHER`, `TEA_BASED`    |
+| Makanan berat | `MAIN_COURSE`, `RAMEN`, `RICE_BOWL`       |
+| Snack         | `STARTER`, `APPETIZER`                    |
+| Tambahan      | `EXTRAS`                                  |
 
-| #   | Pertanyaan                                                                                                             | Dipakai untuk                                  |
-| --- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| 7   | Seperti apa form kertas kontrol ruangan yang dipakai sekarang (kolom, jenis kondisi, satuan waktu, lokasi)?            | Skema data laporan monitoring dan form digital |
-| 8   | Berapa frekuensi monitoring yang diharapkan per ruangan dan per staf (misalnya tiap satu jam), dan jam operasionalnya? | Ambang "tepat waktu" pada pertanyaan 9         |
+| #   | Pertanyaan                                                                                                                             | Tujuan                                      |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 12  | Berapa jumlah transaksi dan item (sebelum dan sesudah cleaning), dan berapa rentang tanggalnya?                                        | Menilai kecukupan data                      |
+| 13  | Bagaimana distribusi nilai transaksi, jumlah item per transaksi, dan metode pembayaran?                                                | Memahami pola dasar belanja                 |
+| 14  | Bagaimana sebaran item dan pendapatan per kelompok menu?                                                                               | Dasar fitur kombinasi menu                  |
+| 15  | Kombinasi kelompok menu apa yang paling sering muncul dalam satu transaksi (support dan lift)?                                         | Pola kombinasi sebagai kandidat fitur utama |
+| 16  | Apakah jam, hari, dan metode pembayaran berhubungan dengan kombinasi menu?                                                             | Kandidat fitur pendukung                    |
+| 17  | Fitur mana yang paling relevan untuk clustering transaksi (variansi, korelasi antar fitur, sparsity, distribusi, dan PCA eksploratif)? | Rekomendasi fitur untuk AE; tanpa label     |
+
+**Data cleaning** (angka dari audit data; perbarui jika hasil akhir notebook berbeda):
+
+| Masalah                                                     | Struk terdampak | Perlakuan                                 |
+| ----------------------------------------------------------- | --------------- | ----------------------------------------- |
+| Penulisan `paymentMethod` tidak konsisten (huruf dan spasi) | 181             | Dinormalisasi                             |
+| Metode bayar `DEBIT` (di luar CASH/QRIS/TRANSFER)           | 545             | Dipertahankan sebagai metode ke-4         |
+| Transaksi jam 00-05 WIB (di luar jam operasional)           | 23              | Ditandai, dikeluarkan dari analisis utama |
+| Kuantitas item >= 10                                        | 42              | Ditandai, dikeluarkan dari analisis utama |
+| Struk dengan 6-12 baris item                                | 68              | Dipertahankan dengan flag                 |
+| Harga satuan berbeda Rp 2.000 dari harga menu saat ini      | 268             | Dipertahankan dengan flag                 |
+
+Hasil: 3.084 transaksi menjadi 3.019 setelah cleaning.
+
+Keluaran: tabel fitur per transaksi di `notebooks/outputs/transaction_features.csv` (semua transaksi, dengan kolom flag cleaning). Jangan di-commit jika ada pertimbangan lain dari tim.
+
+### Pertanyaan non-notebook
+
+| #   | Pertanyaan                               | Status                                                                                                    |
+| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 7   | Form kertas kontrol ruangan              | Belum                                                                                                     |
+| 8   | Frekuensi monitoring dan jam operasional | Belum                                                                                                     |
+| 18  | (ke AE) Target klasifikasi               | Terjawab: clustering transaksi dulu, lalu segmen menjadi label klasifikasi. Level analisis: per transaksi |
 
 ## To-Do List Data Science
 
-### Prioritas 1: Blocker (kerjakan dulu)
+### Selesai
 
-- [ ] Konfirmasi ke PIC Kaktus (Ridho Ibrahim) data apa yang benar-benar tersedia: sample 10 member, riwayat kunjungan/transaksi, dan form kontrol ruangan (project plan dan use case belum sejalan soal ini)
-- [ ] Jawab pertanyaan 7 dan 8 (form kertas dan frekuensi monitoring), lalu catat hasilnya di `docs/`
-- [ ] Pastikan akses PostgreSQL `analytics_ro` berfungsi dan tabel dummy sudah ada (koordinasi dengan FS)
-- [ ] Sepakati skema tabel dengan FS dan AE: ruangan, paket, reservasi, member, transaksi, kunjungan, jadwal staf, laporan scan
+- [x] Skema database dan data dummy (dewa)
+- [x] `01_eda_rooms_packages.ipynb`
+- [x] `02_eda_booking_patterns.ipynb`
+- [ ] `03_eda_room_monitoring.ipynb`
+- [ ] `04_data_understanding_transaction_patterns.ipynb`
 
-### Prioritas 2: Notebook dengan data yang sudah ada
+### Prioritas 1: Blocker
 
-- [ ] `01_eda_rooms_packages.ipynb` (pertanyaan 1-2)
-- [ ] `02_eda_booking_patterns.ipynb` (pertanyaan 3-5)
-- [ ] Buat atau perbaiki generator data dummy reservasi agar mengikuti pola dari notebook 02 (jam ramai, durasi, proporsi status)
+- [x] Tanyakan ke AE target/label klasifikasi dan level analisisnya (pertanyaan 18)
+- [x] Pastikan tabel member, redeem/voucher, dan poin bisa dibaca lewat `analytics_ro`
+- [x] Sepakati mapping kategori menu ke kelompok menu dengan AE (termasuk letak pastry)
+- [ ] Rapikan notebook 02: gunakan `ANALYTICS_DATABASE_URL`, bersihkan path lokal dari output
 
-### Prioritas 3: Aturan poin dan validasi (dikerjakan bersama FS dan AE)
+### Prioritas 2: Notebook 04 (data understanding)
 
-- [ ] `03_eda_member_and_room_monitoring.ipynb`: pertanyaan 6 dulu (dasar aturan poin), lalu 9-11 setelah data scan tersedia
-- [ ] Rumuskan aturan poin (nilai per poin, apakah paket kolaborasi dapat poin, syarat redeem), lalu simulasikan poin per pelanggan per bulan
-- [ ] Rumuskan aturan validasi staf bersama AE: toleransi waktu, kategori valid/terlambat/tidak sesuai/staf tidak dijadwalkan
-- [ ] Dokumentasikan kedua aturan di `docs/`
+- [ ] Gathering `Sale`, `SaleItem`, `MenuItem`, member, dan voucher/redeem; assessing dan cleaning
+- [ ] Buat tabel mapping kategori ke kelompok menu dan gabungkan varian Reguler/Large
+- [ ] Analisis pertanyaan 12-16, lalu bangun fitur kandidat per transaksi dan per pelanggan
+- [ ] Analisis relevansi fitur (pertanyaan 17) dan tulis rekomendasi fitur untuk AE
+- [ ] Simpan tabel fitur kandidat di tempat yang bisa dibaca AE, dengan penjelasan kolom
+- [ ] Siapkan tabel fitur kandidat per transaksi dan lakukan seleksi fitur tanpa label (variansi, korelasi, sparsity)
+- [ ] Setelah AE selesai clustering, cek fitur mana yang membedakan segmen (opsional)
 
-### Prioritas 4: Pengujian dan dokumentasi (minggu terakhir)
+### Prioritas 3: Notebook 03 (monitoring)
 
-- [ ] Uji data dan poin: redeem melebihi saldo, riwayat kosong, ID pelanggan ganda
-- [ ] Bandingkan distribusi data dummy dengan sample asli (statistik ringkas, pola waktu, rentang nilai)
+- [ ] Kerjakan pertanyaan 9-11 setelah data scan dan jadwal staf tersedia
+- [ ] Rumuskan ambang validasi waktu bersama AE dan dokumentasikan di `docs/`
+
+### Prioritas 4: Pengujian dan dokumentasi
+
+- [ ] Periksa ketepatan data dan hasil (konsistensi total transaksi, poin, distribusi dummy vs sample asli)
+- [ ] Tulis kesimpulan dan rekomendasi di tiap notebook
 - [ ] Catat hasil uji di spreadsheet bersama dan GitHub Issues
-- [ ] Rapikan notebook (urutan sel, kesimpulan di tiap notebook) dan ikut menulis panduan penggunaan
 
-### Opsional
+## Tambahan dari Dewa
 
-- [ ] Eksplorasi struktur data member di POS dan kelayakan pemetaannya ke tabel membership web
+Integrasi temuan EDA ke dashboard web `/admin/analytics` (`apps/web`):
+
+- **Struktur 3 Sub-menu**:
+  - **Pola Reservasi** (porting logika `02_eda_booking_patterns.ipynb`, query live PostgreSQL WIB dengan filter 7/30/90 hari/Semua, 4 KPI, insight otomatis jam sepi & jam sibuk, serta grafik berlabel bahasa Indonesia).
+  - **Pola Transaksi F&B** (porting logika `04_data_understanding_transaction_patterns.ipynb` ke `apps/web/src/features/admin/queries/fnb-patterns.ts` dengan cache server 1 jam via `unstable_cache`, normalisasi `paymentMethod`, pengecualian transaksi jam 00-05 WIB dan item `quantity >= 10` sehingga 3.084 -> 3.019 transaksi normal, serta ringkasan bundling tanpa tabel support/lift/PCA mentah).
+  - **Performa Pekerja** (placeholder _segera hadir_ untuk calon metrik dari `03_eda_room_monitoring.ipynb`).
+- **Catatan Pemeliharaan Notebook**: Jangan menghapus sel atau data pada notebook EDA yang sudah ada saat melakukan pembaruan, karena sebagian data dan fitur dipakai untuk pelatihan model.

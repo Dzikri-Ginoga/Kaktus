@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
@@ -5,6 +6,8 @@ import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { formatRupiah } from "@/lib/money";
 import {
   getAdminAnalytics,
+  getAdminBookingPatterns,
+  getAdminFnbPatterns,
   getAdminMembers,
   getAdminMonitoringReports,
   getAdminResources,
@@ -20,10 +23,22 @@ import {
   MonitoringVerifyAction,
   SettingForm,
 } from "@/features/admin/components/AdminActions";
+import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
+import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
+import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
 
-type RecordPageProps = { section: string };
+type AnalyticsTab = "booking" | "fnb" | "worker";
+type RecordPageProps = {
+  section: string;
+  analyticsRangeDays?: number;
+  analyticsTab?: AnalyticsTab;
+};
 
-export async function AdminRecordsPage({ section }: RecordPageProps) {
+export async function AdminRecordsPage({
+  section,
+  analyticsRangeDays = 30,
+  analyticsTab = "booking",
+}: RecordPageProps) {
   if (section === "denah" || section === "ruangan") {
     const roomView = section === "denah";
     const [{ rooms, addons, roomConfigurations }, mapRooms] = await Promise.all(
@@ -437,12 +452,34 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
   }
 
   if (section === "analytics") {
-    const a = await getAdminAnalytics();
+    const [a, bookingPatterns, fnbPatterns] = await Promise.all([
+      getAdminAnalytics(),
+      analyticsTab === "booking"
+        ? getAdminBookingPatterns(analyticsRangeDays)
+        : Promise.resolve(null),
+      analyticsTab === "fnb"
+        ? getAdminFnbPatterns(analyticsRangeDays)
+        : Promise.resolve(null),
+    ]);
+
+    const tabs: Array<{ id: AnalyticsTab; label: string }> = [
+      { id: "booking", label: "Pola Reservasi" },
+      { id: "fnb", label: "Pola Transaksi F&B" },
+      { id: "worker", label: "Performa Pekerja" },
+    ];
+
+    const rangeOptions = [
+      { label: "7 Hari", value: 7 },
+      { label: "30 Hari", value: 30 },
+      { label: "90 Hari", value: 90 },
+      { label: "Semua", value: 0 },
+    ] as const;
+
     return (
       <div className="space-y-6">
         <PageHeading
           title="Analytics"
-          subtitle={`Periode ${a.period} · data bulan selesai terakhir.`}
+          subtitle={`Ringkasan periode ${a.period} serta pola reservasi dan transaksi kasir Kaktus.`}
         />
         <Card>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
@@ -471,6 +508,60 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
           <Metric label="Member aktif" value={a.members} />
           <Metric label="Ruangan aktif" value={a.roomCount} />
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-kaktus-border pb-3">
+          <nav
+            aria-label="Sub-menu Analytics"
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-kaktus-border bg-kaktus-surface p-1"
+          >
+            {tabs.map((tab) => {
+              const active = analyticsTab === tab.id;
+              return (
+                <Link
+                  key={tab.id}
+                  href={`/admin/analytics?tab=${tab.id}&range=${analyticsRangeDays}`}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-kaktus-green-solid text-kaktus-green-ink"
+                      : "text-kaktus-muted hover:text-kaktus-text"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {analyticsTab !== "worker" && (
+            <div className="flex items-center gap-1 rounded-xl border border-kaktus-border bg-kaktus-surface p-1">
+              {rangeOptions.map((opt) => {
+                const active = analyticsRangeDays === opt.value;
+                return (
+                  <Link
+                    key={opt.value}
+                    href={`/admin/analytics?tab=${analyticsTab}&range=${opt.value}`}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? "bg-kaktus-green-solid text-kaktus-green-ink"
+                        : "text-kaktus-muted hover:text-kaktus-text"
+                    }`}
+                  >
+                    {opt.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {analyticsTab === "booking" && bookingPatterns && (
+          <BookingPatternsCharts data={bookingPatterns} />
+        )}
+        {analyticsTab === "fnb" && fnbPatterns && (
+          <FnbPatternsCharts data={fnbPatterns} />
+        )}
+        {analyticsTab === "worker" && <WorkerPerformancePlaceholder />}
+
         <DataTable headers={["Tanggal masuk", "Status", "Nilai booking"]}>
           {a.recentBookings.map((b, i) => (
             <tr key={`${b.createdAt.toISOString()}-${i}`}>

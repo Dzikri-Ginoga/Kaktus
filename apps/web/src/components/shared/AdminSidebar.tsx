@@ -36,7 +36,7 @@ export function AdminSidebar() {
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <aside className="w-[228px] shrink-0 border-r border-kaktus-border bg-kaktus-bg p-6 hidden lg:flex flex-col gap-6 min-h-screen">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[228px] shrink-0 overflow-y-auto border-r border-kaktus-border bg-kaktus-bg p-6 lg:flex lg:flex-col lg:gap-6">
       <div>
         <Link href="/admin" className="inline-flex">
           <KaktusLogo compact />
