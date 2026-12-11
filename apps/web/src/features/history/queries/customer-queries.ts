@@ -40,6 +40,7 @@ export async function getMenuCatalog() {
     }),
     db.review.findMany({
       where: { isPublished: true },
+      take: 20,
       orderBy: { createdAt: "desc" },
       include: {
         user: { select: { name: true } },
