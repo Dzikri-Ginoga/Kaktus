@@ -34,6 +34,7 @@ export const createBookingSchema = z.object({
     .optional()
     .or(z.literal("")),
   notes: z.string().trim().max(500).optional(),
+  redemptionId: z.string().min(1).optional(),
 });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;

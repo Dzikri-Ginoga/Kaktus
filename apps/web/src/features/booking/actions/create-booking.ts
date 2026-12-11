@@ -16,8 +16,10 @@ import {
 export type CreateBookingResult =
   { success: true; code: string } | { success: false; error: string };
 
-export async function createBookingAction(
+export async function createBookingCore(
   input: CreateBookingInput,
+  userId: string | null,
+  client: typeof db = db,
 ): Promise<CreateBookingResult> {
   const parsed = createBookingSchema.safeParse(input);
   if (!parsed.success) {
@@ -28,8 +30,6 @@ export async function createBookingAction(
   }
 
   const data = parsed.data;
-  const session = await auth();
-  const userId = session?.user?.id ?? null;
 
   const startHourPadded = String(data.startHour).padStart(2, "0");
   const startsAt = new Date(`${data.date}T${startHourPadded}:00:00+07:00`);
@@ -45,7 +45,7 @@ export async function createBookingAction(
   }
 
   try {
-    const result = await db.$transaction(async (tx) => {
+    const result = await client.$transaction(async (tx) => {
       const now = new Date();
 
       // 1. Validasi & ambil package jika ada (termasuk konfigurasi ruangan dinamis)
@@ -126,7 +126,62 @@ export async function createBookingAction(
         );
       }
 
-      // 5. Ambil add-on dengan quantity support
+      // 5. Validasi dan konsumsi voucher jika ada (atomik)
+      let discount = 0;
+      let redemptionId: string | null = null;
+      if (data.redemptionId) {
+        if (!userId) {
+          throw new Error("Login diperlukan untuk menggunakan voucher.");
+        }
+
+        const updateResult = await tx.$executeRaw`
+          UPDATE "VoucherRedemption"
+          SET "usedAt" = NOW(), status = 'USED'::"RedemptionStatus"
+          WHERE id = ${data.redemptionId}
+            AND "userId" = ${userId}
+            AND status = 'ACTIVE'::"RedemptionStatus"
+            AND "usedAt" IS NULL
+            AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
+        `;
+
+        if (updateResult === 0) {
+          const redemption = await tx.voucherRedemption.findUnique({
+            where: { id: data.redemptionId },
+            include: { tier: true },
+          });
+
+          if (!redemption) {
+            throw new Error("Voucher tidak ditemukan.");
+          }
+          if (redemption.userId !== userId) {
+            throw new Error("Voucher ini bukan milik Anda.");
+          }
+          if (redemption.usedAt) {
+            throw new Error("Voucher sudah digunakan.");
+          }
+          if (redemption.expiresAt && redemption.expiresAt <= now) {
+            throw new Error("Voucher sudah kedaluwarsa.");
+          }
+          if (!redemption.tier.isActive) {
+            throw new Error("Tier voucher tidak aktif.");
+          }
+          throw new Error("Voucher tidak dapat digunakan.");
+        }
+
+        const redemption = await tx.voucherRedemption.findUnique({
+          where: { id: data.redemptionId },
+          include: { tier: true },
+        });
+
+        if (!redemption?.tier.isActive) {
+          throw new Error("Tier voucher tidak aktif.");
+        }
+
+        discount = redemption.tier.value;
+        redemptionId = redemption.id;
+      }
+
+      // 6. Ambil add-on dengan quantity support
       const addonMap = new Map<string, number>();
       data.addons.forEach((addon) => {
         addonMap.set(addon.addonId, addon.quantity);
@@ -142,7 +197,7 @@ export async function createBookingAction(
             })
           : [];
 
-      // 6. Hitung total biaya di server (Integer Rupiah)
+      // 7. Hitung total biaya di server (Integer Rupiah)
       const hourlyTotal = rooms.reduce((sum, r) => sum + r.hourlyRate, 0);
       const roomSubtotal = hourlyTotal * data.durationHours;
       const addonSubtotal = addons.reduce(
@@ -150,15 +205,18 @@ export async function createBookingAction(
         0,
       );
 
-      // 7. Hitung service charge jika ada package dengan serviceChargePercent
+      const baseSubtotal = roomSubtotal + addonSubtotal;
+      const discountedSubtotal = Math.max(0, baseSubtotal - discount);
+
+      // 8. Hitung service charge setelah diskon
       let serviceChargeAmount = 0;
       if (pkg && pkg.serviceChargePercent > 0) {
         serviceChargeAmount = Math.round(
-          (roomSubtotal + addonSubtotal) * (pkg.serviceChargePercent / 100),
+          discountedSubtotal * (pkg.serviceChargePercent / 100),
         );
       }
 
-      const total = roomSubtotal + addonSubtotal + serviceChargeAmount;
+      const total = discountedSubtotal + serviceChargeAmount;
 
       // 8. Generate kode unik & invoice
       const code = generateBookingCode(5);
@@ -182,8 +240,9 @@ export async function createBookingAction(
           holdExpiresAt,
           roomSubtotal,
           addonSubtotal,
-          discount: 0,
+          discount,
           total,
+          redemptionId,
           notes: data.notes || null,
           rooms: {
             create: rooms.map((room) => ({
@@ -221,7 +280,6 @@ export async function createBookingAction(
       return booking.code;
     });
 
-    revalidatePath("/reservasi");
     return { success: true, code: result };
   } catch (err) {
     if (isOverlapError(err)) {
@@ -237,4 +295,16 @@ export async function createBookingAction(
         : "Terjadi kesalahan saat membuat reservasi.";
     return { success: false, error: message };
   }
+}
+
+export async function createBookingAction(
+  input: CreateBookingInput,
+): Promise<CreateBookingResult> {
+  const session = await auth();
+  const userId = session?.user?.id ?? null;
+  const res = await createBookingCore(input, userId, db);
+  if (res.success) {
+    revalidatePath("/reservasi");
+  }
+  return res;
 }

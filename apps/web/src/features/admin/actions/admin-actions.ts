@@ -188,6 +188,10 @@ export async function updateBookingStatusAction(input: {
             where: { id: booking.redemptionId },
             data: { status: "ACTIVE", usedAt: null },
           });
+          await tx.booking.update({
+            where: { id: booking.id },
+            data: { redemptionId: null },
+          });
 
           // Reversal poin dari voucher redemption
           if (booking.userId) {
