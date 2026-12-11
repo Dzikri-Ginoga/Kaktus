@@ -311,18 +311,68 @@ export async function getAdminReviews() {
   });
 }
 
+export async function getAdminVoucherRecommendations() {
+  const [recommendations, segments, pending, saleItems] = await Promise.all([
+    db.voucherRecommendation.findMany({
+      take: 500,
+      orderBy: { createdAt: "desc" },
+      include: {
+        user: { select: { name: true, phone: true } },
+        sale: { select: { receiptNumber: true, total: true, createdAt: true } },
+        reviewedBy: { select: { name: true } },
+      },
+    }),
+    db.voucherRecommendation.groupBy({
+      by: ["segmentLabel"],
+      _count: { _all: true },
+    }),
+    db.voucherRecommendation.count({ where: { status: "PENDING" } }),
+    db.saleItem.findMany({
+      select: {
+        itemName: true,
+        quantity: true,
+        menuItem: { select: { category: true } },
+      },
+    }),
+  ]);
+  return { recommendations, segments, pending, saleItems };
+}
+
 export async function getAdminAnalytics() {
   const now = new Date();
-  const [bookings, revenue, members, roomCount, recentBookings] =
+  const monthParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = Number(monthParts.find((part) => part.type === "year")?.value);
+  const month = Number(monthParts.find((part) => part.type === "month")?.value);
+  const periodDate = new Date(Date.UTC(year, month - 2, 1));
+  const period = `${periodDate.getUTCFullYear()}-${String(
+    periodDate.getUTCMonth() + 1,
+  ).padStart(2, "0")}`;
+  const start = new Date(
+    Date.UTC(periodDate.getUTCFullYear(), periodDate.getUTCMonth(), 1) -
+      7 * 60 * 60 * 1000,
+  );
+  const end = new Date(
+    Date.UTC(periodDate.getUTCFullYear(), periodDate.getUTCMonth() + 1, 1) -
+      7 * 60 * 60 * 1000,
+  );
+  const [bookings, revenue, members, roomCount, recentBookings, summary] =
     await Promise.all([
-      db.booking.count(),
+      db.booking.count({ where: { createdAt: { gte: start, lt: end } } }),
       db.payment.aggregate({
-        where: { status: PaymentStatus.PAID },
+        where: {
+          status: PaymentStatus.PAID,
+          createdAt: { gte: start, lt: end },
+        },
         _sum: { amount: true },
       }),
       db.user.count({ where: { role: "MEMBER", isActive: true } }),
       db.room.count({ where: { isActive: true, isBookable: true } }),
       db.booking.findMany({
+        where: { createdAt: { gte: start, lt: end } },
         take: 7,
         orderBy: { createdAt: "desc" },
         select: {
@@ -332,8 +382,11 @@ export async function getAdminAnalytics() {
           holdExpiresAt: true,
         },
       }),
+      db.analyticsSummary.findUnique({ where: { month: period } }),
     ]);
   return {
+    period,
+    summary: summary?.summary ?? null,
     bookings,
     revenue: revenue._sum.amount ?? 0,
     members,

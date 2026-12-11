@@ -83,7 +83,7 @@ export default async function AdminDashboardPage() {
         ))}
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+      <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-[1.4fr_1fr]">
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <div>
@@ -99,7 +99,7 @@ export default async function AdminDashboardPage() {
               Buka denah
             </Link>
           </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2">
+          <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {data.rooms.map((room) => {
               const active = room.bookingRooms[0];
               return (

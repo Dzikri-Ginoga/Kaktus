@@ -1,0 +1,10 @@
+.venv/
+.env
+.pytest_cache/
+__pycache__/
+*.pyc
+tests/
+transaction_voucher/tests/
+requirements-dev.txt
+pytest.ini
+README.md

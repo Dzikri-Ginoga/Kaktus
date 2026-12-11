@@ -7,8 +7,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   readMonitoringPhoto,
-  retryUploadMonitoringPhoto,
-} from "@/lib/google-drive";
+  uploadMonitoringPhoto,
+} from "@/lib/supabase-storage";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -106,6 +106,29 @@ export async function createMonitoringReportAction(formData: FormData) {
     parsed.data.acStatus === "dingin" &&
     parsed.data.plantsStatus === "segar";
 
+  const beforePhoto = formData.get("beforePhoto");
+  let beforePhotoId: string | null = null;
+  if (beforePhoto instanceof File && beforePhoto.size > 0) {
+    if (beforePhoto.size > 5 * 1024 * 1024)
+      return { success: false as const, error: "Foto sebelum maksimal 5 MB." };
+    if (
+      !new Set(["image/jpeg", "image/png", "image/webp"]).has(beforePhoto.type)
+    )
+      return {
+        success: false as const,
+        error: "Format foto sebelum harus JPEG, PNG, atau WEBP.",
+      };
+    try {
+      beforePhotoId = await uploadMonitoringPhoto(beforePhoto, session.user.id);
+    } catch (error) {
+      return {
+        success: false as const,
+        error:
+          error instanceof Error ? error.message : "Upload foto sebelum gagal.",
+      };
+    }
+  }
+
   const afterPhoto = formData.get("afterPhoto");
   let afterPhotoId: string | null = null;
   if (afterPhoto instanceof File && afterPhoto.size > 0) {
@@ -119,10 +142,7 @@ export async function createMonitoringReportAction(formData: FormData) {
         error: "Format foto sesudah harus JPEG, PNG, atau WEBP.",
       };
     try {
-      afterPhotoId = await retryUploadMonitoringPhoto(
-        afterPhoto,
-        session.user.id,
-      );
+      afterPhotoId = await uploadMonitoringPhoto(afterPhoto, session.user.id);
     } catch (error) {
       return {
         success: false as const,
@@ -149,7 +169,8 @@ export async function createMonitoringReportAction(formData: FormData) {
           validationStatus === ValidationStatus.VALID
             ? null
             : validationStatus.replaceAll("_", " "),
-        photoUrl: afterPhotoId,
+        photoUrl: beforePhotoId ?? afterPhotoId,
+        beforePhotoUrl: beforePhotoId,
         afterPhotoUrl: afterPhotoId,
         viaManual: formData.get("via") === "manual",
         notes: parsed.data.notes || null,
@@ -157,8 +178,16 @@ export async function createMonitoringReportAction(formData: FormData) {
     });
     let aiResult: { status: CleanlinessStatus; probMessy: number } | null =
       null;
-    const photoId = afterPhotoId;
+    const photoId = beforePhotoId ?? afterPhotoId;
     const aiUrl = process.env.AI_SERVICE_URL;
+    if (!photoId || !aiUrl) {
+      console.warn("Monitoring classification skipped", {
+        reportId: report.id,
+        reason: !photoId
+          ? "Monitoring photo unavailable"
+          : "AI_SERVICE_URL unset",
+      });
+    }
     if (photoId && aiUrl) {
       try {
         const photo = await readMonitoringPhoto(photoId);
@@ -173,7 +202,8 @@ export async function createMonitoringReportAction(formData: FormData) {
           `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
           { method: "POST", body: form, signal: AbortSignal.timeout(15000) },
         );
-        if (!response.ok) throw new Error("Prediksi AI gagal.");
+        if (!response.ok)
+          throw new Error(`Prediksi AI gagal (HTTP ${response.status}).`);
         const result: unknown = await response.json();
         if (
           typeof result !== "object" ||
@@ -183,6 +213,9 @@ export async function createMonitoringReportAction(formData: FormData) {
           !("model_name" in result) ||
           !["CLEAN", "MERAGUKAN", "MESSY"].includes(String(result.status)) ||
           typeof result.prob_messy !== "number" ||
+          !Number.isFinite(result.prob_messy) ||
+          result.prob_messy < 0 ||
+          result.prob_messy > 1 ||
           typeof result.model_name !== "string"
         )
           throw new Error("Respons AI tidak valid.");
@@ -198,7 +231,11 @@ export async function createMonitoringReportAction(formData: FormData) {
             aiModelName: result.model_name,
           },
         });
-      } catch {
+      } catch (error) {
+        console.error("Monitoring classification failed", {
+          reportId: report.id,
+          error: error instanceof Error ? error.message : "Unknown error",
+        });
         aiResult = null;
       }
     }

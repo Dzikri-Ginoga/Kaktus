@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  generateMonthlyAnalyticsSummaryAction,
   setReviewPublishedAction,
   updateSystemSettingAction,
   verifyMonitoringReportAction,
@@ -91,5 +92,40 @@ export function SettingForm({
         {pending ? "..." : saved ? "Tersimpan" : "Simpan"}
       </Button>
     </form>
+  );
+}
+
+export function GenerateAnalyticsSummaryAction({
+  period,
+  hasSummary,
+}: {
+  period: string;
+  hasSummary: boolean;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <Button
+        size="sm"
+        variant={hasSummary ? "secondary" : "primary"}
+        disabled={pending}
+        onClick={() => {
+          setError(null);
+          startTransition(async () => {
+            const res = await generateMonthlyAnalyticsSummaryAction(period);
+            if (!res.success) setError(res.error);
+          });
+        }}
+      >
+        {pending
+          ? "Membuat ringkasan..."
+          : hasSummary
+            ? "Perbarui Ringkasan AI"
+            : "Generate Ringkasan AI"}
+      </Button>
+      {error && <p className="text-xs text-kaktus-danger">{error}</p>}
+    </div>
   );
 }

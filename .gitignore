@@ -76,3 +76,5 @@ ml/**/dataset_*/
 ml/**/_temp_extract/
 *.zip
 apps/web/exports/
+apps/web/.local-monitoring-photo-migration.json
+apps/web/.local-monitoring-photo-migration.json.tmp

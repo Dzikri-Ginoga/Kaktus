@@ -70,7 +70,7 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
     booking.status === BookingStatus.CANCELLED;
 
   return (
-    <div className="px-6 pb-8 pt-4 space-y-5">
+    <div className="mx-auto w-full max-w-5xl px-6 pb-8 pt-4 space-y-5 md:px-8 md:pt-6 md:pb-10 xl:max-w-6xl xl:px-12">
       <BackButton label="Kembali" />
 
       <div className="space-y-2.5">

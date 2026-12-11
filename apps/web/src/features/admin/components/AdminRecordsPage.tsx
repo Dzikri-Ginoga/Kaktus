@@ -15,6 +15,7 @@ import {
   getAdminTransactions,
 } from "@/features/admin/queries/admin-queries";
 import {
+  GenerateAnalyticsSummaryAction,
   ReviewModerationAction,
   MonitoringVerifyAction,
   SettingForm,
@@ -123,6 +124,12 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
                     compact
                   />
                 )}
+                <a
+                  href={`/api/admin/qr-codes?roomId=${encodeURIComponent(room.id)}`}
+                  className="inline-flex rounded-lg border border-kaktus-border px-3 py-2 text-sm font-medium text-kaktus-green hover:bg-kaktus-green-dark"
+                >
+                  Unduh QR ruangan
+                </a>
               </CardContent>
             </Card>
           ))}
@@ -133,7 +140,7 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
             <CardHeader>
               <CardTitle>Kategori &amp; Galeri Ruangan Meeting</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {roomConfigurations.map((cfg) => (
                 <div
                   key={cfg.id}
@@ -435,8 +442,29 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
       <div className="space-y-6">
         <PageHeading
           title="Analytics"
-          subtitle="Ringkasan transaksi dan aktivitas dari database."
+          subtitle={`Periode ${a.period} · data bulan selesai terakhir.`}
         />
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+            <CardTitle>Ringkasan bulanan {a.period}</CardTitle>
+            <GenerateAnalyticsSummaryAction
+              period={a.period}
+              hasSummary={Boolean(a.summary)}
+            />
+          </CardHeader>
+          <CardContent>
+            {a.summary ? (
+              <p className="whitespace-pre-line text-sm leading-relaxed">
+                {a.summary}
+              </p>
+            ) : (
+              <p className="text-sm text-kaktus-muted">
+                Ringkasan belum tersedia. Klik Generate Ringkasan AI untuk
+                membuat ringkasan periode ini.
+              </p>
+            )}
+          </CardContent>
+        </Card>
         <div className="grid gap-4 md:grid-cols-4">
           <Metric label="Total booking" value={a.bookings} />
           <Metric label="Pembayaran lunas" value={formatRupiah(a.revenue)} />

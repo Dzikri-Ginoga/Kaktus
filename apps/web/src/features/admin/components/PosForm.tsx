@@ -73,7 +73,7 @@ export function PosForm({ menuItems }: { menuItems: MenuItem[] }) {
           />
         </div>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {menuItems.map((item) => (
           <div
             key={item.id}

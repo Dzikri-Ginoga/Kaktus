@@ -79,6 +79,59 @@ export async function getBookedSlotsForDate(
   }));
 }
 
+export async function getBookedDateCountsForMonth(
+  monthStr: string,
+): Promise<Record<string, number>> {
+  const [yearStr, monthNumStr] = monthStr.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthNumStr);
+  const nextYear = month === 12 ? year + 1 : year;
+  const nextMonth = month === 12 ? 1 : month + 1;
+
+  const monthStart = new Date(
+    `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-01T00:00:00+07:00`,
+  );
+  const monthEnd = new Date(
+    `${String(nextYear).padStart(4, "0")}-${String(nextMonth).padStart(2, "0")}-01T00:00:00+07:00`,
+  );
+  const now = new Date();
+
+  const activeBookingRooms = await db.bookingRoom.findMany({
+    where: {
+      isActive: true,
+      startsAt: { lt: monthEnd },
+      endsAt: { gt: monthStart },
+      booking: {
+        OR: [
+          { status: BookingStatus.CONFIRMED },
+          {
+            status: BookingStatus.HOLD,
+            holdExpiresAt: { gt: now },
+          },
+        ],
+      },
+    },
+    select: {
+      startsAt: true,
+    },
+  });
+
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  const counts: Record<string, number> = {};
+  for (const item of activeBookingRooms) {
+    const key = formatter.format(item.startsAt);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+
+  return counts;
+}
+
 export async function getBookingByCode(rawCode: string) {
   const normalizedCode = rawCode.trim().toUpperCase();
 

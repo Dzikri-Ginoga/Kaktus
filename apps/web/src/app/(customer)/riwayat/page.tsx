@@ -66,7 +66,7 @@ export default async function RiwayatPage() {
         rightHref="/profil"
       />
 
-      <div className="px-6 pt-4 pb-8 space-y-5">
+      <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-6 md:pb-10 xl:px-12 xl:gap-8">
         <div className="flex items-center justify-between">
           <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
             Riwayat
@@ -80,7 +80,7 @@ export default async function RiwayatPage() {
         </div>
 
         {bookings.length === 0 ? (
-          <Card>
+          <Card className="md:col-span-2">
             <CardContent className="p-6 text-center space-y-3">
               <p className="text-xs text-kaktus-muted">
                 Anda belum memiliki riwayat reservasi ruangan.
@@ -91,7 +91,7 @@ export default async function RiwayatPage() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {bookings.map((b) => {
               const roomNames = b.rooms.map((r) => r.room.name).join(" + ");
               return (
