@@ -15,6 +15,7 @@ import {
   getAdminRoomData,
   getAdminSettings,
   getAdminShiftCountsByDate,
+  getAdminShiftResources,
   getAdminShifts,
   getAdminTransactions,
   getAdminWorkers,
@@ -283,15 +284,13 @@ export async function AdminRecordsPage({
   if (section === "jadwal") {
     const [shifts, { workers, rooms }, shiftCountsByDate] = await Promise.all([
       getAdminShifts(),
-      getAdminResources(),
+      getAdminShiftResources(),
       getAdminShiftCountsByDate(),
     ]);
     const activeWorkers = workers
       .filter((w) => w.isActive)
       .map((w) => ({ id: w.id, name: w.name }));
-    const activeRooms = rooms
-      .filter((r) => r.isActive)
-      .map((r) => ({ id: r.id, name: r.name }));
+    const activeRooms = rooms.map((r) => ({ id: r.id, name: r.name }));
 
     return (
       <div className="space-y-6">

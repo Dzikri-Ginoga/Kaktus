@@ -294,6 +294,22 @@ export async function getAdminResources() {
   return { rooms, addons, fnbPackages, workers, roomConfigurations };
 }
 
+export async function getAdminShiftResources() {
+  const [rooms, workers] = await Promise.all([
+    db.room.findMany({
+      where: { isActive: true },
+      select: { id: true, name: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
+    db.user.findMany({
+      where: { role: "WORKER" },
+      select: { id: true, name: true, phone: true, isActive: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+  return { rooms, workers };
+}
+
 export async function getAdminShifts() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
