@@ -52,7 +52,10 @@ async function main() {
     end.setDate(end.getDate() + 1);
     createdAt.lt = end;
   }
-  const where = from || to ? { sale: { createdAt } } : {};
+  const where =
+    from || to
+      ? { sale: { createdAt, voidedAt: null } }
+      : { sale: { voidedAt: null } };
 
   mkdirSync(dirname(outPath), { recursive: true });
   const out = createWriteStream(outPath, { encoding: "utf8" });

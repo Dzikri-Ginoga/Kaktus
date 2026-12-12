@@ -1,4 +1,4 @@
-import { BookingStatus, PaymentStatus } from "@prisma/client";
+import { BookingStatus, PaymentStatus, Role } from "@prisma/client";
 import { db } from "@/lib/db";
 import {
   getEffectiveBookingStatus,
@@ -135,12 +135,17 @@ export async function getAdminDashboardData() {
   };
 }
 
+const DEFAULT_PAGE_SIZE = 20;
+
 export async function getAdminBookings(
   status?: BookingStatus,
   from?: string,
   to?: string,
-  invoiceQuery?: string,
+  codeQuery?: string,
+  page: number = 1,
+  pageSize: number = DEFAULT_PAGE_SIZE,
 ) {
+  const safePage = Math.max(1, page);
   const startsAt: { gte?: Date; lt?: Date } = {};
   if (from) startsAt.gte = new Date(`${from}T00:00:00+07:00`);
   if (to) {
@@ -149,7 +154,7 @@ export async function getAdminBookings(
     startsAt.lt = end;
   }
   const now = new Date();
-  const normalizedInvoice = invoiceQuery?.trim();
+  const normalizedCode = codeQuery?.replace(/\s+/g, "").trim();
   const statusFilter =
     status === BookingStatus.HOLD
       ? { status: BookingStatus.HOLD, holdExpiresAt: { gt: now } }
@@ -163,46 +168,67 @@ export async function getAdminBookings(
         : status
           ? { status }
           : {};
-  const bookings = await db.booking.findMany({
-    where: {
-      ...statusFilter,
-      ...(Object.keys(startsAt).length ? { startsAt } : {}),
-      ...(normalizedInvoice
-        ? {
-            payments: {
-              some: {
-                invoiceNumber: {
-                  contains: normalizedInvoice,
-                  mode: "insensitive",
-                },
-              },
-            },
-          }
-        : {}),
-    },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-    include: {
-      rooms: { include: { room: { select: { name: true, slug: true } } } },
-      addons: { include: { addon: { select: { name: true } } } },
-      payments: { orderBy: { createdAt: "desc" }, take: 1 },
-    },
-  });
-  return bookings.map((booking) => {
-    const hasPaid =
-      booking.paidTotal > 0 ||
-      booking.payments.some((p) => p.status === "PAID");
-    return {
-      ...booking,
-      hasPaid,
-      status: getEffectiveBookingStatus(
-        booking.status,
-        booking.holdExpiresAt,
-        now,
+  const where = {
+    ...statusFilter,
+    ...(Object.keys(startsAt).length ? { startsAt } : {}),
+    ...(normalizedCode
+      ? {
+          code: {
+            contains: normalizedCode,
+            mode: "insensitive" as const,
+          },
+        }
+      : {}),
+  };
+
+  const [bookings, totalCount] = await Promise.all([
+    db.booking.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        code: true,
+        guestName: true,
+        guestPhone: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        holdExpiresAt: true,
+        total: true,
+        paidTotal: true,
+        rooms: { select: { room: { select: { name: true, slug: true } } } },
+        payments: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { invoiceNumber: true, status: true },
+        },
+      },
+    }),
+    db.booking.count({ where }),
+  ]);
+
+  return {
+    items: bookings.map((booking) => {
+      const hasPaid =
+        booking.paidTotal > 0 ||
+        booking.payments.some((p) => p.status === "PAID");
+      return {
+        ...booking,
         hasPaid,
-      ),
-    };
-  });
+        status: getEffectiveBookingStatus(
+          booking.status,
+          booking.holdExpiresAt,
+          now,
+          hasPaid,
+        ),
+      };
+    }),
+    totalCount,
+    page: safePage,
+    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+  };
 }
 
 export async function getAdminBookingDetail(id: string) {
@@ -281,13 +307,18 @@ export async function getAdminRoomData() {
 }
 
 export async function getAdminResources() {
-  const [rooms, addons, fnbPackages, workers, roomConfigurations] =
+  const [rooms, addons, fnbPackages, menuItems, workers, roomConfigurations] =
     await Promise.all([
       db.room.findMany({ orderBy: { name: "asc" } }),
       db.addon.findMany({ orderBy: { name: "asc" } }),
       db.fnbPackage.findMany({
         where: { isActive: true },
         orderBy: { pricePerPerson: "asc" },
+      }),
+      db.menuItem.findMany({
+        where: { isAvailable: true },
+        orderBy: [{ category: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, price: true, category: true },
       }),
       db.user.findMany({
         where: { role: "WORKER" },
@@ -305,7 +336,14 @@ export async function getAdminResources() {
         },
       }),
     ]);
-  return { rooms, addons, fnbPackages, workers, roomConfigurations };
+  return {
+    rooms,
+    addons,
+    fnbPackages,
+    menuItems,
+    workers,
+    roomConfigurations,
+  };
 }
 
 export async function getAdminShiftResources() {
@@ -324,20 +362,45 @@ export async function getAdminShiftResources() {
   return { rooms, workers };
 }
 
-export async function getAdminShifts() {
+export async function getAdminShifts(
+  page: number = 1,
+  pageSize: number = DEFAULT_PAGE_SIZE,
+) {
+  const safePage = Math.max(1, page);
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
   end.setDate(end.getDate() + 30);
-  return db.workerShift.findMany({
-    where: { startsAt: { gte: start, lt: end } },
-    include: {
-      worker: { select: { name: true } },
-      room: { select: { name: true } },
-      reports: { select: { id: true } },
-    },
-    orderBy: { startsAt: "asc" },
-  });
+  const where = { startsAt: { gte: start, lt: end } };
+
+  const [items, totalCount] = await Promise.all([
+    db.workerShift.findMany({
+      where,
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+      select: {
+        id: true,
+        workerId: true,
+        roomId: true,
+        shiftName: true,
+        startsAt: true,
+        endsAt: true,
+        notes: true,
+        worker: { select: { name: true } },
+        room: { select: { name: true } },
+        _count: { select: { reports: true } },
+      },
+      orderBy: { startsAt: "asc" },
+    }),
+    db.workerShift.count({ where }),
+  ]);
+
+  return {
+    items,
+    totalCount,
+    page: safePage,
+    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+  };
 }
 
 export async function getAdminShiftCountsByDate(): Promise<
@@ -396,34 +459,122 @@ export async function getAdminMonitoringReports(month?: string) {
   });
 }
 
-export async function getAdminMembers() {
-  return db.user.findMany({
-    where: { role: "MEMBER" },
-    take: 100,
-    orderBy: { createdAt: "desc" },
-    include: {
-      _count: { select: { bookings: true } },
-      pointLedger: { select: { delta: true } },
-    },
-  });
+export async function getAdminMembers(
+  page: number = 1,
+  pageSize: number = DEFAULT_PAGE_SIZE,
+) {
+  const safePage = Math.max(1, page);
+  const where = { role: Role.MEMBER };
+  const [members, totalCount] = await Promise.all([
+    db.user.findMany({
+      where,
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        isActive: true,
+        _count: { select: { bookings: true } },
+      },
+    }),
+    db.user.count({ where }),
+  ]);
+
+  const userIds = members.map((m) => m.id);
+  const ledgerSums =
+    userIds.length > 0
+      ? await db.pointLedger.groupBy({
+          by: ["userId"],
+          where: { userId: { in: userIds } },
+          _sum: { delta: true },
+        })
+      : [];
+  const pointsMap = new Map(
+    ledgerSums.map((row) => [row.userId, row._sum.delta ?? 0]),
+  );
+
+  return {
+    items: members.map((m) => ({
+      ...m,
+      pointBalance: pointsMap.get(m.id) ?? 0,
+    })),
+    totalCount,
+    page: safePage,
+    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+  };
 }
 
-export async function getAdminTransactions() {
-  return db.payment.findMany({
-    take: 100,
-    orderBy: { createdAt: "desc" },
-    include: {
-      booking: { select: { code: true, guestName: true, guestPhone: true } },
-    },
-  });
+export async function getAdminTransactions(
+  page: number = 1,
+  pageSize: number = DEFAULT_PAGE_SIZE,
+) {
+  const safePage = Math.max(1, page);
+  const [items, totalCount] = await Promise.all([
+    db.payment.findMany({
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        amount: true,
+        method: true,
+        status: true,
+        isReversal: true,
+        reversedPaymentId: true,
+        note: true,
+        createdAt: true,
+        booking: {
+          select: { id: true, code: true, guestName: true, guestPhone: true },
+        },
+      },
+    }),
+    db.payment.count(),
+  ]);
+  return {
+    items,
+    totalCount,
+    page: safePage,
+    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+  };
 }
 
-export async function getAdminSales() {
-  return db.sale.findMany({
-    take: 100,
-    orderBy: { createdAt: "desc" },
-    include: { member: { select: { name: true } }, items: true },
-  });
+export async function getAdminSales(
+  page: number = 1,
+  pageSize: number = DEFAULT_PAGE_SIZE,
+) {
+  const safePage = Math.max(1, page);
+  const [items, totalCount] = await Promise.all([
+    db.sale.findMany({
+      skip: (safePage - 1) * pageSize,
+      take: pageSize,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        receiptNumber: true,
+        memberId: true,
+        customerName: true,
+        customerPhone: true,
+        total: true,
+        paymentMethod: true,
+        voidedAt: true,
+        voidReason: true,
+        createdAt: true,
+        member: { select: { name: true } },
+        items: { select: { itemName: true, quantity: true } },
+      },
+    }),
+    db.sale.count(),
+  ]);
+  return {
+    items,
+    totalCount,
+    page: safePage,
+    totalPages: Math.max(1, Math.ceil(totalCount / pageSize)),
+  };
 }
 
 export async function getAdminReviews() {
@@ -659,8 +810,17 @@ export async function getAdminPosCatalog() {
     db.menuItem.findMany({
       where: { isAvailable: true },
       orderBy: [{ category: "asc" }, { name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        category: true,
+        price: true,
+      },
     }),
-    db.systemSetting.findUnique({ where: { key: "points_multiplier_idr" } }),
+    db.systemSetting.findUnique({
+      where: { key: "points_multiplier_idr" },
+      select: { value: true },
+    }),
   ]);
   const pointsMultiplier = Number(multiplierSetting?.value ?? 10000) || 10000;
   return { menuItems, pointsMultiplier };

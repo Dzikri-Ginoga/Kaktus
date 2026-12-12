@@ -1,40 +1,69 @@
+import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
 import { BookingStatus } from "@prisma/client";
 import { expireBookingIfDue } from "@/features/booking/services/hold-expiry";
 
-export async function getBookableRoomsAndAddons() {
-  const [rooms, addons, roomConfigurations] = await Promise.all([
-    db.room.findMany({
-      where: { isActive: true, isBookable: true },
-      orderBy: { name: "asc" },
-    }),
-    db.addon.findMany({
-      where: { isActive: true },
-      orderBy: { name: "asc" },
-    }),
-    db.roomConfiguration.findMany({
-      where: { isActive: true },
-      include: {
-        items: { select: { roomId: true } },
-      },
-      orderBy: { totalCapacity: "asc" },
-    }),
-  ]);
+export const getBookableRoomsAndAddons = unstable_cache(
+  async () => {
+    const [rooms, addons, roomConfigurations] = await Promise.all([
+      db.room.findMany({
+        where: { isActive: true, isBookable: true },
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          areaFloor: true,
+          capacity: true,
+          maxGuestCount: true,
+          hourlyRate: true,
+          description: true,
+          imageUrl: true,
+          images: true,
+        },
+      }),
+      db.addon.findMany({
+        where: { isActive: true },
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          description: true,
+        },
+      }),
+      db.roomConfiguration.findMany({
+        where: { isActive: true },
+        select: {
+          id: true,
+          name: true,
+          totalCapacity: true,
+          description: true,
+          imageUrl: true,
+          images: true,
+          items: { select: { roomId: true } },
+        },
+        orderBy: { totalCapacity: "asc" },
+      }),
+    ]);
 
-  return {
-    rooms,
-    addons,
-    roomConfigurations: roomConfigurations.map((cfg) => ({
-      id: cfg.id,
-      name: cfg.name,
-      totalCapacity: cfg.totalCapacity,
-      description: cfg.description,
-      imageUrl: cfg.imageUrl,
-      images: cfg.images,
-      roomIds: cfg.items.map((item) => item.roomId),
-    })),
-  };
-}
+    return {
+      rooms,
+      addons,
+      roomConfigurations: roomConfigurations.map((cfg) => ({
+        id: cfg.id,
+        name: cfg.name,
+        totalCapacity: cfg.totalCapacity,
+        description: cfg.description,
+        imageUrl: cfg.imageUrl,
+        images: cfg.images,
+        roomIds: cfg.items.map((item) => item.roomId),
+      })),
+    };
+  },
+  ["bookable-rooms-and-addons"],
+  { tags: ["catalog-master"], revalidate: 300 },
+);
 
 export interface BookedSlotItem {
   roomId: string;

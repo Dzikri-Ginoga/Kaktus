@@ -19,15 +19,21 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
+  MenuSuggestionInput,
+  type MenuSuggestionOption,
+} from "@/features/admin/components/MenuSuggestionInput";
+import {
   extendBookingHoldAction,
   recordBookingPaymentAction,
   refundConfirmedBookingAction,
+  reverseBookingPaymentAction,
   updateAdminBookingDetailAction,
 } from "@/features/admin/actions/reservation-actions";
 import { updateBookingStatusAction } from "@/features/admin/actions/admin-actions";
 import {
   calculateBookingTotals,
   FNB_SERVICE_LABELS,
+  shouldPreserveStoredRoomSubtotal,
   type FnbServiceModeValue,
 } from "@/lib/booking-pricing";
 import {
@@ -87,6 +93,8 @@ interface BookingDetailData {
   fnbServiceMode: FnbServiceModeValue;
   discount: number;
   total: number;
+  manualTotal?: number | null;
+  manualTotalReason?: string | null;
   paidTotal: number;
   refundedAt: string | null;
   refundAmount: number | null;
@@ -117,6 +125,9 @@ interface BookingDetailData {
     amount: number;
     method: string;
     status: string;
+    isReversal?: boolean;
+    reversedPaymentId?: string | null;
+    note?: string | null;
     paidAt: string | null;
   }>;
   events: Array<{
@@ -164,11 +175,13 @@ export function AdminBookingDetailClient({
   rooms,
   addons,
   fnbPackages,
+  menuItems,
 }: {
   booking: BookingDetailData;
   rooms: RoomOption[];
   addons: AddonOption[];
   fnbPackages: FnbPackageOption[];
+  menuItems: MenuSuggestionOption[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -222,6 +235,36 @@ export function AdminBookingDetailClient({
   );
   const [notes, setNotes] = useState<string>(booking.notes ?? "");
 
+  // Manual total override state
+  const [useManualTotal, setUseManualTotal] = useState<boolean>(
+    booking.manualTotal !== null && booking.manualTotal !== undefined,
+  );
+  const [manualTotalInput, setManualTotalInput] = useState<string>(() =>
+    String(booking.manualTotal ?? booking.total),
+  );
+  const [manualTotalReason, setManualTotalReason] = useState<string>(
+    booking.manualTotalReason ?? "",
+  );
+  const [manualFingerprint, setManualFingerprint] = useState<string | null>(
+    () =>
+      booking.manualTotal !== null && booking.manualTotal !== undefined
+        ? JSON.stringify({
+            roomIds: [...booking.rooms.map((r) => r.roomId)].sort(),
+            date: toJakartaDateInput(booking.startsAt),
+            startTime: toJakartaTimeInput(booking.startsAt),
+            endTime: toJakartaTimeInput(booking.endsAt),
+            addons: booking.addons.map((a) => [a.addonId, a.quantity]),
+            fnbItems: booking.fnbItems.map((f) => [
+              f.fnbPackageId,
+              f.itemName,
+              f.unitPrice,
+              f.quantity,
+            ]),
+            fnbServiceMode: booking.fnbServiceMode,
+          })
+        : null,
+  );
+
   // Payment form state
   const balance = getPaymentBalanceStatus(booking.total, booking.paidTotal);
   const [payMethod, setPayMethod] =
@@ -239,6 +282,12 @@ export function AdminBookingDetailClient({
   // Refund state
   const [refundReason, setRefundReason] = useState<string>("");
   const [confirmRefundOpen, setConfirmRefundOpen] = useState(false);
+
+  // Payment reversal state
+  const [revTargetId, setRevTargetId] = useState<string>("");
+  const [revAmount, setRevAmount] = useState<string>("");
+  const [revReason, setRevReason] = useState<string>("");
+  const [confirmReverseOpen, setConfirmReverseOpen] = useState(false);
 
   const isHold = booking.status === BookingStatus.HOLD;
   const isConfirmed = booking.status === BookingStatus.CONFIRMED;
@@ -278,9 +327,26 @@ export function AdminBookingDetailClient({
   }, [startTime, endTime]);
 
   const previewTotals = useMemo(() => {
-    const roomSubtotal = Math.round(
-      selectedRooms.reduce((sum, r) => sum + r.hourlyRate, 0) * durationHours,
-    );
+    const startCandidate = new Date(`${date}T${startTime}:00+07:00`);
+    const endCandidate = new Date(`${date}T${endTime}:00+07:00`);
+    const preserveRoom =
+      Number.isFinite(startCandidate.getTime()) &&
+      Number.isFinite(endCandidate.getTime()) &&
+      shouldPreserveStoredRoomSubtotal({
+        oldRoomIds: booking.rooms.map((r) => r.roomId),
+        newRoomIds: selectedRoomIds,
+        oldStartsAt: new Date(booking.startsAt),
+        newStartsAt: startCandidate,
+        oldEndsAt: new Date(booking.endsAt),
+        newEndsAt: endCandidate,
+      });
+
+    const roomSubtotal = preserveRoom
+      ? booking.roomSubtotal
+      : Math.round(
+          selectedRooms.reduce((sum, r) => sum + r.hourlyRate, 0) *
+            durationHours,
+        );
     const addonSubtotal = addons.reduce(
       (sum, a) => sum + a.price * (addonQty[a.id] ?? 0),
       0,
@@ -305,6 +371,15 @@ export function AdminBookingDetailClient({
       discount: booking.discount,
     });
   }, [
+    booking.rooms,
+    booking.startsAt,
+    booking.endsAt,
+    booking.roomSubtotal,
+    booking.discount,
+    date,
+    startTime,
+    endTime,
+    selectedRoomIds,
     selectedRooms,
     durationHours,
     addons,
@@ -313,8 +388,46 @@ export function AdminBookingDetailClient({
     fnbPkgQty,
     manualFnbItems,
     fnbServiceMode,
-    booking.discount,
   ]);
+
+  const currentFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        roomIds: [...selectedRoomIds].sort(),
+        date,
+        startTime,
+        endTime,
+        addons: Object.entries(addonQty)
+          .filter(([, q]) => q > 0)
+          .sort(),
+        fnbPackages: Object.entries(fnbPkgQty)
+          .filter(([, q]) => q > 0)
+          .sort(),
+        manualFnbItems: manualFnbItems.map((m) => [
+          m.itemName,
+          m.unitPrice,
+          m.quantity,
+        ]),
+        fnbServiceMode,
+      }),
+    [
+      selectedRoomIds,
+      date,
+      startTime,
+      endTime,
+      addonQty,
+      fnbPkgQty,
+      manualFnbItems,
+      fnbServiceMode,
+    ],
+  );
+  const manualItemsChanged =
+    useManualTotal &&
+    manualFingerprint !== null &&
+    currentFingerprint !== manualFingerprint;
+  const effectivePreviewTotal = useManualTotal
+    ? Math.max(0, Math.round(Number(manualTotalInput) || 0))
+    : previewTotals.total;
 
   const primaryPayment = booking.payments[0];
   const waCustomerLink = createAdminToCustomerWhatsAppLink({
@@ -381,6 +494,10 @@ export function AdminBookingDetailClient({
             notes: m.notes.trim() || undefined,
           })),
         fnbServiceMode,
+        manualTotal: useManualTotal
+          ? Math.max(0, Math.round(Number(manualTotalInput) || 0))
+          : null,
+        manualTotalReason: useManualTotal ? manualTotalReason.trim() : null,
         notes,
       });
       if (!res.success) {
@@ -736,6 +853,162 @@ export function AdminBookingDetailClient({
         </Card>
       )}
 
+      {!isTerminal && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Riwayat Pembayaran & Entri Pembalik</CardTitle>
+            <p className="text-xs text-kaktus-muted">
+              Pembayaran yang sudah tercatat tidak dihapus; koreksi dilakukan
+              dengan membuat entri pembalik bernilai negatif.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2 text-xs">
+              {booking.payments.map((p) => {
+                const reversedSum = booking.payments
+                  .filter((r) => r.isReversal && r.reversedPaymentId === p.id)
+                  .reduce((s, r) => s + Math.abs(r.amount), 0);
+                const remaining = Math.max(0, p.amount - reversedSum);
+                const canReverseThis =
+                  !p.isReversal &&
+                  p.amount > 0 &&
+                  p.status !== "REFUNDED" &&
+                  remaining > 0 &&
+                  booking.paidTotal > 0;
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-kaktus-border p-2.5"
+                  >
+                    <div>
+                      <p className="font-mono font-semibold">
+                        {p.invoiceNumber}{" "}
+                        {p.isReversal && (
+                          <span className="ml-1 rounded bg-kaktus-danger-dark px-1.5 py-0.5 text-[10px] text-kaktus-danger">
+                            PEMBALIK
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-kaktus-muted">
+                        {p.method} · {p.status}
+                        {p.note ? ` · ${p.note}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-semibold ${
+                          p.amount < 0
+                            ? "text-kaktus-danger"
+                            : "text-kaktus-text"
+                        }`}
+                      >
+                        {p.amount < 0
+                          ? `-${formatRupiah(Math.abs(p.amount))}`
+                          : formatRupiah(p.amount)}
+                      </span>
+                      {canReverseThis && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setRevTargetId(p.id);
+                            setRevAmount(
+                              String(Math.min(remaining, booking.paidTotal)),
+                            );
+                            setRevReason("");
+                          }}
+                        >
+                          Buat Pembalik
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {revTargetId && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-amber-200">
+                  Buat Entri Pembalik Pembayaran
+                </p>
+                <div className="grid gap-2 md:grid-cols-3">
+                  <Input
+                    type="number"
+                    min={1}
+                    placeholder="Nominal pembalik (Rp)"
+                    value={revAmount}
+                    onChange={(e) => setRevAmount(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Alasan koreksi (min 3 karakter)"
+                    value={revReason}
+                    onChange={(e) => setRevReason(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      disabled={
+                        pending ||
+                        Number(revAmount) <= 0 ||
+                        revReason.trim().length < 3
+                      }
+                      onClick={() => setConfirmReverseOpen(true)}
+                    >
+                      Simpan Pembalik
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setRevTargetId("")}
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        open={confirmReverseOpen}
+        title="Buat Entri Pembalik Pembayaran?"
+        description={`Akan dibuat entri pembalik sebesar -${formatRupiah(Number(revAmount) || 0)} dengan alasan "${revReason}". Total terbayar akan berkurang dan jika reservasi CONFIRMED menjadi kurang bayar, status tetap CONFIRMED dengan penanda Kurang Bayar.`}
+        confirmLabel="Ya, Buat Entri Pembalik"
+        variant="danger"
+        loading={pending}
+        onCancel={() => setConfirmReverseOpen(false)}
+        onConfirm={() => {
+          setFeedback(null);
+          startTransition(async () => {
+            const res = await reverseBookingPaymentAction({
+              bookingId: booking.id,
+              paymentId: revTargetId,
+              amount: Number(revAmount),
+              reason: revReason,
+            });
+            setConfirmReverseOpen(false);
+            if (!res.success) {
+              setFeedback({ type: "err", text: res.error });
+              return;
+            }
+            setRevTargetId("");
+            setRevReason("");
+            setFeedback({
+              type: "ok",
+              text: `Entri pembalik ${res.revInvoice} berhasil dicatat.`,
+            });
+            router.refresh();
+          });
+        }}
+      />
+
       {/* Edit Detail Reservasi */}
       <Card>
         <CardHeader>
@@ -924,14 +1197,26 @@ export function AdminBookingDetailClient({
                     key={idx}
                     className="grid gap-2 md:grid-cols-[2fr_1fr_80px_2fr_auto] items-center"
                   >
-                    <Input
-                      placeholder="Nama item menu"
+                    <MenuSuggestionInput
+                      placeholder="Nama item menu (ketik untuk saran)"
                       value={item.itemName}
-                      onChange={(e) =>
+                      menuItems={menuItems}
+                      onChange={(nextName) =>
+                        setManualFnbItems((prev) =>
+                          prev.map((row, i) =>
+                            i === idx ? { ...row, itemName: nextName } : row,
+                          ),
+                        )
+                      }
+                      onSelectMenu={(chosen) =>
                         setManualFnbItems((prev) =>
                           prev.map((row, i) =>
                             i === idx
-                              ? { ...row, itemName: e.target.value }
+                              ? {
+                                  ...row,
+                                  itemName: chosen.name,
+                                  unitPrice: chosen.price,
+                                }
                               : row,
                           ),
                         )
@@ -1038,27 +1323,98 @@ export function AdminBookingDetailClient({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3 text-xs">
-                <div>
-                  <p className="text-kaktus-muted">
-                    Preview Hitung Ulang: Ruangan{" "}
-                    {formatRupiah(previewTotals.roomSubtotal)} + Add-on{" "}
-                    {formatRupiah(previewTotals.addonSubtotal)} + F&B{" "}
-                    {formatRupiah(previewTotals.fnbSubtotal)} + Service{" "}
-                    {formatRupiah(previewTotals.serviceCharge)} - Voucher{" "}
-                    {formatRupiah(previewTotals.discount)}
-                  </p>
-                  <p className="text-sm font-semibold text-kaktus-text">
-                    Total Baru: {formatRupiah(previewTotals.total)}
-                  </p>
+              <div className="space-y-3 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-kaktus-muted">
+                      Preview Hitungan Otomatis: Ruangan{" "}
+                      {formatRupiah(previewTotals.roomSubtotal)} + Add-on{" "}
+                      {formatRupiah(previewTotals.addonSubtotal)} + F&B{" "}
+                      {formatRupiah(previewTotals.fnbSubtotal)} + Service{" "}
+                      {formatRupiah(previewTotals.serviceCharge)} - Voucher{" "}
+                      {formatRupiah(previewTotals.discount)} ={" "}
+                      <span className="font-semibold text-kaktus-text">
+                        {formatRupiah(previewTotals.total)}
+                      </span>
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-kaktus-text">
+                      Total Akhir ({useManualTotal ? "Manual" : "Otomatis"}):{" "}
+                      {formatRupiah(effectivePreviewTotal)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {!useManualTotal ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setManualTotalInput(String(previewTotals.total));
+                          setManualFingerprint(currentFingerprint);
+                          setUseManualTotal(true);
+                        }}
+                      >
+                        Ganti Total Manual
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setUseManualTotal(false);
+                          setManualFingerprint(null);
+                        }}
+                      >
+                        Kembali ke Hitungan Otomatis
+                      </Button>
+                    )}
+                    <Button
+                      type="submit"
+                      disabled={!canEdit || pending || !comboCheck.valid}
+                    >
+                      <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                      Simpan Perubahan & Hitung Ulang
+                    </Button>
+                  </div>
                 </div>
-                <Button
-                  type="submit"
-                  disabled={!canEdit || pending || !comboCheck.valid}
-                >
-                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-                  Simpan Perubahan & Hitung Ulang
-                </Button>
+
+                {useManualTotal && (
+                  <div className="space-y-2 border-t border-kaktus-border pt-2.5">
+                    {manualItemsChanged && (
+                      <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200">
+                        Item atau jadwal berubah setelah total manual diatur.
+                        Periksa kembali nominal manual atau klik &ldquo;Kembali
+                        ke Hitungan Otomatis&rdquo;.
+                      </p>
+                    )}
+                    <div className="grid gap-2 md:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] text-kaktus-muted">
+                          Total Manual (Rp, min 0)
+                        </label>
+                        <Input
+                          type="number"
+                          min={0}
+                          value={manualTotalInput}
+                          onChange={(e) => setManualTotalInput(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] text-kaktus-muted">
+                          Alasan Total Manual (Wajib, min 3 huruf)
+                        </label>
+                        <Input
+                          placeholder="Contoh: Kesepakatan diskon khusus admin..."
+                          value={manualTotalReason}
+                          onChange={(e) => setManualTotalReason(e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </fieldset>
           </form>

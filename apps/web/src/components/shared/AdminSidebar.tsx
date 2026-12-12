@@ -24,6 +24,7 @@ const SECONDARY_NAV = [
 ];
 
 const EXTRA_NAV = [
+  { label: "Menu & Paket F&B", href: "/admin/menu" },
   { label: "Transaksi", href: "/admin/transaksi" },
   { label: "Analytics", href: "/admin/analytics" },
   { label: "Ulasan", href: "/admin/ulasan" },

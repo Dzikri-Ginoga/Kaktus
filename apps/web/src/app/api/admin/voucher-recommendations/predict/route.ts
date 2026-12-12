@@ -7,14 +7,15 @@ export const POST = createVoucherPredictionHandler({
   store: {
     findSales: async () =>
       db.sale.findMany({
-        where: { memberId: { not: null } },
+        where: { memberId: { not: null }, voidedAt: null },
         include: {
           items: { include: { menuItem: { select: { category: true } } } },
         },
         orderBy: { createdAt: "desc" },
         take: 500,
       }),
-    countSales: async (memberId) => db.sale.count({ where: { memberId } }),
+    countSales: async (memberId) =>
+      db.sale.count({ where: { memberId, voidedAt: null } }),
     hasActiveRecommendation: async (memberId) =>
       Boolean(
         await db.voucherRecommendation.findFirst({

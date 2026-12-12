@@ -113,7 +113,9 @@ async function computeFnbPatterns(rangeDays: number): Promise<FnbPatternsData> {
       : undefined;
 
   const sales = await db.sale.findMany({
-    where: since ? { createdAt: { gte: since } } : undefined,
+    where: since
+      ? { voidedAt: null, createdAt: { gte: since } }
+      : { voidedAt: null },
     select: {
       id: true,
       memberId: true,

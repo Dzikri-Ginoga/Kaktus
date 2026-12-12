@@ -1,5 +1,8 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { PaginationNav } from "@/components/shared/PaginationNav";
 import { PosForm } from "@/features/admin/components/PosForm";
+import { SaleVoidAction } from "@/features/admin/components/SaleVoidAction";
 import {
   getAdminPosCatalog,
   getAdminSales,
@@ -7,11 +10,19 @@ import {
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { formatRupiah } from "@/lib/money";
 
-export default async function AdminKasirPage() {
-  const [{ menuItems }, sales] = await Promise.all([
+export default async function AdminKasirPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const params = await searchParams;
+  const page = Math.max(1, Number(params.page) || 1);
+  const [{ menuItems }, salesResult] = await Promise.all([
     getAdminPosCatalog(),
-    getAdminSales(),
+    getAdminSales(page),
   ]);
+  const sales = salesResult.items;
+
   return (
     <div className="space-y-6">
       <header>
@@ -28,14 +39,7 @@ export default async function AdminKasirPage() {
           <CardTitle>Pesanan baru</CardTitle>
         </CardHeader>
         <CardContent>
-          <PosForm
-            menuItems={menuItems.map(({ id, name, category, price }) => ({
-              id,
-              name,
-              category,
-              price,
-            }))}
-          />
+          <PosForm menuItems={menuItems} />
         </CardContent>
       </Card>
       <Card>
@@ -43,7 +47,7 @@ export default async function AdminKasirPage() {
           <CardTitle>Transaksi kasir terbaru</CardTitle>
         </CardHeader>
         <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="border-b border-kaktus-border text-xs text-kaktus-muted">
               <tr>
                 <th className="pb-3">Struk</th>
@@ -51,18 +55,29 @@ export default async function AdminKasirPage() {
                 <th className="pb-3">Item</th>
                 <th className="pb-3">Bayar</th>
                 <th className="pb-3">Total</th>
+                <th className="pb-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-kaktus-border">
               {sales.map((sale) => (
-                <tr key={sale.id}>
+                <tr
+                  key={sale.id}
+                  className={sale.voidedAt ? "opacity-65" : undefined}
+                >
                   <td className="py-3 font-mono text-xs">
-                    {sale.receiptNumber}
-                    <br />
+                    <div className="flex items-center gap-1.5">
+                      <span>{sale.receiptNumber}</span>
+                      {sale.voidedAt && <Badge variant="danger">VOID</Badge>}
+                    </div>
                     <span className="font-sans text-kaktus-muted">
                       {formatJakartaDate(sale.createdAt)}{" "}
                       {formatJakartaTime(sale.createdAt)}
                     </span>
+                    {sale.voidReason && (
+                      <p className="font-sans text-[11px] text-kaktus-danger">
+                        Alasan: {sale.voidReason}
+                      </p>
+                    )}
                   </td>
                   <td className="py-3">
                     {sale.member?.name ?? sale.customerName ?? "Tamu"}
@@ -77,15 +92,30 @@ export default async function AdminKasirPage() {
                       .join(", ")}
                   </td>
                   <td className="py-3">{sale.paymentMethod}</td>
-                  <td className="py-3 font-semibold">
+                  <td
+                    className={`py-3 font-semibold ${
+                      sale.voidedAt ? "line-through text-kaktus-muted" : ""
+                    }`}
+                  >
                     {formatRupiah(sale.total)}
+                  </td>
+                  <td className="py-3 text-right">
+                    {!sale.voidedAt ? (
+                      <SaleVoidAction
+                        saleId={sale.id}
+                        receiptNumber={sale.receiptNumber}
+                        hasMember={Boolean(sale.memberId)}
+                      />
+                    ) : (
+                      <span className="text-xs text-kaktus-muted">Di-void</span>
+                    )}
                   </td>
                 </tr>
               ))}
               {!sales.length && (
                 <tr>
                   <td
-                    colSpan={5}
+                    colSpan={6}
                     className="py-8 text-center text-kaktus-muted"
                   >
                     Belum ada transaksi kasir.
@@ -94,6 +124,12 @@ export default async function AdminKasirPage() {
               )}
             </tbody>
           </table>
+          <PaginationNav
+            page={salesResult.page}
+            totalPages={salesResult.totalPages}
+            totalItems={salesResult.totalCount}
+            makeHref={(p) => `/admin/kasir?page=${p}`}
+          />
         </CardContent>
       </Card>
     </div>

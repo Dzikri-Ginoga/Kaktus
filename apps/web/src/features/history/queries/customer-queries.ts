@@ -1,33 +1,77 @@
+import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
 import { getEffectiveBookingStatus } from "@/features/booking/services/hold-expiry";
 
+const getCachedHomeMasterData = unstable_cache(
+  async () => {
+    const [rooms, roomConfigurations, menuItems] = await Promise.all([
+      db.room.findMany({
+        where: { isActive: true, isBookable: true },
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          areaFloor: true,
+          capacity: true,
+          hourlyRate: true,
+          imageUrl: true,
+          images: true,
+        },
+      }),
+      db.roomConfiguration.findMany({
+        where: { isActive: true },
+        orderBy: { totalCapacity: "asc" },
+        select: {
+          id: true,
+          name: true,
+          totalCapacity: true,
+          description: true,
+          imageUrl: true,
+          images: true,
+          items: { select: { roomId: true } },
+        },
+      }),
+      db.menuItem.findMany({
+        where: { isAvailable: true },
+        take: 4,
+        orderBy: { name: "asc" },
+        select: {
+          id: true,
+          name: true,
+          category: true,
+          price: true,
+          imageUrl: true,
+          description: true,
+        },
+      }),
+    ]);
+    return { rooms, roomConfigurations, menuItems };
+  },
+  ["home-master-data"],
+  { tags: ["catalog-master"], revalidate: 300 },
+);
+
 export async function getHomeData() {
-  const [rooms, roomConfigurations, menuItems, reviews] = await Promise.all([
-    db.room.findMany({
-      where: { isActive: true, isBookable: true },
-      orderBy: { name: "asc" },
-    }),
-    db.roomConfiguration.findMany({
-      where: { isActive: true },
-      orderBy: { totalCapacity: "asc" },
-      include: {
-        items: { select: { roomId: true } },
-      },
-    }),
-    db.menuItem.findMany({
-      where: { isAvailable: true },
-      take: 4,
-      orderBy: { name: "asc" },
-    }),
-    db.review.findMany({
-      where: { isPublished: true },
-      take: 6,
-      orderBy: { createdAt: "desc" },
-      include: {
-        user: { select: { name: true } },
-      },
-    }),
-  ]);
+  const [{ rooms, roomConfigurations, menuItems }, reviews] = await Promise.all(
+    [
+      getCachedHomeMasterData(),
+      db.review.findMany({
+        where: { isPublished: true },
+        take: 6,
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          menuName: true,
+          reviewerName: true,
+          createdAt: true,
+          user: { select: { name: true } },
+        },
+      }),
+    ],
+  );
 
   return { rooms, roomConfigurations, menuItems, reviews };
 }
