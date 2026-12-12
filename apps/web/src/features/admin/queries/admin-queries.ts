@@ -141,7 +141,7 @@ export async function getAdminBookings(
   status?: BookingStatus,
   from?: string,
   to?: string,
-  invoiceQuery?: string,
+  codeQuery?: string,
   page: number = 1,
   pageSize: number = DEFAULT_PAGE_SIZE,
 ) {
@@ -154,7 +154,7 @@ export async function getAdminBookings(
     startsAt.lt = end;
   }
   const now = new Date();
-  const normalizedInvoice = invoiceQuery?.trim();
+  const normalizedCode = codeQuery?.replace(/\s+/g, "").trim();
   const statusFilter =
     status === BookingStatus.HOLD
       ? { status: BookingStatus.HOLD, holdExpiresAt: { gt: now } }
@@ -171,15 +171,11 @@ export async function getAdminBookings(
   const where = {
     ...statusFilter,
     ...(Object.keys(startsAt).length ? { startsAt } : {}),
-    ...(normalizedInvoice
+    ...(normalizedCode
       ? {
-          payments: {
-            some: {
-              invoiceNumber: {
-                contains: normalizedInvoice,
-                mode: "insensitive" as const,
-              },
-            },
+          code: {
+            contains: normalizedCode,
+            mode: "insensitive" as const,
           },
         }
       : {}),
@@ -311,13 +307,18 @@ export async function getAdminRoomData() {
 }
 
 export async function getAdminResources() {
-  const [rooms, addons, fnbPackages, workers, roomConfigurations] =
+  const [rooms, addons, fnbPackages, menuItems, workers, roomConfigurations] =
     await Promise.all([
       db.room.findMany({ orderBy: { name: "asc" } }),
       db.addon.findMany({ orderBy: { name: "asc" } }),
       db.fnbPackage.findMany({
         where: { isActive: true },
         orderBy: { pricePerPerson: "asc" },
+      }),
+      db.menuItem.findMany({
+        where: { isAvailable: true },
+        orderBy: [{ category: "asc" }, { name: "asc" }],
+        select: { id: true, name: true, price: true, category: true },
       }),
       db.user.findMany({
         where: { role: "WORKER" },
@@ -335,7 +336,14 @@ export async function getAdminResources() {
         },
       }),
     ]);
-  return { rooms, addons, fnbPackages, workers, roomConfigurations };
+  return {
+    rooms,
+    addons,
+    fnbPackages,
+    menuItems,
+    workers,
+    roomConfigurations,
+  };
 }
 
 export async function getAdminShiftResources() {

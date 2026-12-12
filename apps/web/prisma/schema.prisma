@@ -297,9 +297,11 @@ model Booking {
   fnbSubtotal    Int            @default(0)
   serviceCharge  Int            @default(0)
   fnbServiceMode FnbServiceMode @default(NONE)
-  discount       Int            @default(0)
-  total          Int
-  paidTotal      Int            @default(0)
+  discount          Int            @default(0)
+  total             Int
+  manualTotal       Int?
+  manualTotalReason String?
+  paidTotal         Int            @default(0)
   refundedAt     DateTime?
   refundAmount   Int?
   refundReason   String?

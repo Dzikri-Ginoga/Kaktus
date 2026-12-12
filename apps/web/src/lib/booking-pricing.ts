@@ -88,3 +88,55 @@ export function calculateBookingTotals(
     total,
   };
 }
+
+export function shouldPreserveStoredRoomSubtotal(params: {
+  oldRoomIds: string[];
+  newRoomIds: string[];
+  oldStartsAt: Date;
+  newStartsAt: Date;
+  oldEndsAt: Date;
+  newEndsAt: Date;
+}): boolean {
+  if (
+    params.oldStartsAt.getTime() !== params.newStartsAt.getTime() ||
+    params.oldEndsAt.getTime() !== params.newEndsAt.getTime()
+  ) {
+    return false;
+  }
+  const oldSorted = [...new Set(params.oldRoomIds)].sort();
+  const newSorted = [...new Set(params.newRoomIds)].sort();
+  if (oldSorted.length !== newSorted.length) return false;
+  return oldSorted.every((id, idx) => id === newSorted[idx]);
+}
+
+export function resolveEffectiveBookingTotal(params: {
+  autoTotal: number;
+  manualTotal?: number | null;
+  manualTotalReason?: string | null;
+}): {
+  total: number;
+  manualTotal: number | null;
+  manualTotalReason: string | null;
+} {
+  if (params.manualTotal === null || params.manualTotal === undefined) {
+    return {
+      total: Math.max(0, Math.round(params.autoTotal)),
+      manualTotal: null,
+      manualTotalReason: null,
+    };
+  }
+
+  const rounded = Math.round(params.manualTotal);
+  if (!Number.isFinite(rounded) || rounded < 0) {
+    throw new Error("Total manual tidak boleh negatif.");
+  }
+  const reason = params.manualTotalReason?.trim() ?? "";
+  if (reason.length < 3) {
+    throw new Error("Alasan perubahan total manual minimal 3 karakter.");
+  }
+  return {
+    total: rounded,
+    manualTotal: rounded,
+    manualTotalReason: reason,
+  };
+}

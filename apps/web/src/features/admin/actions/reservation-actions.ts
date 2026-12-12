@@ -13,7 +13,11 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isOverlapError } from "@/lib/prisma-errors";
 import { validateRoomCombination } from "@/lib/room-rules";
-import { calculateBookingTotals } from "@/lib/booking-pricing";
+import {
+  calculateBookingTotals,
+  resolveEffectiveBookingTotal,
+  shouldPreserveStoredRoomSubtotal,
+} from "@/lib/booking-pricing";
 import {
   canModifyOrRefundConfirmedBooking,
   PAYMENT_METHODS,
@@ -268,6 +272,8 @@ const updateBookingDetailSchema = z.object({
     )
     .default([]),
   fnbServiceMode: z.enum(["NONE", "QR_TABLE", "FULL_SERVICE"]).default("NONE"),
+  manualTotal: z.coerce.number().int().nonnegative().nullable().optional(),
+  manualTotalReason: z.string().trim().max(300).nullable().optional(),
   notes: z.string().max(1000).optional(),
 });
 
@@ -483,10 +489,20 @@ export async function updateAdminBookingDetailAction(
         room: r,
         hourlyRate: oldRoomMap.get(r.id)?.hourlyRate ?? r.hourlyRate,
       }));
-      const roomSubtotal = Math.round(
-        roomRates.reduce((sum, item) => sum + item.hourlyRate, 0) *
-          durationHours,
-      );
+      const preserveRoomSubtotal = shouldPreserveStoredRoomSubtotal({
+        oldRoomIds: booking.rooms.map((r) => r.roomId),
+        newRoomIds: uniqueRoomIds,
+        oldStartsAt: booking.startsAt,
+        newStartsAt: startsAt,
+        oldEndsAt: booking.endsAt,
+        newEndsAt: endsAt,
+      });
+      const roomSubtotal = preserveRoomSubtotal
+        ? booking.roomSubtotal
+        : Math.round(
+            roomRates.reduce((sum, item) => sum + item.hourlyRate, 0) *
+              durationHours,
+          );
       const addonRates = dbAddons.map((a) => ({
         addon: a,
         unitPrice: oldAddonMap.get(a.id)?.unitPrice ?? a.price,
@@ -503,6 +519,11 @@ export async function updateAdminBookingDetailAction(
         fnbItems: fnbItemsCreate,
         fnbServiceMode: data.fnbServiceMode as FnbServiceMode,
         discount: booking.discount,
+      });
+      const resolvedTotal = resolveEffectiveBookingTotal({
+        autoTotal: totals.total,
+        manualTotal: data.manualTotal,
+        manualTotalReason: data.manualTotalReason,
       });
 
       // Catat ringkasan perubahan untuk audit trail
@@ -547,10 +568,17 @@ export async function updateAdminBookingDetailAction(
       if ((booking.notes ?? "") !== (data.notes ?? "")) {
         changes.push("Catatan diperbarui");
       }
-      if (booking.total !== totals.total) {
+      if (booking.total !== resolvedTotal.total) {
         changes.push(
-          `Total: ${formatRupiah(booking.total)} -> ${formatRupiah(totals.total)}`,
+          `Total: ${formatRupiah(booking.total)} -> ${formatRupiah(resolvedTotal.total)}`,
         );
+      }
+      if (resolvedTotal.manualTotal !== null) {
+        changes.push(
+          `Total manual (${formatRupiah(resolvedTotal.manualTotal)}): ${resolvedTotal.manualTotalReason}`,
+        );
+      } else if (booking.manualTotal !== null) {
+        changes.push("Kembali ke hitungan total otomatis");
       }
 
       // Ganti BookingRoom, BookingAddon, BookingFnbItem secara atomik
@@ -571,7 +599,9 @@ export async function updateAdminBookingDetailAction(
           serviceCharge: totals.serviceCharge,
           fnbServiceMode: data.fnbServiceMode as FnbServiceMode,
           discount: totals.discount,
-          total: totals.total,
+          total: resolvedTotal.total,
+          manualTotal: resolvedTotal.manualTotal,
+          manualTotalReason: resolvedTotal.manualTotalReason,
           notes: data.notes ?? null,
           rooms: {
             create: roomRates.map(({ room: r, hourlyRate }) => ({
@@ -601,7 +631,7 @@ export async function updateAdminBookingDetailAction(
           where: { id: booking.payments[0].id },
           data: {
             status:
-              booking.paidTotal >= totals.total
+              booking.paidTotal >= resolvedTotal.total
                 ? PaymentStatus.PAID
                 : PaymentStatus.PENDING,
           },

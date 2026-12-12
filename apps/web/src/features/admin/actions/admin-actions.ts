@@ -14,7 +14,10 @@ import { z } from "zod";
 import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
 import { isOverlapError } from "@/lib/prisma-errors";
 import { validateRoomCombination } from "@/lib/room-rules";
-import { calculateBookingTotals } from "@/lib/booking-pricing";
+import {
+  calculateBookingTotals,
+  resolveEffectiveBookingTotal,
+} from "@/lib/booking-pricing";
 import { PAYMENT_METHODS } from "@/lib/booking-policy";
 import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
 import { auth } from "@/lib/auth";
@@ -269,6 +272,8 @@ const manualBookingSchema = z.object({
     )
     .default([]),
   fnbServiceMode: z.enum(["NONE", "QR_TABLE", "FULL_SERVICE"]).default("NONE"),
+  manualTotal: z.coerce.number().int().nonnegative().nullable().optional(),
+  manualTotalReason: z.string().trim().max(300).nullable().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS),
   paidAt: z.string().optional(),
   notes: z.string().max(500).optional(),
@@ -433,6 +438,11 @@ export async function createManualBookingAction(
         fnbServiceMode: data.fnbServiceMode as FnbServiceMode,
         discount: 0,
       });
+      const resolvedTotal = resolveEffectiveBookingTotal({
+        autoTotal: totals.total,
+        manualTotal: data.manualTotal,
+        manualTotalReason: data.manualTotalReason,
+      });
 
       const booking = await tx.booking.create({
         data: {
@@ -451,8 +461,10 @@ export async function createManualBookingAction(
           serviceCharge: totals.serviceCharge,
           fnbServiceMode: data.fnbServiceMode as FnbServiceMode,
           discount: 0,
-          total: totals.total,
-          paidTotal: totals.total,
+          total: resolvedTotal.total,
+          manualTotal: resolvedTotal.manualTotal,
+          manualTotalReason: resolvedTotal.manualTotalReason,
+          paidTotal: resolvedTotal.total,
           notes: data.notes || "Booking offline oleh admin",
           confirmedById: adminId,
           rooms: {
@@ -477,7 +489,7 @@ export async function createManualBookingAction(
           payments: {
             create: {
               invoiceNumber: generateInvoiceNumber(new Date()),
-              amount: totals.total,
+              amount: resolvedTotal.total,
               method: data.paymentMethod,
               status: PaymentStatus.PAID,
               paidAt: paidAtDate,
@@ -488,7 +500,10 @@ export async function createManualBookingAction(
             create: {
               type: BookingEventType.CONFIRMED,
               actorId: adminId,
-              note: `Booking offline dibuat admin (${data.paymentMethod})`,
+              note:
+                resolvedTotal.manualTotal !== null
+                  ? `Booking offline dibuat admin (${data.paymentMethod}). Total manual: ${resolvedTotal.manualTotalReason}`
+                  : `Booking offline dibuat admin (${data.paymentMethod})`,
             },
           },
         },

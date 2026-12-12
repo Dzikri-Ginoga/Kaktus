@@ -21,7 +21,7 @@ export default async function AdminBookingsPage({
     status?: string;
     from?: string;
     to?: string;
-    invoice?: string;
+    code?: string;
     page?: string;
   }>;
 }) {
@@ -30,10 +30,11 @@ export default async function AdminBookingsPage({
   const status = STATUSES.includes(params.status as BookingStatus)
     ? (params.status as BookingStatus)
     : undefined;
-  const [{ rooms, addons, fnbPackages }, bookingsResult] = await Promise.all([
-    getAdminResources(),
-    getAdminBookings(status, params.from, params.to, params.invoice, page),
-  ]);
+  const [{ rooms, addons, fnbPackages, menuItems }, bookingsResult] =
+    await Promise.all([
+      getAdminResources(),
+      getAdminBookings(status, params.from, params.to, params.code, page),
+    ]);
   const bookings = bookingsResult.items;
   const bookableRooms = rooms.filter((r) => r.isActive && r.isBookable);
 
@@ -79,6 +80,7 @@ export default async function AdminBookingsPage({
                 description,
               }),
             )}
+            menuItems={menuItems}
           />
         </CardContent>
       </Card>
@@ -90,10 +92,10 @@ export default async function AdminBookingsPage({
           </p>
           <form className="mt-3 flex flex-wrap gap-2">
             <input
-              name="invoice"
+              name="code"
               type="text"
-              defaultValue={params.invoice ?? ""}
-              placeholder="Cari no. invoice (INV-...)"
+              defaultValue={params.code ?? ""}
+              placeholder="Cari ID reservasi (BK-...)"
               className="h-10 min-w-[210px] rounded-xl border border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-text placeholder:text-kaktus-muted"
             />
             <select
@@ -209,7 +211,7 @@ export default async function AdminBookingsPage({
               if (status) q.set("status", status);
               if (params.from) q.set("from", params.from);
               if (params.to) q.set("to", params.to);
-              if (params.invoice) q.set("invoice", params.invoice);
+              if (params.code) q.set("code", params.code);
               q.set("page", String(p));
               return `/admin/reservasi?${q.toString()}`;
             }}

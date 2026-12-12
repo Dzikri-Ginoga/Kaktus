@@ -4,6 +4,10 @@ import { useMemo, useState, useTransition } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  MenuSuggestionInput,
+  type MenuSuggestionOption,
+} from "@/features/admin/components/MenuSuggestionInput";
 import { createManualBookingAction } from "@/features/admin/actions/admin-actions";
 import { formatRupiah } from "@/lib/money";
 import { validateRoomCombination } from "@/lib/room-rules";
@@ -57,10 +61,12 @@ export function ManualBookingForm({
   rooms,
   addons,
   fnbPackages,
+  menuItems,
 }: {
   rooms: RoomOption[];
   addons: AddonOption[];
   fnbPackages: FnbPackageOption[];
+  menuItems: MenuSuggestionOption[];
 }) {
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>(() =>
     rooms[0] ? [rooms[0].id] : [],
@@ -81,6 +87,12 @@ export function ManualBookingForm({
     useState<SupportedPaymentMethod>("CASH");
   const [paidAt, setPaidAt] = useState<string>(defaultPaidAtLocal);
   const [notes, setNotes] = useState("");
+  const [useManualTotal, setUseManualTotal] = useState(false);
+  const [manualTotalInput, setManualTotalInput] = useState("0");
+  const [manualTotalReason, setManualTotalReason] = useState("");
+  const [manualFingerprint, setManualFingerprint] = useState<string | null>(
+    null,
+  );
   const [message, setMessage] = useState<{
     type: "ok" | "err";
     text: string;
@@ -144,6 +156,45 @@ export function ManualBookingForm({
     manualFnbItems,
     fnbServiceMode,
   ]);
+
+  const currentFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        roomIds: [...selectedRoomIds].sort(),
+        date,
+        startsAt,
+        endsAt,
+        addons: Object.entries(addonQty)
+          .filter(([, q]) => q > 0)
+          .sort(),
+        fnbPackages: Object.entries(fnbPkgQty)
+          .filter(([, q]) => q > 0)
+          .sort(),
+        manualFnbItems: manualFnbItems.map((m) => [
+          m.itemName,
+          m.unitPrice,
+          m.quantity,
+        ]),
+        fnbServiceMode,
+      }),
+    [
+      selectedRoomIds,
+      date,
+      startsAt,
+      endsAt,
+      addonQty,
+      fnbPkgQty,
+      manualFnbItems,
+      fnbServiceMode,
+    ],
+  );
+  const manualItemsChanged =
+    useManualTotal &&
+    manualFingerprint !== null &&
+    currentFingerprint !== manualFingerprint;
+  const effectiveTotal = useManualTotal
+    ? Math.max(0, Math.round(Number(manualTotalInput) || 0))
+    : totals.total;
 
   const toggleRoom = (roomId: string) => {
     const clicked = rooms.find((r) => r.id === roomId);
@@ -210,6 +261,10 @@ export function ManualBookingForm({
             notes: m.notes.trim() || undefined,
           })),
         fnbServiceMode,
+        manualTotal: useManualTotal
+          ? Math.max(0, Math.round(Number(manualTotalInput) || 0))
+          : null,
+        manualTotalReason: useManualTotal ? manualTotalReason.trim() : null,
         paymentMethod,
         paidAt: paidAt ? `${paidAt}:00+07:00` : undefined,
         notes,
@@ -230,6 +285,9 @@ export function ManualBookingForm({
       setFnbPkgQty({});
       setManualFnbItems([]);
       setNotes("");
+      setUseManualTotal(false);
+      setManualTotalReason("");
+      setManualFingerprint(null);
     });
   };
 
@@ -401,13 +459,27 @@ export function ManualBookingForm({
             key={idx}
             className="grid gap-2 md:grid-cols-[2fr_1fr_80px_2fr_auto] items-center"
           >
-            <Input
-              placeholder="Nama item menu"
+            <MenuSuggestionInput
+              placeholder="Nama item menu (ketik untuk saran)"
               value={item.itemName}
-              onChange={(e) =>
+              menuItems={menuItems}
+              onChange={(nextName) =>
                 setManualFnbItems((prev) =>
                   prev.map((row, i) =>
-                    i === idx ? { ...row, itemName: e.target.value } : row,
+                    i === idx ? { ...row, itemName: nextName } : row,
+                  ),
+                )
+              }
+              onSelectMenu={(chosen) =>
+                setManualFnbItems((prev) =>
+                  prev.map((row, i) =>
+                    i === idx
+                      ? {
+                          ...row,
+                          itemName: chosen.name,
+                          unitPrice: chosen.price,
+                        }
+                      : row,
                   ),
                 )
               }
@@ -532,21 +604,92 @@ export function ManualBookingForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3 text-xs">
-        <div className="space-y-0.5 text-kaktus-muted">
-          <p>
-            Ruangan: {formatRupiah(totals.roomSubtotal)} · Add-on:{" "}
-            {formatRupiah(totals.addonSubtotal)} · F&B:{" "}
-            {formatRupiah(totals.fnbSubtotal)} · Service:{" "}
-            {formatRupiah(totals.serviceCharge)}
-          </p>
-          <p className="text-sm font-semibold text-kaktus-text">
-            Total Otomatis: {formatRupiah(totals.total)}
-          </p>
+      <div className="space-y-3 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5 text-kaktus-muted">
+            <p>
+              Ruangan: {formatRupiah(totals.roomSubtotal)} · Add-on:{" "}
+              {formatRupiah(totals.addonSubtotal)} · F&B:{" "}
+              {formatRupiah(totals.fnbSubtotal)} · Service:{" "}
+              {formatRupiah(totals.serviceCharge)} ={" "}
+              <span className="font-semibold text-kaktus-text">
+                {formatRupiah(totals.total)}
+              </span>
+            </p>
+            <p className="text-sm font-semibold text-kaktus-text">
+              Total Akhir ({useManualTotal ? "Manual" : "Otomatis"}):{" "}
+              {formatRupiah(effectiveTotal)}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!useManualTotal ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setManualTotalInput(String(totals.total));
+                  setManualFingerprint(currentFingerprint);
+                  setUseManualTotal(true);
+                }}
+              >
+                Ganti Total Manual
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setUseManualTotal(false);
+                  setManualFingerprint(null);
+                }}
+              >
+                Kembali ke Hitungan Otomatis
+              </Button>
+            )}
+            <Button type="submit" disabled={pending || !comboCheck.valid}>
+              {pending ? "Menyimpan..." : "Buat Booking Offline (Lunas)"}
+            </Button>
+          </div>
         </div>
-        <Button type="submit" disabled={pending || !comboCheck.valid}>
-          {pending ? "Menyimpan..." : "Buat Booking Offline (Lunas)"}
-        </Button>
+
+        {useManualTotal && (
+          <div className="space-y-2 border-t border-kaktus-border pt-2.5">
+            {manualItemsChanged && (
+              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200">
+                Item atau jadwal berubah setelah total manual diatur. Periksa
+                kembali nominal manual atau klik &ldquo;Kembali ke Hitungan
+                Otomatis&rdquo;.
+              </p>
+            )}
+            <div className="grid gap-2 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] text-kaktus-muted">
+                  Total Manual (Rp, min 0)
+                </label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={manualTotalInput}
+                  onChange={(e) => setManualTotalInput(e.target.value)}
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] text-kaktus-muted">
+                  Alasan Total Manual (Wajib, min 3 huruf)
+                </label>
+                <Input
+                  placeholder="Contoh: Kesepakatan diskon khusus..."
+                  value={manualTotalReason}
+                  onChange={(e) => setManualTotalReason(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {message && (

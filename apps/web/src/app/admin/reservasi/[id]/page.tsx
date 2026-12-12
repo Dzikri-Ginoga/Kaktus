@@ -84,6 +84,8 @@ export default async function AdminBookingDetailPage({
         fnbServiceMode: booking.fnbServiceMode,
         discount: booking.discount,
         total: booking.total,
+        manualTotal: booking.manualTotal,
+        manualTotalReason: booking.manualTotalReason,
         paidTotal: booking.paidTotal,
         refundedAt: booking.refundedAt
           ? booking.refundedAt.toISOString()
@@ -137,6 +139,7 @@ export default async function AdminBookingDetailPage({
       rooms={bookableRooms}
       addons={availableAddons}
       fnbPackages={availableFnbPackages}
+      menuItems={resources.menuItems}
     />
   );
 }

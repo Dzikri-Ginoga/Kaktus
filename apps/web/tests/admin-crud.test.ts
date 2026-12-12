@@ -10,6 +10,15 @@ import { hash } from "bcryptjs";
 import { db } from "../src/lib/db";
 import { validateRoomPhotoPath } from "../src/lib/room-photo-storage";
 import {
+  resolveEffectiveBookingTotal,
+  shouldPreserveStoredRoomSubtotal,
+} from "../src/lib/booking-pricing";
+import {
+  getAdminBookings,
+  getAdminPosCatalog,
+  getAdminResources,
+} from "../src/features/admin/queries/admin-queries";
+import {
   refundBookingService,
   reverseBookingPaymentService,
   updateWorkerShiftService,
@@ -475,6 +484,118 @@ test("DB: edit shift cek bentrok ruangan & worker, serta tolak ubah inti jika ad
       await db.workerShift.deleteMany({
         where: { id: { in: createdShiftIds } },
       });
+    }
+    await db.$disconnect();
+  }
+});
+
+test("Total manual & pertahankan roomSubtotal booking lama", () => {
+  assert.throws(
+    () =>
+      resolveEffectiveBookingTotal({
+        autoTotal: 200_000,
+        manualTotal: -1000,
+        manualTotalReason: "Diskon",
+      }),
+    /tidak boleh negatif/i,
+  );
+  assert.throws(
+    () =>
+      resolveEffectiveBookingTotal({
+        autoTotal: 200_000,
+        manualTotal: 150_000,
+        manualTotalReason: "ok",
+      }),
+    /minimal 3 karakter/i,
+  );
+
+  const manual = resolveEffectiveBookingTotal({
+    autoTotal: 200_000,
+    manualTotal: 150_000,
+    manualTotalReason: "Diskon khusus",
+  });
+  assert.equal(manual.total, 150_000);
+  assert.equal(manual.manualTotal, 150_000);
+
+  const auto = resolveEffectiveBookingTotal({
+    autoTotal: 200_000,
+    manualTotal: null,
+    manualTotalReason: null,
+  });
+  assert.equal(auto.total, 200_000);
+  assert.equal(auto.manualTotal, null);
+
+  const s1 = new Date("2027-10-05T10:00:00+07:00");
+  const e1 = new Date("2027-10-05T12:00:00+07:00");
+  assert.equal(
+    shouldPreserveStoredRoomSubtotal({
+      oldRoomIds: ["r2", "r1"],
+      newRoomIds: ["r1", "r2"],
+      oldStartsAt: s1,
+      newStartsAt: new Date(s1.getTime()),
+      oldEndsAt: e1,
+      newEndsAt: new Date(e1.getTime()),
+    }),
+    true,
+  );
+  assert.equal(
+    shouldPreserveStoredRoomSubtotal({
+      oldRoomIds: ["r1"],
+      newRoomIds: ["r1", "r2"],
+      oldStartsAt: s1,
+      newStartsAt: s1,
+      oldEndsAt: e1,
+      newEndsAt: e1,
+    }),
+    false,
+  );
+});
+
+test("DB: pencarian Booking.code (case-insensitive & abaikan spasi) + pilihan kasir/form tidak terpotong 20", async () => {
+  const uniqueCode = `BK-SRCH${Date.now().toString().slice(-4)}`;
+  let bookingId: string | null = null;
+  try {
+    const startsAt = new Date("2027-11-01T10:00:00+07:00");
+    const endsAt = new Date("2027-11-01T12:00:00+07:00");
+    const created = await db.booking.create({
+      data: {
+        code: uniqueCode,
+        guestName: "Search Code Test",
+        guestPhone: "081200005551",
+        startsAt,
+        endsAt,
+        status: BookingStatus.HOLD,
+        holdExpiresAt: new Date(Date.now() + 45 * 60_000),
+        roomSubtotal: 100_000,
+        total: 100_000,
+      },
+    });
+    bookingId = created.id;
+
+    // Cari sebagian kode, huruf kecil, dan ada spasi
+    const partialLowerWithSpaces = `  ${uniqueCode.slice(0, 6).toLowerCase()}  `;
+    const res = await getAdminBookings(
+      undefined,
+      undefined,
+      undefined,
+      partialLowerWithSpaces,
+      1,
+    );
+    assert.ok(res.items.some((b) => b.id === created.id));
+
+    // Pastikan menu aktif di kasir & form reservasi tidak terpotong 20
+    const activeMenuCount = await db.menuItem.count({
+      where: { isAvailable: true },
+    });
+    const [posCatalog, resources] = await Promise.all([
+      getAdminPosCatalog(),
+      getAdminResources(),
+    ]);
+    assert.equal(posCatalog.menuItems.length, activeMenuCount);
+    assert.equal(resources.menuItems.length, activeMenuCount);
+  } finally {
+    if (bookingId) {
+      await db.booking.deleteMany({ where: { id: bookingId } });
     }
     await db.$disconnect();
   }
