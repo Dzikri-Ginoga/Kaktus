@@ -6,12 +6,20 @@ import { hash } from "bcryptjs";
 import {
   BookingEventType,
   BookingStatus,
+  FnbServiceMode,
   PaymentStatus,
+  PointReason,
   Role,
 } from "@prisma/client";
 import { z } from "zod";
 import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
 import { isOverlapError } from "@/lib/prisma-errors";
+import { validateRoomCombination } from "@/lib/room-rules";
+import { calculateBookingTotals } from "@/lib/booking-pricing";
+import {
+  canModifyOrRefundConfirmedBooking,
+  PAYMENT_METHODS,
+} from "@/lib/booking-policy";
 import {
   expireBookingIfDue,
   releaseExpiredHoldsForSlot,
@@ -194,10 +202,31 @@ export async function updateBookingStatusAction(input: {
       )
         throw new Error("Hanya reservasi HOLD yang dapat dikonfirmasi.");
       if (
+        parsed.data.status === "CONFIRMED" &&
+        booking.paidTotal < booking.total
+      ) {
+        throw new Error(
+          "Reservasi belum lunas. Catat pelunasan pembayaran terlebih dahulu sebelum konfirmasi.",
+        );
+      }
+      if (
+        parsed.data.status === "CANCELLED" &&
+        booking.status === BookingStatus.CONFIRMED
+      ) {
+        const hMinusOne = canModifyOrRefundConfirmedBooking(booking.startsAt);
+        if (!hMinusOne.allowed) {
+          throw new Error(hMinusOne.reason);
+        }
+      }
+      if (
         parsed.data.status === "COMPLETED" &&
         booking.status !== BookingStatus.CONFIRMED
       )
         throw new Error("Hanya reservasi CONFIRMED yang dapat diselesaikan.");
+
+      const wasPaid =
+        booking.paidTotal > 0 ||
+        booking.payments[0]?.status === PaymentStatus.PAID;
 
       await tx.booking.update({
         where: { id: booking.id },
@@ -205,6 +234,13 @@ export async function updateBookingStatusAction(input: {
           status: parsed.data.status,
           ...(parsed.data.status === "CONFIRMED"
             ? { confirmedById: adminId }
+            : {}),
+          ...(parsed.data.status === "CANCELLED" && wasPaid
+            ? {
+                refundedAt: new Date(),
+                refundAmount: booking.paidTotal || booking.total,
+                refundReason: "Dibatalkan oleh admin",
+              }
             : {}),
         },
       });
@@ -214,10 +250,36 @@ export async function updateBookingStatusAction(input: {
           where: { id: booking.payments[0].id },
           data: {
             status: PaymentStatus.PAID,
-            paidAt: new Date(),
+            paidAt: booking.payments[0].paidAt ?? new Date(),
             confirmedById: adminId,
           },
         });
+      }
+
+      // Pemberian poin member dilakukan saat lunas (CONFIRMED), bukan COMPLETED
+      if (parsed.data.status === "CONFIRMED" && booking.userId) {
+        const existingPositivePoints = booking.points.some((p) => p.delta > 0);
+        if (!existingPositivePoints) {
+          const pointsSetting = await tx.systemSetting.findUnique({
+            where: { key: "points_multiplier_idr" },
+            select: { value: true },
+          });
+          const multiplier =
+            parseInt(pointsSetting?.value ?? "1000", 10) || 1000;
+          const pointsEarned = Math.floor(booking.total / multiplier);
+
+          if (pointsEarned > 0) {
+            await tx.pointLedger.create({
+              data: {
+                userId: booking.userId,
+                bookingId: booking.id,
+                delta: pointsEarned,
+                reason: PointReason.BOOKING_CONFIRMED,
+                note: `Poin reward pelunasan reservasi ${booking.code}`,
+              },
+            });
+          }
+        }
       }
 
       if (parsed.data.status === "CANCELLED") {
@@ -293,47 +355,17 @@ export async function updateBookingStatusAction(input: {
           }
         }
 
-        // Update payment status ke FAILED jika ada payment PENDING
-        if (
-          booking.payments[0] &&
-          booking.payments[0].status === PaymentStatus.PENDING
-        ) {
-          await tx.payment.update({
-            where: { id: booking.payments[0].id },
-            data: { status: PaymentStatus.FAILED },
-          });
-        }
-      }
-
-      // Pemberian poin otomatis jika booking COMPLETED
-      if (parsed.data.status === "COMPLETED" && booking.userId) {
-        // Cek apakah poin sudah pernah diberikan (idempotent)
-        const existingPoints = await tx.pointLedger.findFirst({
-          where: {
-            bookingId: booking.id,
-            reason: "BOOKING_COMPLETED",
-          },
-        });
-
-        if (!existingPoints) {
-          // Ambil pengaturan multiplier poin
-          const pointsSetting = await tx.systemSetting.findUnique({
-            where: { key: "points_multiplier_idr" },
-            select: { value: true },
-          });
-          const multiplier =
-            parseInt(pointsSetting?.value ?? "10000", 10) || 10000;
-          const pointsEarned = Math.floor(booking.total / multiplier);
-
-          if (pointsEarned > 0) {
-            await tx.pointLedger.create({
-              data: {
-                userId: booking.userId,
-                bookingId: booking.id,
-                delta: pointsEarned,
-                reason: "BOOKING_COMPLETED",
-                note: `Poin reward penyelesaian reservasi ${booking.code}`,
-              },
+        // Update payment status ke REFUNDED jika sudah dibayar, atau FAILED jika masih PENDING
+        if (booking.payments[0]) {
+          if (booking.payments[0].status === PaymentStatus.PAID) {
+            await tx.payment.update({
+              where: { id: booking.payments[0].id },
+              data: { status: PaymentStatus.REFUNDED },
+            });
+          } else if (booking.payments[0].status === PaymentStatus.PENDING) {
+            await tx.payment.update({
+              where: { id: booking.payments[0].id },
+              data: { status: PaymentStatus.FAILED },
             });
           }
         }
@@ -374,11 +406,40 @@ const manualBookingSchema = z.object({
   guestName: z.string().trim().min(2).max(100),
   guestPhone: z.string().trim().min(9).max(20),
   guestEmail: z.union([z.literal(""), z.string().email()]).optional(),
-  roomId: z.string().min(1),
+  guestCount: z.coerce.number().int().min(1).max(100).optional(),
+  roomIds: z.array(z.string().min(1)).min(1, "Pilih minimal 1 ruangan."),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   startsAt: z.string().regex(/^\d{2}:\d{2}$/),
   endsAt: z.string().regex(/^\d{2}:\d{2}$/),
-  total: z.coerce.number().int().nonnegative(),
+  addons: z
+    .array(
+      z.object({
+        addonId: z.string().min(1),
+        quantity: z.coerce.number().int().min(1).max(20),
+      }),
+    )
+    .default([]),
+  fnbPackages: z
+    .array(
+      z.object({
+        fnbPackageId: z.string().min(1),
+        quantity: z.coerce.number().int().min(1).max(200),
+      }),
+    )
+    .default([]),
+  manualFnbItems: z
+    .array(
+      z.object({
+        itemName: z.string().trim().min(1).max(120),
+        unitPrice: z.coerce.number().int().nonnegative(),
+        quantity: z.coerce.number().int().min(1).max(200),
+        notes: z.string().trim().max(300).optional(),
+      }),
+    )
+    .default([]),
+  fnbServiceMode: z.enum(["NONE", "QR_TABLE", "FULL_SERVICE"]).default("NONE"),
+  paymentMethod: z.enum(PAYMENT_METHODS),
+  paidAt: z.string().optional(),
   notes: z.string().max(500).optional(),
 });
 
@@ -403,20 +464,59 @@ export async function createManualBookingAction(
   ) {
     return {
       success: false as const,
-      error: "Rentang waktu booking tidak valid atau sudah lewat.",
+      error:
+        "Rentang waktu booking tidak valid (jam selesai harus lebih besar dari jam mulai dan belum lewat).",
     };
   }
 
+  const paidAtDate = data.paidAt ? new Date(data.paidAt) : new Date();
+  if (!Number.isFinite(paidAtDate.getTime())) {
+    return {
+      success: false as const,
+      error: "Waktu pembayaran tidak valid.",
+    };
+  }
+
+  const uniqueRoomIds = Array.from(new Set(data.roomIds));
+  const durationHours =
+    (endsAt.getTime() - startsAt.getTime()) / (60 * 60 * 1000);
+
   try {
     const booking = await db.$transaction(async (tx) => {
-      const room = await tx.room.findFirst({
-        where: { id: data.roomId, isActive: true, isBookable: true },
+      const sortedRoomIds = [...uniqueRoomIds].sort();
+      await tx.$queryRaw`
+        SELECT id FROM "Room"
+        WHERE id = ANY(${sortedRoomIds}::text[])
+        ORDER BY id
+        FOR UPDATE
+      `;
+
+      const rooms = await tx.room.findMany({
+        where: { id: { in: uniqueRoomIds }, isActive: true, isBookable: true },
       });
-      if (!room) throw new Error("Ruangan tidak tersedia.");
-      await releaseExpiredHoldsForSlot(tx, [room.id], startsAt, endsAt);
+      if (rooms.length !== uniqueRoomIds.length) {
+        throw new Error("Sebagian ruangan tidak tersedia atau tidak aktif.");
+      }
+
+      const comboCheck = validateRoomCombination(rooms.map((r) => r.slug));
+      if (!comboCheck.valid) {
+        throw new Error(comboCheck.error ?? "Kombinasi ruangan tidak valid.");
+      }
+
+      if (data.guestCount) {
+        const totalCapacity = rooms.reduce(
+          (sum, r) => sum + (r.maxGuestCount || r.capacity),
+          0,
+        );
+        if (data.guestCount > totalCapacity) {
+          throw new Error(`Kapasitas maksimal ruangan ${totalCapacity} orang.`);
+        }
+      }
+
+      await releaseExpiredHoldsForSlot(tx, uniqueRoomIds, startsAt, endsAt);
       const overlap = await tx.bookingRoom.findFirst({
         where: {
-          roomId: room.id,
+          roomId: { in: uniqueRoomIds },
           isActive: true,
           startsAt: { lt: endsAt },
           endsAt: { gt: startsAt },
@@ -427,37 +527,128 @@ export async function createManualBookingAction(
             ],
           },
         },
+        include: { room: { select: { name: true } } },
       });
       if (overlap)
         throw new Error(
-          "Ruangan sudah memiliki reservasi pada waktu tersebut.",
+          `Ruangan (${overlap.room.name}) sudah memiliki reservasi pada waktu tersebut.`,
         );
+
+      // Add-on dari DB
+      const addonMap = new Map<string, number>();
+      for (const a of data.addons) {
+        addonMap.set(a.addonId, (addonMap.get(a.addonId) ?? 0) + a.quantity);
+      }
+      const dbAddons =
+        addonMap.size > 0
+          ? await tx.addon.findMany({
+              where: {
+                id: { in: Array.from(addonMap.keys()) },
+                isActive: true,
+              },
+            })
+          : [];
+
+      // Paket F&B dari DB (harga otomatis dari DB)
+      const pkgMap = new Map<string, number>();
+      for (const p of data.fnbPackages) {
+        pkgMap.set(
+          p.fnbPackageId,
+          (pkgMap.get(p.fnbPackageId) ?? 0) + p.quantity,
+        );
+      }
+      const dbFnbPackages =
+        pkgMap.size > 0
+          ? await tx.fnbPackage.findMany({
+              where: {
+                id: { in: Array.from(pkgMap.keys()) },
+                isActive: true,
+              },
+            })
+          : [];
+      if (dbFnbPackages.length !== pkgMap.size) {
+        throw new Error("Sebagian paket F&B tidak ditemukan atau tidak aktif.");
+      }
+
+      const fnbItemsCreate = [
+        ...dbFnbPackages.map((pkg) => ({
+          fnbPackageId: pkg.id,
+          itemName: pkg.name,
+          unitPrice: pkg.pricePerPerson,
+          quantity: pkgMap.get(pkg.id) || 1,
+          notes: pkg.menuNotes ?? null,
+        })),
+        ...data.manualFnbItems.map((m) => ({
+          fnbPackageId: null,
+          itemName: m.itemName,
+          unitPrice: m.unitPrice,
+          quantity: m.quantity,
+          notes: m.notes || null,
+        })),
+      ];
+
+      const roomSubtotal = Math.round(
+        rooms.reduce((sum, r) => sum + r.hourlyRate, 0) * durationHours,
+      );
+      const addonSubtotal = dbAddons.reduce(
+        (sum, a) => sum + a.price * (addonMap.get(a.id) || 1),
+        0,
+      );
+
+      const totals = calculateBookingTotals({
+        roomSubtotal,
+        addonSubtotal,
+        fnbItems: fnbItemsCreate,
+        fnbServiceMode: data.fnbServiceMode as FnbServiceMode,
+        discount: 0,
+      });
+
       const booking = await tx.booking.create({
         data: {
           code: generateBookingCode(5),
           guestName: data.guestName,
           guestPhone: data.guestPhone,
           guestEmail: data.guestEmail || null,
+          guestCount: data.guestCount ?? null,
           date: new Date(`${data.date}T00:00:00Z`),
           startsAt,
           endsAt,
           status: BookingStatus.CONFIRMED,
-          roomSubtotal: data.total,
-          addonSubtotal: 0,
+          roomSubtotal: totals.roomSubtotal,
+          addonSubtotal: totals.addonSubtotal,
+          fnbSubtotal: totals.fnbSubtotal,
+          serviceCharge: totals.serviceCharge,
+          fnbServiceMode: data.fnbServiceMode as FnbServiceMode,
           discount: 0,
-          total: data.total,
+          total: totals.total,
+          paidTotal: totals.total,
           notes: data.notes || "Booking offline oleh admin",
           confirmedById: adminId,
           rooms: {
-            create: { roomId: room.id, startsAt, endsAt, isActive: true },
+            create: rooms.map((r) => ({
+              roomId: r.id,
+              startsAt,
+              endsAt,
+              isActive: true,
+            })),
+          },
+          addons: {
+            create: dbAddons.map((a) => ({
+              addonId: a.id,
+              quantity: addonMap.get(a.id) || 1,
+              unitPrice: a.price,
+            })),
+          },
+          fnbItems: {
+            create: fnbItemsCreate,
           },
           payments: {
             create: {
               invoiceNumber: generateInvoiceNumber(new Date()),
-              amount: data.total,
-              method: "OFFLINE",
+              amount: totals.total,
+              method: data.paymentMethod,
               status: PaymentStatus.PAID,
-              paidAt: new Date(),
+              paidAt: paidAtDate,
               confirmedById: adminId,
             },
           },
@@ -465,7 +656,7 @@ export async function createManualBookingAction(
             create: {
               type: BookingEventType.CONFIRMED,
               actorId: adminId,
-              note: "Booking offline dibuat admin",
+              note: `Booking offline dibuat admin (${data.paymentMethod})`,
             },
           },
         },

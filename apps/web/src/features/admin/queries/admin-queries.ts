@@ -1,6 +1,9 @@
 import { BookingStatus, PaymentStatus } from "@prisma/client";
 import { db } from "@/lib/db";
-import { getEffectiveBookingStatus } from "@/features/booking/services/hold-expiry";
+import {
+  getEffectiveBookingStatus,
+  expireBookingIfDue,
+} from "@/features/booking/services/hold-expiry";
 
 export async function getAdminDashboardData() {
   const now = new Date();
@@ -129,6 +132,7 @@ export async function getAdminBookings(
   status?: BookingStatus,
   from?: string,
   to?: string,
+  invoiceQuery?: string,
 ) {
   const startsAt: { gte?: Date; lt?: Date } = {};
   if (from) startsAt.gte = new Date(`${from}T00:00:00+07:00`);
@@ -138,6 +142,7 @@ export async function getAdminBookings(
     startsAt.lt = end;
   }
   const now = new Date();
+  const normalizedInvoice = invoiceQuery?.trim();
   const statusFilter =
     status === BookingStatus.HOLD
       ? { status: BookingStatus.HOLD, holdExpiresAt: { gt: now } }
@@ -155,11 +160,23 @@ export async function getAdminBookings(
     where: {
       ...statusFilter,
       ...(Object.keys(startsAt).length ? { startsAt } : {}),
+      ...(normalizedInvoice
+        ? {
+            payments: {
+              some: {
+                invoiceNumber: {
+                  contains: normalizedInvoice,
+                  mode: "insensitive",
+                },
+              },
+            },
+          }
+        : {}),
     },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: {
-      rooms: { include: { room: { select: { name: true } } } },
+      rooms: { include: { room: { select: { name: true, slug: true } } } },
       addons: { include: { addon: { select: { name: true } } } },
       payments: { orderBy: { createdAt: "desc" }, take: 1 },
     },
@@ -172,6 +189,33 @@ export async function getAdminBookings(
       now,
     ),
   }));
+}
+
+export async function getAdminBookingDetail(id: string) {
+  const existing = await db.booking.findUnique({
+    where: { id },
+    select: { id: true, status: true },
+  });
+  if (!existing) return null;
+  if (existing.status === BookingStatus.HOLD) {
+    await expireBookingIfDue(existing.id);
+  }
+
+  return db.booking.findUnique({
+    where: { id },
+    include: {
+      user: { select: { id: true, name: true, phone: true, email: true } },
+      rooms: { include: { room: true } },
+      addons: { include: { addon: true } },
+      fnbItems: {
+        include: { fnbPackage: true },
+        orderBy: { createdAt: "asc" },
+      },
+      payments: { orderBy: { createdAt: "desc" } },
+      events: { orderBy: { createdAt: "desc" } },
+      redemption: { include: { tier: true } },
+    },
+  });
 }
 
 export async function getAdminRoomData() {
@@ -223,26 +267,31 @@ export async function getAdminRoomData() {
 }
 
 export async function getAdminResources() {
-  const [rooms, addons, workers, roomConfigurations] = await Promise.all([
-    db.room.findMany({ orderBy: { name: "asc" } }),
-    db.addon.findMany({ orderBy: { name: "asc" } }),
-    db.user.findMany({
-      where: { role: "WORKER" },
-      select: { id: true, name: true, phone: true, isActive: true },
-      orderBy: { name: "asc" },
-    }),
-    db.roomConfiguration.findMany({
-      orderBy: { totalCapacity: "asc" },
-      include: {
-        items: {
-          include: {
-            room: { select: { id: true, name: true, slug: true } },
+  const [rooms, addons, fnbPackages, workers, roomConfigurations] =
+    await Promise.all([
+      db.room.findMany({ orderBy: { name: "asc" } }),
+      db.addon.findMany({ orderBy: { name: "asc" } }),
+      db.fnbPackage.findMany({
+        where: { isActive: true },
+        orderBy: { pricePerPerson: "asc" },
+      }),
+      db.user.findMany({
+        where: { role: "WORKER" },
+        select: { id: true, name: true, phone: true, isActive: true },
+        orderBy: { name: "asc" },
+      }),
+      db.roomConfiguration.findMany({
+        orderBy: { totalCapacity: "asc" },
+        include: {
+          items: {
+            include: {
+              room: { select: { id: true, name: true, slug: true } },
+            },
           },
         },
-      },
-    }),
-  ]);
-  return { rooms, addons, workers, roomConfigurations };
+      }),
+    ]);
+  return { rooms, addons, fnbPackages, workers, roomConfigurations };
 }
 
 export async function getAdminShifts() {
@@ -576,18 +625,6 @@ export async function getAdminPosCatalog() {
   ]);
   const pointsMultiplier = Number(multiplierSetting?.value ?? 10000) || 10000;
   return { menuItems, pointsMultiplier };
-}
-
-export async function getAdminBookingDetail(id: string) {
-  return db.booking.findUnique({
-    where: { id },
-    include: {
-      rooms: { include: { room: true } },
-      addons: { include: { addon: true } },
-      payments: { orderBy: { createdAt: "desc" } },
-      events: { orderBy: { createdAt: "desc" } },
-    },
-  });
 }
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
