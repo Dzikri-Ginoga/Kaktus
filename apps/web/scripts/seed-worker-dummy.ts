@@ -156,6 +156,15 @@ type PlannedReport = {
   aiStatus: CleanlinessStatus;
   probMessy: number;
   photoUrl: string;
+  cleanlinessStatus: "bersih" | "perlu_dibersihkan";
+  furnitureStatus: "rapi" | "perlu_dirapikan";
+  outletsStatus: "normal" | "rusak";
+  acStatus: "dingin" | "tidak_dingin";
+  plantsStatus: "segar" | "perlu_perawatan";
+  isCompliant: boolean;
+  validationStatus: ValidationStatus;
+  validationReason: string;
+  viaManual: boolean;
 };
 
 type PlannedShift = {
@@ -228,6 +237,61 @@ function buildPlan(): PlannedWorker[] {
                 : aiStatus === CleanlinessStatus.MERAGUKAN
                   ? 0.4 + rand() * 0.2
                   : 0.75 + rand() * 0.2;
+
+            const cleanlinessStatus =
+              aiStatus === CleanlinessStatus.MESSY
+                ? "perlu_dibersihkan"
+                : aiStatus === CleanlinessStatus.MERAGUKAN && rand() < 0.45
+                  ? "perlu_dibersihkan"
+                  : rand() < 0.06
+                    ? "perlu_dibersihkan"
+                    : "bersih";
+            const furnitureStatus =
+              aiStatus === CleanlinessStatus.MESSY && rand() < 0.55
+                ? "perlu_dirapikan"
+                : rand() < 0.12
+                  ? "perlu_dirapikan"
+                  : "rapi";
+            const outletsStatus = rand() < 0.08 ? "rusak" : "normal";
+            const acStatus = rand() < 0.1 ? "tidak_dingin" : "dingin";
+            const plantsStatus = rand() < 0.12 ? "perlu_perawatan" : "segar";
+            const isCompliant =
+              cleanlinessStatus === "bersih" &&
+              furnitureStatus === "rapi" &&
+              outletsStatus === "normal" &&
+              acStatus === "dingin" &&
+              plantsStatus === "segar";
+
+            const viaManual = rand() < 0.15;
+            const valRoll = rand();
+            let validationStatus: ValidationStatus;
+            let validationReason: string;
+            if (aiStatus === CleanlinessStatus.MERAGUKAN && valRoll < 0.55) {
+              validationStatus = ValidationStatus.MERAGUKAN;
+              validationReason =
+                "Skor AI berada di zona meragukan, perlu cek admin";
+            } else if (valRoll < 0.68) {
+              validationStatus = ValidationStatus.VALID;
+              validationReason = isCompliant
+                ? "Foto sesuai area dan jam shift"
+                : "Foto valid, ditemukan temuan fasilitas di lapangan";
+            } else if (valRoll < 0.84) {
+              validationStatus = ValidationStatus.MERAGUKAN;
+              validationReason = viaManual
+                ? "Input manual tanpa QR, perlu verifikasi manual"
+                : "Kondisi ruangan perlu verifikasi ulang admin";
+            } else if (valRoll < 0.91) {
+              validationStatus = ValidationStatus.DI_LUAR_JAM;
+              validationReason =
+                "Laporan dikirim mendekati atau di luar jam shift";
+            } else if (valRoll < 0.96) {
+              validationStatus = ValidationStatus.TANPA_JADWAL;
+              validationReason = "Patroli dilakukan di luar ruangan terjadwal";
+            } else {
+              validationStatus = ValidationStatus.BUKAN_PETUGAS;
+              validationReason = "Worker bukan petugas terjadwal pada area ini";
+            }
+
             reports.push({
               index: r,
               total,
@@ -235,6 +299,15 @@ function buildPlan(): PlannedWorker[] {
               aiStatus,
               probMessy: Math.round(probMessy * 100) / 100,
               photoUrl: DEMO_PHOTOS[randInt(0, DEMO_PHOTOS.length - 1)],
+              cleanlinessStatus,
+              furnitureStatus,
+              outletsStatus,
+              acStatus,
+              plantsStatus,
+              isCompliant,
+              validationStatus,
+              validationReason,
+              viaManual,
             });
           }
         }
@@ -429,14 +502,16 @@ async function applySeed(db: PrismaClient, plan: PlannedWorker[]) {
                 workerId: user.id,
                 shiftId: row.id,
                 roomId: demoRoom(roomIds),
-                cleanlinessStatus:
-                  report.aiStatus === CleanlinessStatus.MESSY
-                    ? "perlu_dibersihkan"
-                    : "bersih",
-                isCompliant: report.aiStatus === CleanlinessStatus.CLEAN,
-                validationStatus: ValidationStatus.VALID,
+                cleanlinessStatus: report.cleanlinessStatus,
+                furnitureStatus: report.furnitureStatus,
+                outletsStatus: report.outletsStatus,
+                acStatus: report.acStatus,
+                plantsStatus: report.plantsStatus,
+                isCompliant: report.isCompliant,
+                validationStatus: report.validationStatus,
+                validationReason: report.validationReason,
                 photoUrl: report.photoUrl,
-                viaManual: false,
+                viaManual: report.viaManual,
                 notes: note,
                 aiStatus: report.aiStatus,
                 aiProbMessy: report.probMessy,

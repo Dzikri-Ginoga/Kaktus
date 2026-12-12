@@ -29,6 +29,7 @@ import { ShiftDeleteAction } from "@/features/admin/components/ShiftDeleteAction
 import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
 import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
 import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
+import { MonitoringMonthPicker } from "@/features/admin/components/MonitoringMonthPicker";
 
 type AnalyticsTab = "booking" | "fnb" | "worker";
 type RecordPageProps = {
@@ -36,6 +37,7 @@ type RecordPageProps = {
   analyticsRangeDays?: number;
   analyticsTab?: AnalyticsTab;
   analyticsMonth?: string;
+  monitoringMonth?: string;
 };
 
 export async function AdminRecordsPage({
@@ -43,6 +45,7 @@ export async function AdminRecordsPage({
   analyticsRangeDays = 30,
   analyticsTab = "booking",
   analyticsMonth,
+  monitoringMonth,
 }: RecordPageProps) {
   if (section === "denah" || section === "ruangan") {
     const roomView = section === "denah";
@@ -327,13 +330,16 @@ export async function AdminRecordsPage({
   }
 
   if (section === "monitoring") {
-    const reports = await getAdminMonitoringReports();
+    const reports = await getAdminMonitoringReports(monitoringMonth);
     return (
       <div className="space-y-6">
-        <PageHeading
-          title="Laporan monitoring"
-          subtitle="Verifikasi checklist fasilitas dan kebersihan worker."
-        />
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <PageHeading
+            title="Laporan monitoring"
+            subtitle={`Verifikasi checklist fasilitas dan kebersihan worker · ${reports.length} laporan${monitoringMonth ? ` pada ${monitoringMonth}` : " terbaru"}.`}
+          />
+          <MonitoringMonthPicker month={monitoringMonth} />
+        </div>
         <DataTable
           headers={[
             "Waktu",

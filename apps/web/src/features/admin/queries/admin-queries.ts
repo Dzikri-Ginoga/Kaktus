@@ -287,9 +287,22 @@ export async function getAdminShiftCountsByDate(): Promise<
   return counts;
 }
 
-export async function getAdminMonitoringReports() {
+export async function getAdminMonitoringReports(month?: string) {
+  const isValidMonth =
+    typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+
+  let createdAtFilter: { gte: Date; lt: Date } | undefined;
+  if (isValidMonth) {
+    const [year, monthNum] = month.split("-").map(Number);
+    createdAtFilter = {
+      gte: new Date(Date.UTC(year, monthNum - 1, 1) - 7 * 60 * 60 * 1000),
+      lt: new Date(Date.UTC(year, monthNum, 1) - 7 * 60 * 60 * 1000),
+    };
+  }
+
   return db.monitoringReport.findMany({
-    take: 100,
+    where: createdAtFilter ? { createdAt: createdAtFilter } : undefined,
+    take: isValidMonth ? 250 : 100,
     orderBy: { createdAt: "desc" },
     include: {
       worker: { select: { name: true } },
