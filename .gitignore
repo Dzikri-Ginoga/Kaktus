@@ -78,3 +78,6 @@ ml/**/_temp_extract/
 apps/web/exports/
 apps/web/.local-monitoring-photo-migration.json
 apps/web/.local-monitoring-photo-migration.json.tmp
+
+# Docs
+docs/button-inventory.md

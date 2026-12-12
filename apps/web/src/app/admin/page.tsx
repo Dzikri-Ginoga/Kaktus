@@ -241,12 +241,20 @@ export default async function AdminDashboardPage() {
                   </td>
                   <td className="py-3">{formatRupiah(booking.total)}</td>
                   <td className="py-3">
-                    <StatusBadge status={booking.status} />
+                    <div className="flex flex-col items-start gap-1">
+                      <StatusBadge status={booking.status} />
+                      {booking.status === "HOLD" && booking.hasPaid && (
+                        <span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
+                          Ada Pembayaran · Konfirmasi/Refund
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 text-right">
                     <BookingQuickAction
                       bookingId={booking.id}
                       status={booking.status}
+                      hasPaid={booking.hasPaid}
                     />
                   </td>
                 </tr>

@@ -13,7 +13,9 @@ export function PosForm({ menuItems }: { menuItems: MenuItem[] }) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
-  const [method, setMethod] = useState<"CASH" | "QRIS" | "TRANSFER">("CASH");
+  const [method, setMethod] = useState<"CASH" | "DEBIT" | "QRIS" | "TRANSFER">(
+    "CASH",
+  );
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const total = useMemo(
@@ -115,11 +117,14 @@ export function PosForm({ menuItems }: { menuItems: MenuItem[] }) {
           <select
             value={method}
             onChange={(e) =>
-              setMethod(e.target.value as "CASH" | "QRIS" | "TRANSFER")
+              setMethod(
+                e.target.value as "CASH" | "DEBIT" | "QRIS" | "TRANSFER",
+              )
             }
             className="h-12 flex-1 rounded-xl border border-kaktus-border bg-kaktus-surface-alt px-3 text-sm"
           >
             <option value="CASH">Tunai</option>
+            <option value="DEBIT">Debit</option>
             <option value="QRIS">QRIS</option>
             <option value="TRANSFER">Transfer</option>
           </select>

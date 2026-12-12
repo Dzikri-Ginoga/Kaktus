@@ -173,40 +173,40 @@ export function VoucherRecommendations({
   function decide(
     row: Row,
     decision: "APPROVED" | "REJECTED",
-    form: HTMLFormElement,
+    form?: HTMLFormElement | null,
   ) {
     const behavior = parseBehavior(row.predictedBehavior);
     if (behavior.requiresManualReview) {
       setNotice("Label model belum dipetakan; voucher perlu tinjauan manual.");
       return;
     }
-    const values = new FormData(form);
+    const values = form ? new FormData(form) : null;
     const input = {
       recommendationId: row.id,
       decision,
       voucherTitle: String(
-        values.get("voucherTitle") ?? behavior.voucherTitle ?? "",
+        values?.get("voucherTitle") ?? behavior.voucherTitle ?? "",
       ),
       recommendation: String(
-        values.get("recommendation") ?? behavior.recommendation ?? "",
+        values?.get("recommendation") ?? behavior.recommendation ?? "",
       ),
       discountPercent: Number(
-        values.get("discountPercent") ?? behavior.offer?.percent ?? 0,
+        values?.get("discountPercent") ?? behavior.offer?.percent ?? 0,
       ),
       discountAmount: Number(
-        values.get("discountAmount") ?? behavior.offer?.maxAmount ?? 0,
+        values?.get("discountAmount") ?? behavior.offer?.maxAmount ?? 0,
       ),
       validityDays: Number(
-        values.get("validityDays") ?? behavior.offer?.validityDays ?? 14,
+        values?.get("validityDays") ?? behavior.offer?.validityDays ?? 14,
       ),
       benefitType: String(
-        values.get("benefitType") ??
+        values?.get("benefitType") ??
           behavior.offer?.selectedBenefit ??
           (behavior.offer?.type === "non-discount"
             ? "non-discount"
             : "discount"),
       ) as "discount" | "free-extra-hour" | "non-discount",
-      reason: String(values.get("editReason") ?? ""),
+      reason: String(values?.get("editReason") ?? ""),
     };
     const error = validateDiscountOffer(input);
     if (error) {
@@ -606,7 +606,7 @@ export function VoucherRecommendations({
                               const form = document.getElementById(
                                 formId,
                               ) as HTMLFormElement | null;
-                              if (form) decide(row, "APPROVED", form);
+                              decide(row, "APPROVED", form);
                             }}
                             className="bg-kaktus-green-solid text-kaktus-green-ink"
                           >
@@ -620,7 +620,7 @@ export function VoucherRecommendations({
                               const form = document.getElementById(
                                 formId,
                               ) as HTMLFormElement | null;
-                              if (form) decide(row, "REJECTED", form);
+                              decide(row, "REJECTED", form);
                             }}
                           >
                             Tolak

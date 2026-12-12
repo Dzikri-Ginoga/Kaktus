@@ -21,6 +21,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   createWorkerAction,
   deleteWorkerAction,
@@ -103,6 +104,7 @@ export function WorkerManagementPanel({
   const [formEmail, setFormEmail] = useState("");
   const [formPassword, setFormPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [toggleTarget, setToggleTarget] = useState<WorkerListItem | null>(null);
   const [isSubmitting, startSubmit] = useTransition();
 
   const counts = useMemo(() => {
@@ -893,7 +895,7 @@ export function WorkerManagementPanel({
                               variant="secondary"
                               className="h-8 px-2.5 text-xs"
                               disabled={toggling}
-                              onClick={() => void handleToggleActive(w)}
+                              onClick={() => setToggleTarget(w)}
                               title={
                                 w.isActive
                                   ? "Nonaktifkan akun"
@@ -1126,6 +1128,32 @@ export function WorkerManagementPanel({
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(toggleTarget)}
+        title={
+          toggleTarget?.isActive
+            ? `Nonaktifkan Worker "${toggleTarget.name}"?`
+            : `Aktifkan Worker "${toggleTarget?.name ?? ""}"?`
+        }
+        description={
+          toggleTarget?.isActive
+            ? "Worker yang dinonaktifkan tidak dapat login atau mengisi laporan monitoring."
+            : "Worker akan diaktifkan kembali dan dapat login ke portal staff."
+        }
+        confirmLabel={
+          toggleTarget?.isActive ? "Ya, Nonaktifkan" : "Ya, Aktifkan"
+        }
+        variant={toggleTarget?.isActive ? "danger" : "primary"}
+        loading={Boolean(toggleTarget && pendingToggleId === toggleTarget.id)}
+        onCancel={() => setToggleTarget(null)}
+        onConfirm={() => {
+          if (!toggleTarget) return;
+          const target = toggleTarget;
+          setToggleTarget(null);
+          void handleToggleActive(target);
+        }}
+      />
     </div>
   );
 }

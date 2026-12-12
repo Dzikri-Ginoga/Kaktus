@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Role } from "@prisma/client";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KaktusLogo } from "@/components/shared/KaktusLogo";
@@ -20,14 +21,13 @@ export default function WorkerLoginPage() {
     event.preventDefault();
     setError(null);
     setLoading(true);
-    const result = await loginAction({ identifier, password });
+    const result = await loginAction({
+      identifier,
+      password,
+      expectedRole: Role.WORKER,
+    });
     if (!result.success) {
       setError(result.error);
-      setLoading(false);
-      return;
-    }
-    if (result.role !== "WORKER") {
-      setError("Akun ini bukan akun worker.");
       setLoading(false);
       return;
     }
