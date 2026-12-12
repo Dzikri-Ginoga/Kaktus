@@ -812,7 +812,10 @@ const createWorkerSchema = z.object({
         .max(20, "Nomor HP maksimal 20 digit."),
     ),
   email: z
-    .union([z.literal(""), z.string().trim().email("Format email tidak valid.")])
+    .union([
+      z.literal(""),
+      z.string().trim().email("Format email tidak valid."),
+    ])
     .optional(),
   password: z
     .string()
@@ -833,7 +836,10 @@ const updateWorkerSchema = z.object({
         .max(20, "Nomor HP maksimal 20 digit."),
     ),
   email: z
-    .union([z.literal(""), z.string().trim().email("Format email tidak valid.")])
+    .union([
+      z.literal(""),
+      z.string().trim().email("Format email tidak valid."),
+    ])
     .optional(),
 });
 
@@ -996,7 +1002,8 @@ export async function updateWorkerAction(input: {
   } catch (error) {
     return {
       success: false as const,
-      error: error instanceof Error ? error.message : "Gagal memperbarui worker.",
+      error:
+        error instanceof Error ? error.message : "Gagal memperbarui worker.",
     };
   }
 }
@@ -1037,7 +1044,9 @@ export async function resetWorkerPasswordAction(input: {
     return {
       success: false as const,
       error:
-        error instanceof Error ? error.message : "Gagal mereset password worker.",
+        error instanceof Error
+          ? error.message
+          : "Gagal mereset password worker.",
     };
   }
 }
@@ -1129,30 +1138,120 @@ export async function deleteWorkerAction(workerId: string) {
   }
 }
 
-export async function updateWorkerFeatureSettingAction(input: {
-  allowManualToken: boolean;
-}) {
+const workerFeatureSettingsSchema = z.object({
+  allowManualToken: z.boolean().optional(),
+  cameraOnly: z.boolean().optional(),
+  geofenceEnabled: z.boolean().optional(),
+  cafeLatitude: z.number().min(-90).max(90).nullable().optional(),
+  cafeLongitude: z.number().min(-180).max(180).nullable().optional(),
+  geofenceRadiusMeters: z.number().int().min(20).max(5000).optional(),
+});
+
+export async function updateWorkerFeatureSettingAction(
+  input: z.input<typeof workerFeatureSettingsSchema>,
+) {
   await requireAdmin();
-  const parsed = z
-    .object({ allowManualToken: z.boolean() })
-    .safeParse(input);
+  const parsed = workerFeatureSettingsSchema.safeParse(input);
   if (!parsed.success) {
-    return { success: false as const, error: "Pengaturan fitur tidak valid." };
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Pengaturan fitur tidak valid.",
+    };
+  }
+
+  const data = parsed.data;
+  const updates: Array<{ key: string; value: string; description: string }> =
+    [];
+
+  if (data.allowManualToken !== undefined) {
+    updates.push({
+      key: "worker_allow_manual_token",
+      value: data.allowManualToken ? "true" : "false",
+      description:
+        "Izinkan worker menginput kode ruangan secara manual tanpa scan QR.",
+    });
+  }
+  if (data.cameraOnly !== undefined) {
+    updates.push({
+      key: "worker_camera_only",
+      value: data.cameraOnly ? "true" : "false",
+      description:
+        "Wajibkan worker mengambil foto langsung dari kamera (nonaktifkan upload galeri).",
+    });
+  }
+  if (data.cafeLatitude !== undefined) {
+    updates.push({
+      key: "cafe_latitude",
+      value: data.cafeLatitude === null ? "" : String(data.cafeLatitude),
+      description: "Koordinat latitude Kaktus Coffee Place untuk geofencing.",
+    });
+  }
+  if (data.cafeLongitude !== undefined) {
+    updates.push({
+      key: "cafe_longitude",
+      value: data.cafeLongitude === null ? "" : String(data.cafeLongitude),
+      description: "Koordinat longitude Kaktus Coffee Place untuk geofencing.",
+    });
+  }
+  if (data.geofenceRadiusMeters !== undefined) {
+    updates.push({
+      key: "cafe_geofence_radius_meters",
+      value: String(data.geofenceRadiusMeters),
+      description: "Radius maksimal geofencing monitoring worker (meter).",
+    });
+  }
+  if (data.geofenceEnabled !== undefined) {
+    if (data.geofenceEnabled) {
+      const existingCoords = await db.systemSetting.findMany({
+        where: { key: { in: ["cafe_latitude", "cafe_longitude"] } },
+        select: { key: true, value: true },
+      });
+      const map = new Map(existingCoords.map((r) => [r.key, r.value]));
+      const lat =
+        data.cafeLatitude !== undefined
+          ? data.cafeLatitude
+          : Number(map.get("cafe_latitude") ?? "");
+      const lng =
+        data.cafeLongitude !== undefined
+          ? data.cafeLongitude
+          : Number(map.get("cafe_longitude") ?? "");
+      if (
+        lat === null ||
+        lng === null ||
+        !Number.isFinite(lat) ||
+        !Number.isFinite(lng) ||
+        (map.get("cafe_latitude") === "" && data.cafeLatitude === undefined) ||
+        (map.get("cafe_longitude") === "" && data.cafeLongitude === undefined)
+      ) {
+        return {
+          success: false as const,
+          error:
+            "Simpan koordinat lokasi Kaktus Coffee (Latitude & Longitude) terlebih dahulu sebelum mengaktifkan Geofencing.",
+        };
+      }
+    }
+    updates.push({
+      key: "worker_geofence_enabled",
+      value: data.geofenceEnabled ? "true" : "false",
+      description:
+        "Wajibkan worker berada dalam radius GPS Kaktus Coffee saat monitoring.",
+    });
+  }
+
+  if (!updates.length) {
+    return { success: true as const };
   }
 
   try {
-    await db.systemSetting.upsert({
-      where: { key: "worker_allow_manual_token" },
-      create: {
-        key: "worker_allow_manual_token",
-        value: parsed.data.allowManualToken ? "true" : "false",
-        description:
-          "Izinkan worker menginput kode ruangan secara manual tanpa scan QR.",
-      },
-      update: {
-        value: parsed.data.allowManualToken ? "true" : "false",
-      },
-    });
+    await db.$transaction(
+      updates.map((item) =>
+        db.systemSetting.upsert({
+          where: { key: item.key },
+          create: item,
+          update: { value: item.value },
+        }),
+      ),
+    );
 
     revalidatePath("/admin/worker");
     revalidatePath("/admin/pengaturan");

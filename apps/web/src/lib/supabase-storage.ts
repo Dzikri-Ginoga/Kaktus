@@ -31,20 +31,30 @@ export function getSupabaseObjectKey(reference: string) {
   return reference.slice(SUPABASE_REFERENCE_PREFIX.length);
 }
 
-export async function uploadMonitoringPhoto(file: File, workerId: string) {
+export async function uploadMonitoringPhotoBuffer(
+  bytes: Buffer,
+  mimeType: string,
+  workerId: string,
+  photoHash?: string,
+) {
   const bucket = getMonitoringBucket();
-  const bytes = Buffer.from(await file.arrayBuffer());
   const extension =
-    file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
-  const objectKey = `monitoring/${workerId}/${randomUUID()}.${extension}`;
+    mimeType === "image/jpeg" ? "jpg" : mimeType.split("/")[1] || "jpg";
+  const prefix = photoHash ? `sha-${photoHash}-` : "";
+  const objectKey = `monitoring/${workerId}/${prefix}${randomUUID()}.${extension}`;
   const { error } = await getSupabase()
     .storage.from(bucket)
     .upload(objectKey, bytes, {
-      contentType: file.type,
+      contentType: mimeType,
       upsert: false,
     });
   if (error) throw new Error(`Upload Supabase gagal: ${error.message}`);
   return `${SUPABASE_REFERENCE_PREFIX}${objectKey}`;
+}
+
+export async function uploadMonitoringPhoto(file: File, workerId: string) {
+  const bytes = Buffer.from(await file.arrayBuffer());
+  return uploadMonitoringPhotoBuffer(bytes, file.type, workerId);
 }
 
 export async function readMonitoringPhoto(reference: string) {

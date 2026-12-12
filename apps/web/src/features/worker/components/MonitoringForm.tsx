@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
   AlertTriangle,
   Camera,
   CheckCircle2,
   Loader2,
+  MapPin,
+  RefreshCw,
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +17,8 @@ import {
   validateRoomTokenAction,
 } from "@/features/worker/actions/worker-actions";
 import { QrScanner } from "@/features/worker/components/QrScanner";
+import { LiveCameraCapture } from "@/features/worker/components/LiveCameraCapture";
+import { haversineDistanceMeters } from "@/lib/geo";
 import {
   WORKER_STATUS_LABEL,
   workerStatusClass,
@@ -60,11 +64,21 @@ export function MonitoringForm({
   initialVia,
   initialValidation,
   allowManualToken = true,
+  cameraOnly = false,
+  geofenceEnabled = false,
+  cafeLatitude = null,
+  cafeLongitude = null,
+  geofenceRadiusMeters = 100,
 }: {
   initialToken?: string;
   initialVia?: "qr" | "manual";
   initialValidation?: Validation;
   allowManualToken?: boolean;
+  cameraOnly?: boolean;
+  geofenceEnabled?: boolean;
+  cafeLatitude?: number | null;
+  cafeLongitude?: number | null;
+  geofenceRadiusMeters?: number;
 }) {
   const [token, setToken] = useState(initialToken ?? "");
   const [via, setVia] = useState<"qr" | "manual">(initialVia ?? "manual");
@@ -86,6 +100,80 @@ export function MonitoringForm({
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
+
+  const geofenceActive =
+    geofenceEnabled && cafeLatitude !== null && cafeLongitude !== null;
+  const [gpsState, setGpsState] = useState<{
+    loading: boolean;
+    lat: number | null;
+    lng: number | null;
+    distanceMeters: number | null;
+    error: string | null;
+  }>({
+    loading: geofenceActive,
+    lat: null,
+    lng: null,
+    distanceMeters: null,
+    error: null,
+  });
+
+  const refreshLocation = useCallback(() => {
+    if (!geofenceActive || cafeLatitude === null || cafeLongitude === null) {
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsState({
+        loading: false,
+        lat: null,
+        lng: null,
+        distanceMeters: null,
+        error: "Browser tidak mendukung deteksi lokasi GPS.",
+      });
+      return;
+    }
+    setGpsState((prev) => ({ ...prev, loading: true, error: null }));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const dist = Math.round(
+          haversineDistanceMeters(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            cafeLatitude,
+            cafeLongitude,
+          ),
+        );
+        setGpsState({
+          loading: false,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          distanceMeters: dist,
+          error: null,
+        });
+      },
+      () => {
+        setGpsState({
+          loading: false,
+          lat: null,
+          lng: null,
+          distanceMeters: null,
+          error:
+            "Izin lokasi GPS ditolak atau tidak tersedia. Aktifkan GPS lalu coba lagi.",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }, [geofenceActive, cafeLatitude, cafeLongitude]);
+
+  useEffect(() => {
+    if (geofenceActive) {
+      refreshLocation();
+    }
+  }, [geofenceActive, refreshLocation]);
+
+  const withinGeofence =
+    !geofenceActive ||
+    (gpsState.distanceMeters !== null &&
+      gpsState.distanceMeters <= geofenceRadiusMeters);
 
   const handleToken = async (value: string, source: "qr" | "manual") => {
     setToken(value);
@@ -110,10 +198,21 @@ export function MonitoringForm({
       setTokenError("Validasi kode ruangan terlebih dahulu.");
       return;
     }
+    if (geofenceActive && !withinGeofence) {
+      setResult({
+        ok: false,
+        text:
+          gpsState.error ??
+          `Anda berada di luar radius Kaktus Coffee (${gpsState.distanceMeters ?? "?"} m, maksimal ${geofenceRadiusMeters} m).`,
+      });
+      return;
+    }
     if (!afterPhoto) {
       setResult({
         ok: false,
-        text: "Unggah foto kondisi ruangan setelah monitoring terlebih dahulu.",
+        text: cameraOnly
+          ? "Ambil foto kondisi ruangan langsung dari kamera terlebih dahulu."
+          : "Unggah foto kondisi ruangan setelah monitoring terlebih dahulu.",
       });
       return;
     }
@@ -122,6 +221,11 @@ export function MonitoringForm({
     data.set("roomToken", token);
     data.set("via", via);
     data.set("afterPhoto", afterPhoto);
+    data.set("photoSource", cameraOnly ? "camera" : "upload");
+    if (gpsState.lat !== null && gpsState.lng !== null) {
+      data.set("workerLat", String(gpsState.lat));
+      data.set("workerLng", String(gpsState.lng));
+    }
     startTransition(async () => {
       const response = await createMonitoringReportAction(data);
       if (!response.success) {
@@ -139,6 +243,43 @@ export function MonitoringForm({
 
   return (
     <form ref={formRef} action={submit} className="space-y-5">
+      {geofenceActive && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs ${
+            gpsState.loading
+              ? "border-kaktus-border bg-kaktus-surface-alt text-kaktus-muted"
+              : withinGeofence
+                ? "border-kaktus-green/30 bg-kaktus-green-dark text-kaktus-green"
+                : "border-kaktus-danger/30 bg-kaktus-danger-dark text-kaktus-danger"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {gpsState.loading ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <MapPin className="h-4 w-4 shrink-0" />
+            )}
+            <span>
+              {gpsState.loading
+                ? "Mendeteksi lokasi GPS..."
+                : gpsState.error
+                  ? gpsState.error
+                  : withinGeofence
+                    ? `Dalam area Kaktus Coffee (±${gpsState.distanceMeters} m dari kafe)`
+                    : `Di luar area Kaktus Coffee (±${gpsState.distanceMeters} m, batas maks. ${geofenceRadiusMeters} m)`}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={refreshLocation}
+            disabled={gpsState.loading}
+            className="inline-flex items-center gap-1 rounded-lg border border-current/25 px-2 py-1 text-[11px] font-medium hover:opacity-80 disabled:opacity-50"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Perbarui
+          </button>
+        </div>
+      )}
       <div className="space-y-3">
         <Label>QR atau kode ruangan *</Label>
         {token ? (
@@ -205,25 +346,37 @@ export function MonitoringForm({
       ))}
       <div className="space-y-2">
         <Label>Foto kondisi ruangan setelah monitoring *</Label>
-        <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-muted hover:text-kaktus-text">
-          <Upload className="h-4 w-4 shrink-0" />
-          <span className="truncate">
-            {afterPhoto
-              ? `Terpilih: ${afterPhoto.name}`
-              : "Unggah foto kondisi akhir ruangan"}
-          </span>
-          <Input
-            className="hidden"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="environment"
-            onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
-          />
-        </label>
-        <p className="text-[11px] text-kaktus-muted">
-          Foto kondisi akhir ruangan akan otomatis dinilai oleh AI kebersihan
-          ruangan.
-        </p>
+        {cameraOnly ? (
+          <>
+            <LiveCameraCapture file={afterPhoto} onCapture={setAfterPhoto} />
+            <p className="text-[11px] text-kaktus-muted">
+              Mode kamera langsung aktif (anti-galeri). Foto akan otomatis
+              dinilai oleh AI kebersihan ruangan.
+            </p>
+          </>
+        ) : (
+          <>
+            <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-muted hover:text-kaktus-text">
+              <Upload className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                {afterPhoto
+                  ? `Terpilih: ${afterPhoto.name}`
+                  : "Unggah foto kondisi akhir ruangan"}
+              </span>
+              <Input
+                className="hidden"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <p className="text-[11px] text-kaktus-muted">
+              Foto kondisi akhir ruangan akan otomatis dinilai oleh AI
+              kebersihan ruangan.
+            </p>
+          </>
+        )}
       </div>
       <div className="space-y-2">
         <Label htmlFor="notes">Catatan</Label>
@@ -242,7 +395,11 @@ export function MonitoringForm({
           {result.text}
         </p>
       )}
-      <Button type="submit" className="w-full" disabled={pending || !roomName}>
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={pending || !roomName || (geofenceActive && !withinGeofence)}
+      >
         {pending ? (
           "Menyimpan laporan..."
         ) : (

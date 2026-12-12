@@ -274,7 +274,7 @@ export async function AdminRecordsPage({
             shiftsCount: w._count.shifts,
             reportsCount: w._count.reports,
           }))}
-          initialAllowManualToken={featureSettings.allowManualToken}
+          initialSettings={featureSettings}
         />
       </div>
     );
@@ -413,6 +413,11 @@ export async function AdminRecordsPage({
               </td>
               <td className="py-3">
                 <StatusBadge status={r.validationStatus} />
+                {r.validationReason && (
+                  <p className="mt-1 max-w-[200px] text-[11px] leading-snug text-kaktus-muted">
+                    {r.validationReason}
+                  </p>
+                )}
               </td>
               <td className="py-3">
                 {r.beforePhotoUrl && r.afterPhotoUrl ? (
