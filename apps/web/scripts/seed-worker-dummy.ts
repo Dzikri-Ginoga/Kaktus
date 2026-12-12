@@ -119,8 +119,19 @@ function seedPhone(index: number) {
   return `0899000000${String(index).padStart(2, "0")}`;
 }
 
+const SEED_WORKER_NAMES = [
+  "Nadia Putri",
+  "Fajar Nugroho",
+  "Tari Kusuma",
+  "Bagas Saputra",
+  "Larasati Dewi",
+  "Hendra Wijaya",
+];
+
 function seedName(index: number) {
-  return `${SEED_NAME_PREFIX} Worker ${String(index).padStart(2, "0")}`;
+  return (
+    SEED_WORKER_NAMES[index - 1] ?? `Worker ${String(index).padStart(2, "0")}`
+  );
 }
 
 const SLOTS = [
@@ -371,6 +382,11 @@ async function applySeed(db: PrismaClient, plan: PlannedWorker[]) {
             },
           });
           created.users += 1;
+        } else if (user.name !== worker.name) {
+          user = await tx.user.update({
+            where: { id: user.id },
+            data: { name: worker.name },
+          });
         }
 
         for (const shift of worker.shifts) {
@@ -460,7 +476,6 @@ async function resetSeed(db: PrismaClient) {
   const users = await db.user.findMany({
     where: {
       email: { startsWith: "seed-worker-", endsWith: `@${SEED_EMAIL_DOMAIN}` },
-      name: { startsWith: SEED_NAME_PREFIX },
     },
     select: { id: true, email: true },
   });
