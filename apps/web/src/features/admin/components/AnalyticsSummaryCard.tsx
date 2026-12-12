@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Clock, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { AnalyticsMonthPicker } from "@/features/admin/components/AnalyticsMonthPicker";
 import {
   generateMonthlyAnalyticsSummaryAction,
@@ -36,6 +37,7 @@ export function AnalyticsSummaryCard({
 }: AnalyticsSummaryCardProps) {
   const [error, setError] = useState<string | null>(null);
   const [lastModel, setLastModel] = useState<string | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [isGenerating, startGenerate] = useTransition();
   const [isResetting, startReset] = useTransition();
 
@@ -59,6 +61,7 @@ export function AnalyticsSummaryCard({
     setLastModel(null);
     startReset(async () => {
       const res = await resetMonthlyAnalyticsSummaryAction(period);
+      setConfirmResetOpen(false);
       if (!res.success) {
         setError(res.error);
       }
@@ -94,7 +97,7 @@ export function AnalyticsSummaryCard({
               size="sm"
               variant="secondary"
               disabled={isBusy}
-              onClick={handleReset}
+              onClick={() => setConfirmResetOpen(true)}
               title="Kosongkan cache ringkasan untuk periode ini"
             >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
@@ -157,6 +160,16 @@ export function AnalyticsSummaryCard({
 
         {error && <p className="mt-3 text-xs text-kaktus-danger">{error}</p>}
       </CardContent>
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Reset Ringkasan AI?"
+        description={`Cache ringkasan AI untuk periode ${periodLabel} (${period}) akan dihapus dan perlu di-generate ulang jika dibutuhkan.`}
+        confirmLabel="Ya, Reset Ringkasan"
+        variant="danger"
+        loading={isResetting}
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={handleReset}
+      />
     </Card>
   );
 }

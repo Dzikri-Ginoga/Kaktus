@@ -4,26 +4,29 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { BookingStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { updateBookingStatusAction } from "@/features/admin/actions/admin-actions";
 
 export function BookingQuickAction({
   bookingId,
   status,
   invoiceNumber,
-  isPaid = false,
+  hasPaid = false,
 }: {
   bookingId: string;
   status: BookingStatus;
   invoiceNumber?: string | null;
-  isPaid?: boolean;
+  hasPaid?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
-  const act = (next: "CONFIRMED" | "COMPLETED" | "CANCELLED") => {
+  const act = (next: "COMPLETED" | "CANCELLED") => {
     setError(null);
     startTransition(async () => {
       const res = await updateBookingStatusAction({ bookingId, status: next });
+      setConfirmCancelOpen(false);
       if (!res.success) setError(res.error);
     });
   };
@@ -37,20 +40,6 @@ export function BookingQuickAction({
         >
           Detail
         </Link>
-        {status === BookingStatus.HOLD && (
-          <Button
-            size="sm"
-            disabled={pending || !isPaid}
-            title={
-              isPaid
-                ? "Konfirmasi reservasi"
-                : "Catat pelunasan di halaman Detail terlebih dahulu"
-            }
-            onClick={() => act("CONFIRMED")}
-          >
-            Konfirmasi
-          </Button>
-        )}
         {status === BookingStatus.CONFIRMED && (
           <Button size="sm" disabled={pending} onClick={() => act("COMPLETED")}>
             Selesai
@@ -61,8 +50,13 @@ export function BookingQuickAction({
           <Button
             size="sm"
             variant="danger"
-            disabled={pending}
-            onClick={() => act("CANCELLED")}
+            disabled={pending || hasPaid}
+            title={
+              hasPaid
+                ? "Booking sudah memiliki pembayaran. Proses pembatalan/refund melalui halaman Detail."
+                : "Batalkan reservasi"
+            }
+            onClick={() => setConfirmCancelOpen(true)}
           >
             Batal
           </Button>
@@ -74,6 +68,17 @@ export function BookingQuickAction({
         )}
       </div>
       {error && <span className="text-[11px] text-kaktus-danger">{error}</span>}
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        title="Batalkan Reservasi?"
+        description="Slot ruangan akan dilepas dan reservasi akan berstatus CANCELLED. Lanjutkan?"
+        confirmLabel="Ya, Batalkan"
+        variant="danger"
+        loading={pending}
+        onCancel={() => setConfirmCancelOpen(false)}
+        onConfirm={() => act("CANCELLED")}
+      />
     </div>
   );
 }

@@ -114,14 +114,21 @@ export async function getAdminDashboardData() {
     activeMembers,
     shifts,
     rooms: roomsWithStatus,
-    recentBookings: recentBookings.map((booking) => ({
-      ...booking,
-      status: getEffectiveBookingStatus(
-        booking.status,
-        booking.holdExpiresAt,
-        now,
-      ),
-    })),
+    recentBookings: recentBookings.map((booking) => {
+      const hasPaid =
+        booking.paidTotal > 0 ||
+        booking.payments.some((p) => p.status === "PAID");
+      return {
+        ...booking,
+        hasPaid,
+        status: getEffectiveBookingStatus(
+          booking.status,
+          booking.holdExpiresAt,
+          now,
+          hasPaid,
+        ),
+      };
+    }),
     urgentHolds,
     overdueReports,
     occupancy,
@@ -181,14 +188,21 @@ export async function getAdminBookings(
       payments: { orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
-  return bookings.map((booking) => ({
-    ...booking,
-    status: getEffectiveBookingStatus(
-      booking.status,
-      booking.holdExpiresAt,
-      now,
-    ),
-  }));
+  return bookings.map((booking) => {
+    const hasPaid =
+      booking.paidTotal > 0 ||
+      booking.payments.some((p) => p.status === "PAID");
+    return {
+      ...booking,
+      hasPaid,
+      status: getEffectiveBookingStatus(
+        booking.status,
+        booking.holdExpiresAt,
+        now,
+        hasPaid,
+      ),
+    };
+  });
 }
 
 export async function getAdminBookingDetail(id: string) {
@@ -525,8 +539,10 @@ export async function getAdminAnalytics(requestedPeriod?: string) {
         select: {
           createdAt: true,
           total: true,
+          paidTotal: true,
           status: true,
           holdExpiresAt: true,
+          payments: { select: { status: true } },
         },
       }),
       db.analyticsSummary.findUnique({ where: { month: period } }),
@@ -542,14 +558,21 @@ export async function getAdminAnalytics(requestedPeriod?: string) {
     revenue: revenue._sum.amount ?? 0,
     members,
     roomCount,
-    recentBookings: recentBookings.map((booking) => ({
-      ...booking,
-      status: getEffectiveBookingStatus(
-        booking.status,
-        booking.holdExpiresAt,
-        now,
-      ),
-    })),
+    recentBookings: recentBookings.map((booking) => {
+      const hasPaid =
+        booking.paidTotal > 0 ||
+        booking.payments.some((p) => p.status === "PAID");
+      return {
+        ...booking,
+        hasPaid,
+        status: getEffectiveBookingStatus(
+          booking.status,
+          booking.holdExpiresAt,
+          now,
+          hasPaid,
+        ),
+      };
+    }),
   };
 }
 

@@ -10,8 +10,10 @@ export function getEffectiveBookingStatus(
   status: BookingStatus,
   holdExpiresAt: Date | null,
   now: Date = new Date(),
+  hasPaid: boolean = false,
 ): BookingStatus {
   if (
+    !hasPaid &&
     status === BookingStatus.HOLD &&
     holdExpiresAt &&
     holdExpiresAt.getTime() <= now.getTime()
@@ -85,6 +87,12 @@ export async function expireDueHolds(limit = 500): Promise<number> {
         SELECT id FROM "Booking"
         WHERE status = 'HOLD'::"BookingStatus"
           AND "holdExpiresAt" < NOW()
+          AND "paidTotal" <= 0
+          AND NOT EXISTS (
+            SELECT 1 FROM "Payment" p
+            WHERE p."bookingId" = "Booking".id
+              AND p.status = 'PAID'::"PaymentStatus"
+          )
         ORDER BY "holdExpiresAt" ASC
         LIMIT ${limit}
       )
@@ -104,6 +112,12 @@ export async function expireBookingIfDue(bookingId: string): Promise<boolean> {
       WHERE id = ${bookingId}
         AND status = 'HOLD'::"BookingStatus"
         AND "holdExpiresAt" < NOW()
+        AND "paidTotal" <= 0
+        AND NOT EXISTS (
+          SELECT 1 FROM "Payment" p
+          WHERE p."bookingId" = "Booking".id
+            AND p.status = 'PAID'::"PaymentStatus"
+        )
       RETURNING id
     `;
     const ids = expired.map((row) => row.id);
@@ -124,6 +138,12 @@ export async function releaseExpiredHoldsForSlot(
     SET status = 'EXPIRED'::"BookingStatus", "updatedAt" = NOW()
     WHERE b.status = 'HOLD'::"BookingStatus"
       AND b."holdExpiresAt" < NOW()
+      AND b."paidTotal" <= 0
+      AND NOT EXISTS (
+        SELECT 1 FROM "Payment" p
+        WHERE p."bookingId" = b.id
+          AND p.status = 'PAID'::"PaymentStatus"
+      )
       AND EXISTS (
         SELECT 1 FROM "BookingRoom" br
         WHERE br."bookingId" = b.id

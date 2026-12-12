@@ -2,54 +2,40 @@
 
 import { AuthError } from "next-auth";
 import { signIn, signOut, auth } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { Role } from "@prisma/client";
+import {
+  authenticateWithRole,
+  GENERIC_LOGIN_ERROR,
+  type LoginResult,
+} from "@/features/auth/services/login-service";
 
-export type LoginResult =
-  { success: true; role: Role } | { success: false; error: string };
+export type { LoginResult };
 
 export async function loginAction(input: {
   identifier: string;
   password: string;
+  expectedRole?: Role;
 }): Promise<LoginResult> {
   try {
-    const identifier = input.identifier.trim();
-    const isEmail = identifier.includes("@");
-    await signIn("credentials", {
-      identifier,
+    return await authenticateWithRole({
+      identifier: input.identifier,
       password: input.password,
-      redirect: false,
-    });
-    const user = await db.user.findFirst({
-      where: {
-        OR: isEmail
-          ? [
-              {
-                email: {
-                  equals: identifier.toLowerCase(),
-                  mode: "insensitive",
-                },
-              },
-            ]
-          : [{ phone: identifier }],
-        isActive: true,
+      expectedRole: input.expectedRole,
+      signInFn: async (identifier, password) => {
+        await signIn("credentials", {
+          identifier,
+          password,
+          redirect: false,
+        });
       },
-      select: { role: true },
     });
-    if (!user) {
-      return {
-        success: false,
-        error: "Nomor WhatsApp / email atau kata sandi salah.",
-      };
-    }
-    return { success: true, role: user.role };
   } catch (error) {
     if (error instanceof AuthError) {
       return {
         success: false,
         error:
           error.type === "CredentialsSignin"
-            ? "Nomor WhatsApp / email atau kata sandi salah."
+            ? GENERIC_LOGIN_ERROR
             : "Gagal masuk. Silakan coba lagi.",
       };
     }

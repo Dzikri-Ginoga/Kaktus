@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import {
   extendBookingHoldAction,
   recordBookingPaymentAction,
@@ -237,6 +238,7 @@ export function AdminBookingDetailClient({
 
   // Refund state
   const [refundReason, setRefundReason] = useState<string>("");
+  const [confirmRefundOpen, setConfirmRefundOpen] = useState(false);
 
   const isHold = booking.status === BookingStatus.HOLD;
   const isConfirmed = booking.status === BookingStatus.CONFIRMED;
@@ -244,6 +246,8 @@ export function AdminBookingDetailClient({
     booking.status === BookingStatus.EXPIRED ||
     booking.status === BookingStatus.CANCELLED ||
     booking.status === BookingStatus.COMPLETED;
+  const hasPaid =
+    booking.paidTotal > 0 || booking.payments.some((p) => p.status === "PAID");
 
   const hMinusOneCheck = useMemo(
     () => canModifyOrRefundConfirmedBooking(new Date(booking.startsAt)),
@@ -251,7 +255,8 @@ export function AdminBookingDetailClient({
   );
 
   const canEdit = !isTerminal && (!isConfirmed || hMinusOneCheck.allowed);
-  const canRefund = isConfirmed && hMinusOneCheck.allowed;
+  const canRefund =
+    (isConfirmed && hMinusOneCheck.allowed) || (isHold && hasPaid);
 
   const selectedRooms = useMemo(
     () => rooms.filter((r) => selectedRoomIds.includes(r.id)),
@@ -450,14 +455,14 @@ export function AdminBookingDetailClient({
     });
   };
 
-  const handleRefund = (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeRefund = () => {
     setFeedback(null);
     startTransition(async () => {
       const res = await refundConfirmedBookingAction({
         bookingId: booking.id,
         reason: refundReason,
       });
+      setConfirmRefundOpen(false);
       if (!res.success) {
         setFeedback({ type: "err", text: res.error });
         return;
@@ -468,6 +473,11 @@ export function AdminBookingDetailClient({
       });
       router.refresh();
     });
+  };
+
+  const handleRefund = (e: React.FormEvent) => {
+    e.preventDefault();
+    setConfirmRefundOpen(true);
   };
 
   return (
@@ -509,6 +519,15 @@ export function AdminBookingDetailClient({
           Kirim Rincian Terbaru via WhatsApp
         </a>
       </div>
+
+      {isHold && hasPaid && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+          Booking HOLD ini sudah memiliki pembayaran tercatat. HOLD tidak akan
+          kedaluwarsa otomatis — silakan segera{" "}
+          <span className="font-semibold">Konfirmasi</span> (jika sudah lunas)
+          atau proses <span className="font-semibold">Refund</span> di bawah.
+        </div>
+      )}
 
       {feedback && (
         <div
@@ -1046,11 +1065,15 @@ export function AdminBookingDetailClient({
         </CardContent>
       </Card>
 
-      {/* Pembatalan & Refund H-1 */}
-      {isConfirmed && (
+      {/* Pembatalan & Refund */}
+      {(isConfirmed || (isHold && hasPaid)) && (
         <Card>
           <CardHeader>
-            <CardTitle>Pembatalan & Refund Penuh (Batas H-1)</CardTitle>
+            <CardTitle>
+              {isConfirmed
+                ? "Pembatalan & Refund Penuh (Batas H-1)"
+                : "Pembatalan & Refund Pembayaran (HOLD)"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             {canRefund ? (
@@ -1074,6 +1097,17 @@ export function AdminBookingDetailClient({
           </CardContent>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={confirmRefundOpen}
+        title="Konfirmasi Pembatalan & Refund?"
+        description={`Reservasi ${booking.code} akan dibatalkan, slot ruangan dilepas, poin member (jika ada) ditarik kembali, dan refund penuh sebesar ${formatRupiah(booking.paidTotal > 0 ? booking.paidTotal : booking.total)} akan dicatat.`}
+        confirmLabel="Ya, Catat Refund"
+        variant="danger"
+        loading={pending}
+        onCancel={() => setConfirmRefundOpen(false)}
+        onConfirm={executeRefund}
+      />
 
       {/* Riwayat Perubahan */}
       <Card>

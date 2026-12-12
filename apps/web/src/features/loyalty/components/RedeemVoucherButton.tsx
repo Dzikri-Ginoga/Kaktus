@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { redeemVoucherAction } from "@/features/loyalty/actions/redeem-voucher";
 
 interface RedeemVoucherButtonProps {
@@ -21,6 +22,7 @@ export function RedeemVoucherButton({
 }: RedeemVoucherButtonProps) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
@@ -31,6 +33,7 @@ export function RedeemVoucherButton({
     setFeedback(null);
 
     const res = await redeemVoucherAction(tierId);
+    setConfirmOpen(false);
     if (!res.success) {
       setFeedback({ type: "error", text: res.error });
       setIsLoading(false);
@@ -53,7 +56,7 @@ export function RedeemVoucherButton({
         size="sm"
         className="w-full"
         disabled={disabled || isLoading}
-        onClick={handleRedeem}
+        onClick={() => setConfirmOpen(true)}
       >
         {isLoading ? (
           <>
@@ -78,6 +81,16 @@ export function RedeemVoucherButton({
           {feedback.text}
         </p>
       )}
+      <ConfirmDialog
+        open={confirmOpen}
+        title={`Tukar ${pointCost} Poin?`}
+        description={`Anda akan menukar ${pointCost} poin untuk mendapatkan voucher "${tierName}" (berlaku 30 hari). Poin yang sudah ditukar tidak dapat dikembalikan.`}
+        confirmLabel="Ya, Tukar Poin"
+        variant="primary"
+        loading={isLoading}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={handleRedeem}
+      />
     </div>
   );
 }

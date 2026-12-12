@@ -8,7 +8,6 @@ import {
   BookingStatus,
   FnbServiceMode,
   PaymentStatus,
-  PointReason,
   Role,
 } from "@prisma/client";
 import { z } from "zod";
@@ -16,17 +15,12 @@ import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
 import { isOverlapError } from "@/lib/prisma-errors";
 import { validateRoomCombination } from "@/lib/room-rules";
 import { calculateBookingTotals } from "@/lib/booking-pricing";
-import {
-  canModifyOrRefundConfirmedBooking,
-  PAYMENT_METHODS,
-} from "@/lib/booking-policy";
-import {
-  expireBookingIfDue,
-  releaseExpiredHoldsForSlot,
-} from "@/features/booking/services/hold-expiry";
+import { PAYMENT_METHODS } from "@/lib/booking-policy";
+import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { reviewVoucherRecommendation } from "@/features/admin/services/voucher-review";
+import { updateBookingStatusService } from "@/features/admin/services/booking-status-service";
 
 const statusSchema = z.object({
   bookingId: z.string().min(1),
@@ -169,226 +163,10 @@ export async function updateBookingStatusAction(input: {
     };
 
   try {
-    if (parsed.data.status === "CONFIRMED") {
-      const expired = await expireBookingIfDue(parsed.data.bookingId);
-      if (expired)
-        throw new Error(
-          "Waktu HOLD sudah berakhir dan tidak dapat dikonfirmasi.",
-        );
-    }
-    await db.$transaction(async (tx) => {
-      const booking = await tx.booking.findUnique({
-        where: { id: parsed.data.bookingId },
-        include: {
-          payments: { orderBy: { createdAt: "desc" }, take: 1 },
-          points: true,
-          redemption: true,
-        },
-      });
-      if (!booking) throw new Error("Reservasi tidak ditemukan.");
-      if (booking.status === BookingStatus.EXPIRED)
-        throw new Error(
-          "Waktu HOLD sudah berakhir dan tidak dapat dikonfirmasi.",
-        );
-      if (
-        booking.status !== BookingStatus.HOLD &&
-        booking.status !== BookingStatus.CONFIRMED &&
-        booking.status !== BookingStatus.COMPLETED
-      )
-        throw new Error("Status reservasi tidak dapat diubah.");
-      if (
-        parsed.data.status === "CONFIRMED" &&
-        booking.status !== BookingStatus.HOLD
-      )
-        throw new Error("Hanya reservasi HOLD yang dapat dikonfirmasi.");
-      if (
-        parsed.data.status === "CONFIRMED" &&
-        booking.paidTotal < booking.total
-      ) {
-        throw new Error(
-          "Reservasi belum lunas. Catat pelunasan pembayaran terlebih dahulu sebelum konfirmasi.",
-        );
-      }
-      if (
-        parsed.data.status === "CANCELLED" &&
-        booking.status === BookingStatus.CONFIRMED
-      ) {
-        const hMinusOne = canModifyOrRefundConfirmedBooking(booking.startsAt);
-        if (!hMinusOne.allowed) {
-          throw new Error(hMinusOne.reason);
-        }
-      }
-      if (
-        parsed.data.status === "COMPLETED" &&
-        booking.status !== BookingStatus.CONFIRMED
-      )
-        throw new Error("Hanya reservasi CONFIRMED yang dapat diselesaikan.");
-
-      const wasPaid =
-        booking.paidTotal > 0 ||
-        booking.payments[0]?.status === PaymentStatus.PAID;
-
-      await tx.booking.update({
-        where: { id: booking.id },
-        data: {
-          status: parsed.data.status,
-          ...(parsed.data.status === "CONFIRMED"
-            ? { confirmedById: adminId }
-            : {}),
-          ...(parsed.data.status === "CANCELLED" && wasPaid
-            ? {
-                refundedAt: new Date(),
-                refundAmount: booking.paidTotal || booking.total,
-                refundReason: "Dibatalkan oleh admin",
-              }
-            : {}),
-        },
-      });
-
-      if (parsed.data.status === "CONFIRMED" && booking.payments[0]) {
-        await tx.payment.update({
-          where: { id: booking.payments[0].id },
-          data: {
-            status: PaymentStatus.PAID,
-            paidAt: booking.payments[0].paidAt ?? new Date(),
-            confirmedById: adminId,
-          },
-        });
-      }
-
-      // Pemberian poin member dilakukan saat lunas (CONFIRMED), bukan COMPLETED
-      if (parsed.data.status === "CONFIRMED" && booking.userId) {
-        const existingPositivePoints = booking.points.some((p) => p.delta > 0);
-        if (!existingPositivePoints) {
-          const pointsSetting = await tx.systemSetting.findUnique({
-            where: { key: "points_multiplier_idr" },
-            select: { value: true },
-          });
-          const multiplier =
-            parseInt(pointsSetting?.value ?? "1000", 10) || 1000;
-          const pointsEarned = Math.floor(booking.total / multiplier);
-
-          if (pointsEarned > 0) {
-            await tx.pointLedger.create({
-              data: {
-                userId: booking.userId,
-                bookingId: booking.id,
-                delta: pointsEarned,
-                reason: PointReason.BOOKING_CONFIRMED,
-                note: `Poin reward pelunasan reservasi ${booking.code}`,
-              },
-            });
-          }
-        }
-      }
-
-      if (parsed.data.status === "CANCELLED") {
-        // Deaktifkan ruangan yang dipesan
-        await tx.bookingRoom.updateMany({
-          where: { bookingId: booking.id },
-          data: { isActive: false },
-        });
-
-        // Reversal poin jika ada
-        if (booking.userId && booking.points.length > 0) {
-          const totalPointsEarned = booking.points
-            .filter((p) => p.delta > 0)
-            .reduce((sum, p) => sum + p.delta, 0);
-
-          if (totalPointsEarned > 0) {
-            await tx.pointLedger.create({
-              data: {
-                userId: booking.userId,
-                bookingId: booking.id,
-                delta: -totalPointsEarned,
-                reason: "ADJUSTMENT",
-                note: `Pembatalan reservasi ${booking.code}`,
-              },
-            });
-          }
-        }
-
-        // Reaktivasi voucher jika ada dan lepas tautan agar bisa dipakai ulang pada booking baru
-        if (booking.redemptionId) {
-          const existingRedemption = await tx.voucherRedemption.findUnique({
-            where: { id: booking.redemptionId },
-            select: { id: true, expiresAt: true },
-          });
-
-          await tx.booking.update({
-            where: { id: booking.id },
-            data: { redemptionId: null },
-          });
-
-          if (existingRedemption) {
-            const isExpired =
-              existingRedemption.expiresAt !== null &&
-              existingRedemption.expiresAt.getTime() <= Date.now();
-            await tx.voucherRedemption.update({
-              where: { id: existingRedemption.id },
-              data: {
-                status: isExpired ? "EXPIRED" : "ACTIVE",
-                usedAt: null,
-              },
-            });
-          }
-
-          // Reversal poin dari voucher redemption
-          if (booking.userId) {
-            const voucherPoints = booking.points
-              .filter(
-                (p) => p.redemptionId === booking.redemptionId && p.delta < 0,
-              )
-              .reduce((sum, p) => sum + p.delta, 0);
-
-            if (voucherPoints !== 0) {
-              await tx.pointLedger.create({
-                data: {
-                  userId: booking.userId,
-                  redemptionId: booking.redemptionId,
-                  delta: -voucherPoints,
-                  reason: "ADJUSTMENT",
-                  note: `Pembatalan penggunaan voucher pada reservasi ${booking.code}`,
-                },
-              });
-            }
-          }
-        }
-
-        // Update payment status ke REFUNDED jika sudah dibayar, atau FAILED jika masih PENDING
-        if (booking.payments[0]) {
-          if (booking.payments[0].status === PaymentStatus.PAID) {
-            await tx.payment.update({
-              where: { id: booking.payments[0].id },
-              data: { status: PaymentStatus.REFUNDED },
-            });
-          } else if (booking.payments[0].status === PaymentStatus.PENDING) {
-            await tx.payment.update({
-              where: { id: booking.payments[0].id },
-              data: { status: PaymentStatus.FAILED },
-            });
-          }
-        }
-      }
-
-      await tx.bookingEvent.create({
-        data: {
-          bookingId: booking.id,
-          actorId: adminId,
-          type:
-            parsed.data.status === "CONFIRMED"
-              ? BookingEventType.CONFIRMED
-              : parsed.data.status === "CANCELLED"
-                ? BookingEventType.CANCELLED
-                : BookingEventType.COMPLETED,
-          note:
-            parsed.data.status === "CONFIRMED"
-              ? "Pembayaran dikonfirmasi admin"
-              : parsed.data.status === "CANCELLED"
-                ? "Reservasi dibatalkan admin"
-                : "Reservasi telah diselesaikan",
-        },
-      });
+    await updateBookingStatusService({
+      bookingId: parsed.data.bookingId,
+      status: parsed.data.status,
+      adminId,
     });
     revalidatePath("/admin");
     revalidatePath("/admin/reservasi");
@@ -704,7 +482,7 @@ export async function updateSystemSettingAction(input: {
 const saleSchema = z.object({
   customerName: z.string().trim().max(100).optional(),
   customerPhone: z.string().trim().max(20).optional(),
-  paymentMethod: z.enum(["CASH", "QRIS", "TRANSFER"]),
+  paymentMethod: z.enum(["CASH", "DEBIT", "QRIS", "TRANSFER"]),
   items: z
     .array(
       z.object({
