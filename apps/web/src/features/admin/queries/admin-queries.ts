@@ -302,8 +302,13 @@ export async function getAdminMonitoringReports(month?: string) {
 
   return db.monitoringReport.findMany({
     where: createdAtFilter ? { createdAt: createdAtFilter } : undefined,
-    take: isValidMonth ? 250 : 100,
-    orderBy: { createdAt: "desc" },
+    take: isValidMonth ? 500 : 100,
+    orderBy: [
+      { createdAt: "desc" },
+      { worker: { name: "asc" } },
+      { notes: "asc" },
+      { id: "asc" },
+    ],
     include: {
       worker: { select: { name: true } },
       room: { select: { name: true } },
