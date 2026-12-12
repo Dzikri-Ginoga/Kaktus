@@ -675,3 +675,33 @@ export async function generateMonthlyAnalyticsSummaryAction(month: string) {
     };
   }
 }
+
+export async function resetMonthlyAnalyticsSummaryAction(month: string) {
+  await requireAdmin();
+  const parsed = z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format periode harus YYYY-MM.")
+    .safeParse(month);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Periode tidak valid.",
+    };
+  }
+
+  try {
+    await db.analyticsSummary.deleteMany({
+      where: { month: parsed.data },
+    });
+    revalidatePath("/admin/analytics");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal mereset ringkasan bulanan.",
+    };
+  }
+}
