@@ -566,13 +566,52 @@ export type AdminWorkerRow = Awaited<
   ReturnType<typeof getAdminWorkers>
 >[number];
 
-export async function getWorkerFeatureSettings() {
-  const setting = await db.systemSetting.findUnique({
-    where: { key: "worker_allow_manual_token" },
-    select: { value: true },
+export type WorkerFeatureSettings = {
+  allowManualToken: boolean;
+  cameraOnly: boolean;
+  geofenceEnabled: boolean;
+  cafeLatitude: number | null;
+  cafeLongitude: number | null;
+  geofenceRadiusMeters: number;
+};
+
+const WORKER_SETTING_KEYS = [
+  "worker_allow_manual_token",
+  "worker_camera_only",
+  "worker_geofence_enabled",
+  "cafe_latitude",
+  "cafe_longitude",
+  "cafe_geofence_radius_meters",
+] as const;
+
+export async function getWorkerFeatureSettings(): Promise<WorkerFeatureSettings> {
+  const rows = await db.systemSetting.findMany({
+    where: { key: { in: [...WORKER_SETTING_KEYS] } },
+    select: { key: true, value: true },
   });
+  const map = new Map(rows.map((r) => [r.key, r.value]));
+  const rawLat = map.get("cafe_latitude");
+  const rawLng = map.get("cafe_longitude");
+  const parsedLat =
+    rawLat !== undefined && rawLat !== "" ? Number(rawLat) : null;
+  const parsedLng =
+    rawLng !== undefined && rawLng !== "" ? Number(rawLng) : null;
+  const parsedRadius = Number(map.get("cafe_geofence_radius_meters") ?? "100");
+
   return {
-    allowManualToken: setting?.value !== "false",
+    allowManualToken: map.get("worker_allow_manual_token") !== "false",
+    cameraOnly: map.get("worker_camera_only") === "true",
+    geofenceEnabled: map.get("worker_geofence_enabled") === "true",
+    cafeLatitude:
+      parsedLat !== null && Number.isFinite(parsedLat) ? parsedLat : null,
+    cafeLongitude:
+      parsedLng !== null && Number.isFinite(parsedLng) ? parsedLng : null,
+    geofenceRadiusMeters:
+      Number.isFinite(parsedRadius) &&
+      parsedRadius >= 20 &&
+      parsedRadius <= 5000
+        ? Math.round(parsedRadius)
+        : 100,
   };
 }
 
