@@ -20,15 +20,47 @@ export default async function AdminBookingDetailPage({
     notFound();
   }
 
+  const oldRoomMap = new Map(booking.rooms.map((r) => [r.roomId, r]));
   const bookableRooms = resources.rooms
-    .filter((r) => r.isActive && r.isBookable)
+    .filter((r) => (r.isActive && r.isBookable) || oldRoomMap.has(r.id))
     .map((r) => ({
       id: r.id,
       slug: r.slug,
-      name: r.name,
-      hourlyRate: r.hourlyRate,
+      name: r.isActive ? r.name : `${r.name} (Nonaktif)`,
+      hourlyRate: oldRoomMap.get(r.id)?.hourlyRate ?? r.hourlyRate,
       capacity: r.maxGuestCount ?? r.capacity,
     }));
+
+  const oldAddonMap = new Map(booking.addons.map((a) => [a.addonId, a]));
+  const availableAddons = resources.addons
+    .filter((a) => a.isActive || oldAddonMap.has(a.id))
+    .map((a) => ({
+      id: a.id,
+      name: a.isActive ? a.name : `${a.name} (Nonaktif)`,
+      price: oldAddonMap.get(a.id)?.unitPrice ?? a.price,
+    }));
+
+  const oldPkgMap = new Map(
+    booking.fnbItems
+      .filter((f) => Boolean(f.fnbPackageId))
+      .map((f) => [f.fnbPackageId!, f]),
+  );
+  const fnbPkgList = [...resources.fnbPackages];
+  for (const item of booking.fnbItems) {
+    if (
+      item.fnbPackage &&
+      !fnbPkgList.some((p) => p.id === item.fnbPackageId)
+    ) {
+      fnbPkgList.push(item.fnbPackage);
+    }
+  }
+  const availableFnbPackages = fnbPkgList.map((p) => ({
+    id: p.id,
+    name: p.isActive ? p.name : `${p.name} (Nonaktif)`,
+    pricePerPerson: oldPkgMap.get(p.id)?.unitPrice ?? p.pricePerPerson,
+    description: p.description,
+    menuNotes: p.menuNotes,
+  }));
 
   return (
     <AdminBookingDetailClient
@@ -89,6 +121,9 @@ export default async function AdminBookingDetailPage({
           amount: p.amount,
           method: p.method,
           status: p.status,
+          isReversal: p.isReversal,
+          reversedPaymentId: p.reversedPaymentId,
+          note: p.note,
           paidAt: p.paidAt ? p.paidAt.toISOString() : null,
         })),
         events: booking.events.map((e) => ({
@@ -100,16 +135,8 @@ export default async function AdminBookingDetailPage({
         })),
       }}
       rooms={bookableRooms}
-      addons={resources.addons
-        .filter((a) => a.isActive)
-        .map((a) => ({ id: a.id, name: a.name, price: a.price }))}
-      fnbPackages={resources.fnbPackages.map((p) => ({
-        id: p.id,
-        name: p.name,
-        pricePerPerson: p.pricePerPerson,
-        description: p.description,
-        menuNotes: p.menuNotes,
-      }))}
+      addons={availableAddons}
+      fnbPackages={availableFnbPackages}
     />
   );
 }

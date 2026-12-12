@@ -347,6 +347,7 @@ export async function createBookingAction(
           rooms: {
             create: rooms.map((room) => ({
               roomId: room.id,
+              hourlyRate: room.hourlyRate,
               startsAt,
               endsAt,
               isActive: true,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
+import { PaginationNav } from "@/components/shared/PaginationNav";
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { formatRupiah } from "@/lib/money";
 import {
@@ -29,6 +30,8 @@ import {
 import { AnalyticsSummaryCard } from "@/features/admin/components/AnalyticsSummaryCard";
 import { ShiftCalendar } from "@/features/admin/components/ShiftCalendar";
 import { ShiftDeleteAction } from "@/features/admin/components/ShiftDeleteAction";
+import { ShiftEditButton } from "@/features/admin/components/ShiftEditButton";
+import { RoomAndAddonCrudPanel } from "@/features/admin/components/RoomAndAddonCrudPanel";
 import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
 import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
 import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
@@ -38,6 +41,7 @@ import { WorkerManagementPanel } from "@/features/admin/components/WorkerManagem
 type AnalyticsTab = "booking" | "fnb" | "worker";
 type RecordPageProps = {
   section: string;
+  page?: number;
   analyticsRangeDays?: number;
   analyticsTab?: AnalyticsTab;
   analyticsMonth?: string;
@@ -46,6 +50,7 @@ type RecordPageProps = {
 
 export async function AdminRecordsPage({
   section,
+  page = 1,
   analyticsRangeDays = 30,
   analyticsTab = "booking",
   analyticsMonth,
@@ -124,43 +129,9 @@ export async function AdminRecordsPage({
       <div className="space-y-6">
         <PageHeading
           title="Ruangan & add-on"
-          subtitle="Inventaris ruangan, kategori gabungan, dan fasilitas tambahan"
+          subtitle="Kelola tarif, kapasitas, foto, status aktif ruangan, dan add-on fasilitas"
         />
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {rooms.map((room) => (
-            <Card key={room.id} className="overflow-hidden">
-              <CardHeader className="flex-row justify-between">
-                <div>
-                  <CardTitle>{room.name}</CardTitle>
-                  <p className="text-xs text-kaktus-muted">
-                    {room.areaFloor} · {room.capacity} orang
-                  </p>
-                </div>
-                <span
-                  className={`rounded-lg px-2 py-1 text-[11px] ${room.isActive ? "bg-kaktus-green-dark text-kaktus-green" : "bg-kaktus-danger-dark text-kaktus-danger"}`}
-                >
-                  {room.isActive ? "AKTIF" : "NONAKTIF"}
-                </span>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <p className="text-sm">{formatRupiah(room.hourlyRate)} / jam</p>
-                {room.images.length > 0 && (
-                  <RoomImageGallery
-                    title={`Foto ${room.name}`}
-                    images={room.images}
-                    compact
-                  />
-                )}
-                <a
-                  href={`/api/admin/qr-codes?roomId=${encodeURIComponent(room.id)}`}
-                  className="inline-flex rounded-lg border border-kaktus-border px-3 py-2 text-sm font-medium text-kaktus-green hover:bg-kaktus-green-dark"
-                >
-                  Unduh QR ruangan
-                </a>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <RoomAndAddonCrudPanel rooms={rooms} addons={addons} />
 
         {roomConfigurations.length > 0 && (
           <Card>
@@ -198,33 +169,13 @@ export async function AdminRecordsPage({
             </CardContent>
           </Card>
         )}
-        <Card>
-          <CardHeader>
-            <CardTitle>Add-on</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 md:grid-cols-3">
-            {addons.map((addon) => (
-              <div
-                key={addon.id}
-                className="rounded-xl border border-kaktus-border p-4"
-              >
-                <p className="font-semibold">{addon.name}</p>
-                <p className="mt-1 text-sm text-kaktus-muted">
-                  {formatRupiah(addon.price)}
-                </p>
-                <p className="mt-2 text-xs">
-                  {addon.isActive ? "Aktif" : "Nonaktif"}
-                </p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
       </div>
     );
   }
 
   if (section === "member") {
-    const members = await getAdminMembers();
+    const membersResult = await getAdminMembers(page);
+    const members = membersResult.items;
     return (
       <div className="space-y-6">
         <PageHeading
@@ -240,14 +191,24 @@ export async function AdminRecordsPage({
                 <br />
                 {m.email}
               </td>
-              <td className="py-3">
-                {m.pointLedger.reduce((n, p) => n + p.delta, 0)}
+              <td
+                className={`py-3 font-medium ${
+                  m.pointBalance < 0 ? "text-kaktus-danger" : ""
+                }`}
+              >
+                {m.pointBalance}
               </td>
               <td className="py-3">{m._count.bookings}</td>
               <td className="py-3">{m.isActive ? "Aktif" : "Nonaktif"}</td>
             </tr>
           ))}
         </DataTable>
+        <PaginationNav
+          page={membersResult.page}
+          totalPages={membersResult.totalPages}
+          totalItems={membersResult.totalCount}
+          makeHref={(p) => `/admin/member?page=${p}`}
+        />
       </div>
     );
   }
@@ -282,11 +243,13 @@ export async function AdminRecordsPage({
   }
 
   if (section === "jadwal") {
-    const [shifts, { workers, rooms }, shiftCountsByDate] = await Promise.all([
-      getAdminShifts(),
-      getAdminShiftResources(),
-      getAdminShiftCountsByDate(),
-    ]);
+    const [shiftsResult, { workers, rooms }, shiftCountsByDate] =
+      await Promise.all([
+        getAdminShifts(page),
+        getAdminShiftResources(),
+        getAdminShiftCountsByDate(),
+      ]);
+    const shifts = shiftsResult.items;
     const activeWorkers = workers
       .filter((w) => w.isActive)
       .map((w) => ({ id: w.id, name: w.name }));
@@ -319,16 +282,38 @@ export async function AdminRecordsPage({
                 {formatJakartaDate(s.startsAt)} ·{" "}
                 {formatJakartaTime(s.startsAt)}–{formatJakartaTime(s.endsAt)}
               </td>
-              <td className="py-3">{s.reports.length}</td>
+              <td className="py-3">{s._count.reports}</td>
               <td className="py-3">
-                <ShiftDeleteAction
-                  shiftId={s.id}
-                  hasReports={s.reports.length > 0}
-                />
+                <div className="flex items-center gap-1">
+                  <ShiftEditButton
+                    shift={{
+                      id: s.id,
+                      workerId: s.workerId,
+                      roomId: s.roomId,
+                      shiftName: s.shiftName,
+                      startsAt: s.startsAt.toISOString(),
+                      endsAt: s.endsAt.toISOString(),
+                      notes: s.notes,
+                      hasReports: s._count.reports > 0,
+                    }}
+                    workers={activeWorkers}
+                    rooms={activeRooms}
+                  />
+                  <ShiftDeleteAction
+                    shiftId={s.id}
+                    hasReports={s._count.reports > 0}
+                  />
+                </div>
               </td>
             </tr>
           ))}
         </DataTable>
+        <PaginationNav
+          page={shiftsResult.page}
+          totalPages={shiftsResult.totalPages}
+          totalItems={shiftsResult.totalCount}
+          makeHref={(p) => `/admin/jadwal?page=${p}`}
+        />
         <Card>
           <CardHeader>
             <CardTitle>Akun worker</CardTitle>
@@ -480,12 +465,13 @@ export async function AdminRecordsPage({
   }
 
   if (section === "transaksi" || section === "kasir") {
-    const payments = await getAdminTransactions();
+    const paymentsResult = await getAdminTransactions(page);
+    const payments = paymentsResult.items;
     return (
       <div className="space-y-6">
         <PageHeading
           title={section === "kasir" ? "Kasir POS" : "Transaksi"}
-          subtitle="Daftar pembayaran booking yang tercatat. POS minuman belum tersedia karena skema belum memiliki model transaksi kasir."
+          subtitle="Daftar pembayaran & entri pembalik reservasi."
         />
         <DataTable
           headers={[
@@ -499,7 +485,24 @@ export async function AdminRecordsPage({
         >
           {payments.map((p) => (
             <tr key={p.id}>
-              <td className="py-3 font-mono text-xs">{p.invoiceNumber}</td>
+              <td className="py-3 font-mono text-xs">
+                <Link
+                  href={`/admin/reservasi/${p.booking.id}`}
+                  className="hover:text-kaktus-green hover:underline"
+                >
+                  {p.invoiceNumber}
+                </Link>
+                {p.isReversal && (
+                  <span className="ml-1.5 rounded bg-kaktus-danger-dark px-1.5 py-0.5 text-[10px] text-kaktus-danger">
+                    PEMBALIK
+                  </span>
+                )}
+                {p.note && (
+                  <p className="font-sans text-[11px] text-kaktus-muted">
+                    {p.note}
+                  </p>
+                )}
+              </td>
               <td className="py-3">
                 {p.booking.guestName}
                 <br />
@@ -509,13 +512,27 @@ export async function AdminRecordsPage({
               </td>
               <td className="py-3">{p.method}</td>
               <td className="py-3 text-xs">{formatJakartaDate(p.createdAt)}</td>
-              <td className="py-3">{formatRupiah(p.amount)}</td>
+              <td
+                className={`py-3 font-medium ${
+                  p.amount < 0 ? "text-kaktus-danger" : ""
+                }`}
+              >
+                {p.amount < 0
+                  ? `-${formatRupiah(Math.abs(p.amount))}`
+                  : formatRupiah(p.amount)}
+              </td>
               <td className="py-3">
                 <StatusBadge status={p.status} />
               </td>
             </tr>
           ))}
         </DataTable>
+        <PaginationNav
+          page={paymentsResult.page}
+          totalPages={paymentsResult.totalPages}
+          totalItems={paymentsResult.totalCount}
+          makeHref={(pg) => `/admin/transaksi?page=${pg}`}
+        />
       </div>
     );
   }

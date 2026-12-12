@@ -22,6 +22,7 @@ import {
   extendBookingHoldAction,
   recordBookingPaymentAction,
   refundConfirmedBookingAction,
+  reverseBookingPaymentAction,
   updateAdminBookingDetailAction,
 } from "@/features/admin/actions/reservation-actions";
 import { updateBookingStatusAction } from "@/features/admin/actions/admin-actions";
@@ -117,6 +118,9 @@ interface BookingDetailData {
     amount: number;
     method: string;
     status: string;
+    isReversal?: boolean;
+    reversedPaymentId?: string | null;
+    note?: string | null;
     paidAt: string | null;
   }>;
   events: Array<{
@@ -239,6 +243,12 @@ export function AdminBookingDetailClient({
   // Refund state
   const [refundReason, setRefundReason] = useState<string>("");
   const [confirmRefundOpen, setConfirmRefundOpen] = useState(false);
+
+  // Payment reversal state
+  const [revTargetId, setRevTargetId] = useState<string>("");
+  const [revAmount, setRevAmount] = useState<string>("");
+  const [revReason, setRevReason] = useState<string>("");
+  const [confirmReverseOpen, setConfirmReverseOpen] = useState(false);
 
   const isHold = booking.status === BookingStatus.HOLD;
   const isConfirmed = booking.status === BookingStatus.CONFIRMED;
@@ -735,6 +745,162 @@ export function AdminBookingDetailClient({
           </CardContent>
         </Card>
       )}
+
+      {!isTerminal && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Riwayat Pembayaran & Entri Pembalik</CardTitle>
+            <p className="text-xs text-kaktus-muted">
+              Pembayaran yang sudah tercatat tidak dihapus; koreksi dilakukan
+              dengan membuat entri pembalik bernilai negatif.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2 text-xs">
+              {booking.payments.map((p) => {
+                const reversedSum = booking.payments
+                  .filter((r) => r.isReversal && r.reversedPaymentId === p.id)
+                  .reduce((s, r) => s + Math.abs(r.amount), 0);
+                const remaining = Math.max(0, p.amount - reversedSum);
+                const canReverseThis =
+                  !p.isReversal &&
+                  p.amount > 0 &&
+                  p.status !== "REFUNDED" &&
+                  remaining > 0 &&
+                  booking.paidTotal > 0;
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-kaktus-border p-2.5"
+                  >
+                    <div>
+                      <p className="font-mono font-semibold">
+                        {p.invoiceNumber}{" "}
+                        {p.isReversal && (
+                          <span className="ml-1 rounded bg-kaktus-danger-dark px-1.5 py-0.5 text-[10px] text-kaktus-danger">
+                            PEMBALIK
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-kaktus-muted">
+                        {p.method} · {p.status}
+                        {p.note ? ` · ${p.note}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`font-semibold ${
+                          p.amount < 0
+                            ? "text-kaktus-danger"
+                            : "text-kaktus-text"
+                        }`}
+                      >
+                        {p.amount < 0
+                          ? `-${formatRupiah(Math.abs(p.amount))}`
+                          : formatRupiah(p.amount)}
+                      </span>
+                      {canReverseThis && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setRevTargetId(p.id);
+                            setRevAmount(
+                              String(Math.min(remaining, booking.paidTotal)),
+                            );
+                            setRevReason("");
+                          }}
+                        >
+                          Buat Pembalik
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {revTargetId && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-amber-200">
+                  Buat Entri Pembalik Pembayaran
+                </p>
+                <div className="grid gap-2 md:grid-cols-3">
+                  <Input
+                    type="number"
+                    min={1}
+                    placeholder="Nominal pembalik (Rp)"
+                    value={revAmount}
+                    onChange={(e) => setRevAmount(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Alasan koreksi (min 3 karakter)"
+                    value={revReason}
+                    onChange={(e) => setRevReason(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      disabled={
+                        pending ||
+                        Number(revAmount) <= 0 ||
+                        revReason.trim().length < 3
+                      }
+                      onClick={() => setConfirmReverseOpen(true)}
+                    >
+                      Simpan Pembalik
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setRevTargetId("")}
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <ConfirmDialog
+        open={confirmReverseOpen}
+        title="Buat Entri Pembalik Pembayaran?"
+        description={`Akan dibuat entri pembalik sebesar -${formatRupiah(Number(revAmount) || 0)} dengan alasan "${revReason}". Total terbayar akan berkurang dan jika reservasi CONFIRMED menjadi kurang bayar, status tetap CONFIRMED dengan penanda Kurang Bayar.`}
+        confirmLabel="Ya, Buat Entri Pembalik"
+        variant="danger"
+        loading={pending}
+        onCancel={() => setConfirmReverseOpen(false)}
+        onConfirm={() => {
+          setFeedback(null);
+          startTransition(async () => {
+            const res = await reverseBookingPaymentAction({
+              bookingId: booking.id,
+              paymentId: revTargetId,
+              amount: Number(revAmount),
+              reason: revReason,
+            });
+            setConfirmReverseOpen(false);
+            if (!res.success) {
+              setFeedback({ type: "err", text: res.error });
+              return;
+            }
+            setRevTargetId("");
+            setRevReason("");
+            setFeedback({
+              type: "ok",
+              text: `Entri pembalik ${res.revInvoice} berhasil dicatat.`,
+            });
+            router.refresh();
+          });
+        }}
+      />
 
       {/* Edit Detail Reservasi */}
       <Card>

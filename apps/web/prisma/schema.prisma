@@ -56,6 +56,7 @@ enum BookingEventType {
   HOLD_EXTENDED
   PAYMENT_REQUESTED
   PAYMENT_RECORDED
+  PAYMENT_REVERSED
   PAYMENT_CONFIRMED
   CONFIRMED
   CANCELLED
@@ -131,6 +132,7 @@ model User {
   voucherRecommendations         VoucherRecommendation[]
   reviewedVoucherRecommendations VoucherRecommendation[] @relation("RecommendationReviewedBy")
   createdSales                   Sale[]                  @relation("SaleCreatedBy")
+  voidedSales                    Sale[]                  @relation("SaleVoidedBy")
   shifts                         WorkerShift[]
   reports                        MonitoringReport[]
   verifiedReports                MonitoringReport[]      @relation("VerifiedReports")
@@ -229,26 +231,33 @@ model MenuItem {
   isAvailable Boolean @default(true)
 
   saleItems SaleItem[]
+
+  @@index([isAvailable, category, name])
 }
 
 model Sale {
-  id            String   @id @default(cuid())
-  receiptNumber String   @unique
+  id            String    @id @default(cuid())
+  receiptNumber String    @unique
   memberId      String?
   customerName  String?
   customerPhone String?
   total         Int
   paymentMethod String
   createdById   String
-  createdAt     DateTime @default(now())
+  voidedAt      DateTime?
+  voidReason    String?
+  voidedById    String?
+  createdAt     DateTime  @default(now())
 
-  member    User?         @relation(fields: [memberId], references: [id])
-  createdBy User          @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
-  items     SaleItem[]
+  member          User?                   @relation(fields: [memberId], references: [id])
+  createdBy       User                    @relation("SaleCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  voidedBy        User?                   @relation("SaleVoidedBy", fields: [voidedById], references: [id])
+  items           SaleItem[]
   points          PointLedger[]
   recommendations VoucherRecommendation[]
 
   @@index([createdAt])
+  @@index([voidedAt, createdAt])
   @@index([memberId, createdAt])
   @@index([createdById, createdAt])
 }
@@ -315,17 +324,19 @@ model Booking {
   @@index([status, holdExpiresAt])
   @@index([userId, createdAt])
   @@index([guestPhone])
+  @@index([createdAt])
 }
 
 // Satu baris per ruangan per booking. startsAt/endsAt/isActive adalah salinan dari Booking
 // agar database bisa menolak jadwal bentrok via btree_gist exclusion constraint.
 model BookingRoom {
-  id        String   @id @default(cuid())
-  bookingId String
-  roomId    String
-  startsAt  DateTime @db.Timestamptz(3)
-  endsAt    DateTime @db.Timestamptz(3)
-  isActive  Boolean  @default(true)
+  id         String   @id @default(cuid())
+  bookingId  String
+  roomId     String
+  hourlyRate Int?
+  startsAt   DateTime @db.Timestamptz(3)
+  endsAt     DateTime @db.Timestamptz(3)
+  isActive   Boolean  @default(true)
 
   booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   room    Room    @relation(fields: [roomId], references: [id])
@@ -392,19 +403,23 @@ model BookingEvent {
 }
 
 model Payment {
-  id            String        @id @default(cuid())
-  bookingId     String
-  invoiceNumber String        @unique // format INV-YYYYMM-XXXX
-  amount        Int
-  method        String        @default("WHATSAPP_TRANSFER")
-  status        PaymentStatus @default(PENDING)
-  paidAt        DateTime?
-  confirmedById String?
-  createdAt     DateTime      @default(now())
+  id                String        @id @default(cuid())
+  bookingId         String
+  invoiceNumber     String        @unique // format INV-YYYYMM-XXXX (atau -REV-N untuk pembalik)
+  amount            Int
+  method            String        @default("WHATSAPP_TRANSFER")
+  status            PaymentStatus @default(PENDING)
+  isReversal        Boolean       @default(false)
+  reversedPaymentId String?
+  note              String?
+  paidAt            DateTime?
+  confirmedById     String?
+  createdAt         DateTime      @default(now())
 
   booking Booking @relation(fields: [bookingId], references: [id])
 
   @@index([bookingId])
+  @@index([status, createdAt])
 }
 
 // Ledger: saldo poin = SUM(delta) per user. Menjamin audit trail tanpa kolom saldo statis.
@@ -522,6 +537,7 @@ model WorkerShift {
 
   @@index([workerId, startsAt])
   @@index([workerId, endsAt])
+  @@index([roomId, startsAt, endsAt])
 }
 
 model MonitoringReport {

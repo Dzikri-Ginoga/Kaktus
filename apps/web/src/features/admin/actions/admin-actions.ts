@@ -20,7 +20,10 @@ import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-exp
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { reviewVoucherRecommendation } from "@/features/admin/services/voucher-review";
-import { updateBookingStatusService } from "@/features/admin/services/booking-status-service";
+import {
+  updateBookingStatusService,
+  updateWorkerShiftService,
+} from "@/features/admin/services/booking-status-service";
 
 const statusSchema = z.object({
   bookingId: z.string().min(1),
@@ -70,17 +73,28 @@ export async function createWorkerShiftAction(input: {
 
   try {
     const shift = await db.$transaction(async (tx) => {
+      const workerConflict = await tx.workerShift.findFirst({
+        where: {
+          workerId: data.workerId,
+          startsAt: { lt: data.endsAt },
+          endsAt: { gt: data.startsAt },
+        },
+        select: { shiftName: true },
+      });
+      if (workerConflict) {
+        throw new Error(
+          `Worker sudah memiliki jadwal (${workerConflict.shiftName}) pada waktu tersebut.`,
+        );
+      }
+
       if (data.roomId) {
         const overlapping = await tx.workerShift.findFirst({
           where: {
             roomId: data.roomId,
-            OR: [
-              {
-                startsAt: { lt: data.endsAt },
-                endsAt: { gt: data.startsAt },
-              },
-            ],
+            startsAt: { lt: data.endsAt },
+            endsAt: { gt: data.startsAt },
           },
+          select: { shiftName: true },
         });
         if (overlapping) {
           throw new Error(
@@ -107,6 +121,45 @@ export async function createWorkerShiftAction(input: {
     return {
       success: false as const,
       error: error instanceof Error ? error.message : "Shift gagal dibuat.",
+    };
+  }
+}
+
+const updateWorkerShiftSchema = createWorkerShiftSchema.extend({
+  shiftId: z.string().trim().min(1),
+});
+
+export async function updateWorkerShiftAction(
+  input: z.input<typeof updateWorkerShiftSchema>,
+) {
+  await requireAdmin();
+  const parsed = updateWorkerShiftSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Data shift tidak valid.",
+    };
+  }
+
+  try {
+    const shift = await updateWorkerShiftService({
+      shiftId: parsed.data.shiftId,
+      workerId: parsed.data.workerId,
+      roomId: parsed.data.roomId || null,
+      shiftName: parsed.data.shiftName,
+      startsAt: parsed.data.startsAt,
+      endsAt: parsed.data.endsAt,
+      notes: parsed.data.notes ?? null,
+    });
+    revalidatePath("/admin/jadwal");
+    revalidatePath("/admin/worker");
+    revalidatePath("/worker/jadwal");
+    return { success: true as const, shift };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Gagal memperbarui shift.",
     };
   }
 }
@@ -405,6 +458,7 @@ export async function createManualBookingAction(
           rooms: {
             create: rooms.map((r) => ({
               roomId: r.id,
+              hourlyRate: r.hourlyRate,
               startsAt,
               endsAt,
               isActive: true,

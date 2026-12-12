@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BookingStatus } from "@prisma/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
+import { PaginationNav } from "@/components/shared/PaginationNav";
 import { BookingQuickAction } from "@/features/admin/components/BookingQuickAction";
 import { ManualBookingForm } from "@/features/admin/components/ManualBookingForm";
 import {
@@ -21,16 +22,19 @@ export default async function AdminBookingsPage({
     from?: string;
     to?: string;
     invoice?: string;
+    page?: string;
   }>;
 }) {
   const params = await searchParams;
+  const page = Math.max(1, Number(params.page) || 1);
   const status = STATUSES.includes(params.status as BookingStatus)
     ? (params.status as BookingStatus)
     : undefined;
-  const [{ rooms, addons, fnbPackages }, bookings] = await Promise.all([
+  const [{ rooms, addons, fnbPackages }, bookingsResult] = await Promise.all([
     getAdminResources(),
-    getAdminBookings(status, params.from, params.to, params.invoice),
+    getAdminBookings(status, params.from, params.to, params.invoice, page),
   ]);
+  const bookings = bookingsResult.items;
   const bookableRooms = rooms.filter((r) => r.isActive && r.isBookable);
 
   return (
@@ -196,6 +200,20 @@ export default async function AdminBookingsPage({
               )}
             </tbody>
           </table>
+          <PaginationNav
+            page={bookingsResult.page}
+            totalPages={bookingsResult.totalPages}
+            totalItems={bookingsResult.totalCount}
+            makeHref={(p) => {
+              const q = new URLSearchParams();
+              if (status) q.set("status", status);
+              if (params.from) q.set("from", params.from);
+              if (params.to) q.set("to", params.to);
+              if (params.invoice) q.set("invoice", params.invoice);
+              q.set("page", String(p));
+              return `/admin/reservasi?${q.toString()}`;
+            }}
+          />
         </CardContent>
       </Card>
     </div>

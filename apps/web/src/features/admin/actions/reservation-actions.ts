@@ -24,7 +24,10 @@ import {
   expireBookingIfDue,
   releaseExpiredHoldsForSlot,
 } from "@/features/booking/services/hold-expiry";
-import { refundBookingService } from "@/features/admin/services/booking-status-service";
+import {
+  refundBookingService,
+  reverseBookingPaymentService,
+} from "@/features/admin/services/booking-status-service";
 
 async function requireAdmin() {
   const session = await auth();
@@ -138,9 +141,14 @@ export async function recordBookingPaymentAction(
     await expireBookingIfDue(parsed.data.bookingId);
 
     await db.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id FROM "Booking"
+        WHERE id = ${parsed.data.bookingId}
+        FOR UPDATE
+      `;
       const booking = await tx.booking.findUnique({
         where: { id: parsed.data.bookingId },
-        include: { payments: { orderBy: { createdAt: "desc" }, take: 1 } },
+        include: { payments: { orderBy: { createdAt: "asc" } } },
       });
       if (!booking) throw new Error("Reservasi tidak ditemukan.");
       if (
@@ -160,17 +168,46 @@ export async function recordBookingPaymentAction(
         data: { paidTotal: newPaidTotal },
       });
 
-      const primaryPayment = booking.payments[0];
-      if (primaryPayment) {
+      const pendingPlaceholder = booking.payments.find(
+        (p) => !p.isReversal && p.status === PaymentStatus.PENDING && !p.paidAt,
+      );
+      if (pendingPlaceholder) {
         await tx.payment.update({
-          where: { id: primaryPayment.id },
+          where: { id: pendingPlaceholder.id },
           data: {
             method: parsed.data.method,
-            amount: newPaidTotal,
-            status: isSettled ? PaymentStatus.PAID : PaymentStatus.PENDING,
+            amount: parsed.data.amount,
+            status: PaymentStatus.PAID,
             paidAt: paidAtDate,
             confirmedById: adminId,
           },
+        });
+      } else {
+        const baseInv =
+          booking.payments[0]?.invoiceNumber ??
+          `INV-${booking.code}-${Date.now()}`;
+        const paySeq = booking.payments.filter((p) => !p.isReversal).length + 1;
+        await tx.payment.create({
+          data: {
+            bookingId: booking.id,
+            invoiceNumber: `${baseInv}-P${paySeq}`,
+            amount: parsed.data.amount,
+            method: parsed.data.method,
+            status: PaymentStatus.PAID,
+            paidAt: paidAtDate,
+            confirmedById: adminId,
+          },
+        });
+      }
+
+      if (isSettled) {
+        await tx.payment.updateMany({
+          where: {
+            bookingId: booking.id,
+            isReversal: false,
+            status: PaymentStatus.PENDING,
+          },
+          data: { status: PaymentStatus.PAID },
         });
       }
 
@@ -309,11 +346,21 @@ export async function updateAdminBookingDetailAction(
         `;
       }
 
+      const oldRoomMap = new Map(booking.rooms.map((r) => [r.roomId, r]));
       const rooms = await tx.room.findMany({
-        where: { id: { in: uniqueRoomIds }, isActive: true, isBookable: true },
+        where: { id: { in: uniqueRoomIds }, isBookable: true },
       });
       if (rooms.length !== uniqueRoomIds.length) {
-        throw new Error("Sebagian ruangan tidak ditemukan atau tidak aktif.");
+        throw new Error("Sebagian ruangan tidak ditemukan.");
+      }
+      // Ruangan nonaktif hanya boleh dipertahankan jika sudah ada di booking lama
+      const newlyAddedInactiveRoom = rooms.find(
+        (r) => !r.isActive && !oldRoomMap.has(r.id),
+      );
+      if (newlyAddedInactiveRoom) {
+        throw new Error(
+          `Ruangan "${newlyAddedInactiveRoom.name}" sedang nonaktif dan tidak dapat ditambahkan.`,
+        );
       }
 
       const comboCheck = validateRoomCombination(rooms.map((r) => r.slug));
@@ -356,7 +403,8 @@ export async function updateAdminBookingDetailAction(
         );
       }
 
-      // Add-on dari DB
+      // Add-on dari DB (pertahankan snapshot unitPrice & izinkan item nonaktif yang sudah ada)
+      const oldAddonMap = new Map(booking.addons.map((a) => [a.addonId, a]));
       const addonMap = new Map<string, number>();
       for (const a of data.addons) {
         addonMap.set(a.addonId, (addonMap.get(a.addonId) ?? 0) + a.quantity);
@@ -366,12 +414,24 @@ export async function updateAdminBookingDetailAction(
           ? await tx.addon.findMany({
               where: {
                 id: { in: Array.from(addonMap.keys()) },
-                isActive: true,
               },
             })
           : [];
+      const newlyAddedInactiveAddon = dbAddons.find(
+        (a) => !a.isActive && !oldAddonMap.has(a.id),
+      );
+      if (newlyAddedInactiveAddon) {
+        throw new Error(
+          `Add-on "${newlyAddedInactiveAddon.name}" sedang nonaktif dan tidak dapat ditambahkan.`,
+        );
+      }
 
-      // Paket F&B dari DB (harga selalu dari DB, tidak bisa ditimpa)
+      // Paket F&B dari DB (pertahankan snapshot unitPrice & izinkan paket nonaktif yang sudah ada)
+      const oldPkgMap = new Map(
+        booking.fnbItems
+          .filter((f) => Boolean(f.fnbPackageId))
+          .map((f) => [f.fnbPackageId!, f]),
+      );
       const pkgMap = new Map<string, number>();
       for (const p of data.fnbPackages) {
         pkgMap.set(
@@ -384,22 +444,32 @@ export async function updateAdminBookingDetailAction(
           ? await tx.fnbPackage.findMany({
               where: {
                 id: { in: Array.from(pkgMap.keys()) },
-                isActive: true,
               },
             })
           : [];
       if (dbFnbPackages.length !== pkgMap.size) {
-        throw new Error("Sebagian paket F&B tidak ditemukan atau tidak aktif.");
+        throw new Error("Sebagian paket F&B tidak ditemukan.");
+      }
+      const newlyAddedInactivePkg = dbFnbPackages.find(
+        (pkg) => !pkg.isActive && !oldPkgMap.has(pkg.id),
+      );
+      if (newlyAddedInactivePkg) {
+        throw new Error(
+          `Paket F&B "${newlyAddedInactivePkg.name}" sedang nonaktif dan tidak dapat ditambahkan.`,
+        );
       }
 
       const fnbItemsCreate = [
-        ...dbFnbPackages.map((pkg) => ({
-          fnbPackageId: pkg.id,
-          itemName: pkg.name,
-          unitPrice: pkg.pricePerPerson,
-          quantity: pkgMap.get(pkg.id) || 1,
-          notes: pkg.menuNotes ?? null,
-        })),
+        ...dbFnbPackages.map((pkg) => {
+          const existing = oldPkgMap.get(pkg.id);
+          return {
+            fnbPackageId: pkg.id,
+            itemName: existing?.itemName ?? pkg.name,
+            unitPrice: existing?.unitPrice ?? pkg.pricePerPerson,
+            quantity: pkgMap.get(pkg.id) || 1,
+            notes: existing?.notes ?? pkg.menuNotes ?? null,
+          };
+        }),
         ...data.manualFnbItems.map((m) => ({
           fnbPackageId: null,
           itemName: m.itemName,
@@ -409,11 +479,21 @@ export async function updateAdminBookingDetailAction(
         })),
       ];
 
+      const roomRates = rooms.map((r) => ({
+        room: r,
+        hourlyRate: oldRoomMap.get(r.id)?.hourlyRate ?? r.hourlyRate,
+      }));
       const roomSubtotal = Math.round(
-        rooms.reduce((sum, r) => sum + r.hourlyRate, 0) * durationHours,
+        roomRates.reduce((sum, item) => sum + item.hourlyRate, 0) *
+          durationHours,
       );
-      const addonSubtotal = dbAddons.reduce(
-        (sum, a) => sum + a.price * (addonMap.get(a.id) || 1),
+      const addonRates = dbAddons.map((a) => ({
+        addon: a,
+        unitPrice: oldAddonMap.get(a.id)?.unitPrice ?? a.price,
+      }));
+      const addonSubtotal = addonRates.reduce(
+        (sum, item) =>
+          sum + item.unitPrice * (addonMap.get(item.addon.id) || 1),
         0,
       );
 
@@ -494,18 +574,19 @@ export async function updateAdminBookingDetailAction(
           total: totals.total,
           notes: data.notes ?? null,
           rooms: {
-            create: rooms.map((r) => ({
+            create: roomRates.map(({ room: r, hourlyRate }) => ({
               roomId: r.id,
+              hourlyRate,
               startsAt,
               endsAt,
               isActive: true,
             })),
           },
           addons: {
-            create: dbAddons.map((a) => ({
+            create: addonRates.map(({ addon: a, unitPrice }) => ({
               addonId: a.id,
               quantity: addonMap.get(a.id) || 1,
-              unitPrice: a.price,
+              unitPrice,
             })),
           },
           fnbItems: {
@@ -591,6 +672,51 @@ export async function refundConfirmedBookingAction(
     return {
       success: false as const,
       error: error instanceof Error ? error.message : "Proses refund gagal.",
+    };
+  }
+}
+
+const reversePaymentSchema = z.object({
+  bookingId: z.string().min(1),
+  paymentId: z.string().min(1),
+  amount: z.coerce.number().int().positive("Nominal pembalik harus > 0."),
+  reason: z.string().trim().min(3, "Alasan koreksi wajib diisi.").max(300),
+});
+
+export async function reverseBookingPaymentAction(
+  input: z.input<typeof reversePaymentSchema>,
+) {
+  const adminId = await requireAdmin();
+  const parsed = reversePaymentSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error:
+        parsed.error.issues[0]?.message ?? "Data entri pembalik tidak valid.",
+    };
+  }
+
+  try {
+    const res = await reverseBookingPaymentService({
+      bookingId: parsed.data.bookingId,
+      paymentId: parsed.data.paymentId,
+      amount: parsed.data.amount,
+      reason: parsed.data.reason,
+      adminId,
+    });
+    revalidatePath("/admin");
+    revalidatePath("/admin/reservasi");
+    revalidatePath("/admin/transaksi");
+    revalidatePath("/admin/analytics");
+    revalidatePath(`/admin/reservasi/${parsed.data.bookingId}`);
+    return { success: true as const, ...res };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal membuat entri pembalik.",
     };
   }
 }

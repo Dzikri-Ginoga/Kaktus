@@ -1724,6 +1724,7 @@ async function main() {
         rooms: {
           create: roomRows.map((room) => ({
             roomId: room.id,
+            hourlyRate: room.hourlyRate,
             startsAt,
             endsAt,
             isActive,

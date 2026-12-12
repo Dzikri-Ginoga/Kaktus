@@ -320,3 +320,214 @@ export async function refundBookingService(input: {
     });
   });
 }
+
+export async function reverseBookingPaymentService(input: {
+  bookingId: string;
+  paymentId: string;
+  amount: number;
+  reason: string;
+  adminId: string;
+}) {
+  const reason = input.reason.trim();
+  if (reason.length < 3) {
+    throw new Error("Alasan koreksi/pembalik minimal 3 karakter.");
+  }
+  if (!Number.isInteger(input.amount) || input.amount <= 0) {
+    throw new Error("Nominal pembalik harus bilangan bulat lebih dari 0.");
+  }
+
+  return db.$transaction(async (tx) => {
+    // Kunci baris Booking untuk mencegah race condition / klik ganda
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Booking"
+      WHERE id = ${input.bookingId}
+      FOR UPDATE
+    `;
+    if (locked.length === 0) {
+      throw new Error("Reservasi tidak ditemukan.");
+    }
+
+    const booking = await tx.booking.findUnique({
+      where: { id: input.bookingId },
+      include: {
+        payments: { orderBy: { createdAt: "asc" } },
+      },
+    });
+    if (!booking) throw new Error("Reservasi tidak ditemukan.");
+
+    if (
+      booking.status === BookingStatus.CANCELLED ||
+      booking.status === BookingStatus.EXPIRED ||
+      booking.refundedAt !== null
+    ) {
+      throw new Error(
+        "Entri pembalik tidak dapat dibuat untuk reservasi yang sudah dibatalkan, kedaluwarsa, atau di-refund.",
+      );
+    }
+
+    const targetPayment = booking.payments.find(
+      (p) => p.id === input.paymentId,
+    );
+    if (
+      !targetPayment ||
+      targetPayment.isReversal ||
+      targetPayment.amount <= 0
+    ) {
+      throw new Error("Pembayaran asal tidak valid untuk dibalik.");
+    }
+    if (targetPayment.status === PaymentStatus.REFUNDED) {
+      throw new Error("Pembayaran asal sudah di-refund.");
+    }
+
+    const existingReversals = booking.payments.filter(
+      (p) => p.isReversal && p.reversedPaymentId === targetPayment.id,
+    );
+    const alreadyReversed = existingReversals.reduce(
+      (sum, p) => sum + Math.abs(p.amount),
+      0,
+    );
+    const remainingReversible = Math.max(
+      0,
+      targetPayment.amount - alreadyReversed,
+    );
+
+    if (input.amount > remainingReversible) {
+      throw new Error(
+        `Nominal melebihi sisa pembayaran yang dapat dibalik (${formatRupiah(remainingReversible)}).`,
+      );
+    }
+    if (input.amount > booking.paidTotal) {
+      throw new Error(
+        `Nominal melebihi total terbayar bersih (${formatRupiah(booking.paidTotal)}).`,
+      );
+    }
+
+    const newPaidTotal = Math.max(0, booking.paidTotal - input.amount);
+    const revIndex = existingReversals.length + 1;
+    const revInvoice = `${targetPayment.invoiceNumber}-REV-${revIndex}`;
+
+    await tx.payment.create({
+      data: {
+        bookingId: booking.id,
+        invoiceNumber: revInvoice,
+        amount: -input.amount,
+        method: targetPayment.method,
+        status: PaymentStatus.PAID,
+        isReversal: true,
+        reversedPaymentId: targetPayment.id,
+        note: reason,
+        paidAt: new Date(),
+        confirmedById: input.adminId,
+      },
+    });
+
+    await tx.booking.update({
+      where: { id: booking.id },
+      data: { paidTotal: newPaidTotal },
+    });
+
+    // Jika CONFIRMED menjadi kurang bayar, status booking tetap CONFIRMED (hanya payment jadi PENDING agar ditandai Kurang Bayar)
+    if (newPaidTotal < booking.total) {
+      await tx.payment.update({
+        where: { id: targetPayment.id },
+        data: { status: PaymentStatus.PENDING },
+      });
+    }
+
+    await tx.bookingEvent.create({
+      data: {
+        bookingId: booking.id,
+        actorId: input.adminId,
+        type: BookingEventType.PAYMENT_REVERSED,
+        note: `Entri pembalik ${revInvoice} (-${formatRupiah(input.amount)}) dari ${targetPayment.invoiceNumber}. Alasan: ${reason}. Terbayar bersih: ${formatRupiah(newPaidTotal)}`,
+      },
+    });
+
+    return { revInvoice, newPaidTotal };
+  });
+}
+
+export async function updateWorkerShiftService(input: {
+  shiftId: string;
+  workerId: string;
+  roomId: string | null;
+  shiftName: string;
+  startsAt: Date;
+  endsAt: Date;
+  notes: string | null;
+}) {
+  if (input.endsAt.getTime() <= input.startsAt.getTime()) {
+    throw new Error("Jam selesai harus lebih besar dari jam mulai.");
+  }
+
+  return db.$transaction(async (tx) => {
+    const existing = await tx.workerShift.findUnique({
+      where: { id: input.shiftId },
+      include: { _count: { select: { reports: true } } },
+    });
+    if (!existing) {
+      throw new Error("Jadwal shift tidak ditemukan.");
+    }
+
+    const hasReports = existing._count.reports > 0;
+    const coreChanged =
+      existing.workerId !== input.workerId ||
+      (existing.roomId ?? null) !== input.roomId ||
+      existing.startsAt.getTime() !== input.startsAt.getTime() ||
+      existing.endsAt.getTime() !== input.endsAt.getTime();
+
+    if (hasReports && coreChanged) {
+      throw new Error(
+        "Shift yang sudah memiliki laporan monitoring tidak boleh diubah worker, ruangan, atau jamnya.",
+      );
+    }
+
+    // Cek bentrok worker (kecuali shift ini sendiri)
+    const workerConflict = await tx.workerShift.findFirst({
+      where: {
+        id: { not: input.shiftId },
+        workerId: input.workerId,
+        startsAt: { lt: input.endsAt },
+        endsAt: { gt: input.startsAt },
+      },
+      select: { id: true },
+    });
+    if (workerConflict) {
+      throw new Error(
+        "Worker sudah memiliki jadwal shift lain pada rentang waktu tersebut.",
+      );
+    }
+
+    // Cek bentrok ruangan jika roomId dipilih (kecuali shift ini sendiri)
+    if (input.roomId) {
+      const roomConflict = await tx.workerShift.findFirst({
+        where: {
+          id: { not: input.shiftId },
+          roomId: input.roomId,
+          startsAt: { lt: input.endsAt },
+          endsAt: { gt: input.startsAt },
+        },
+        select: { id: true },
+      });
+      if (roomConflict) {
+        throw new Error("Ruangan sudah memiliki jadwal shift pada waktu tsb.");
+      }
+    }
+
+    const jakartaDate = new Date(input.startsAt.getTime() + 7 * 60 * 60 * 1000);
+    const dayOfWeek = jakartaDate.getUTCDay() || 7;
+
+    return tx.workerShift.update({
+      where: { id: input.shiftId },
+      data: {
+        workerId: input.workerId,
+        roomId: input.roomId,
+        shiftName: input.shiftName,
+        dayOfWeek,
+        startsAt: input.startsAt,
+        endsAt: input.endsAt,
+        notes: input.notes,
+      },
+    });
+  });
+}
