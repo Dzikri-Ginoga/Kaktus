@@ -7,15 +7,18 @@ export default async function WorkerMonitoringPage({
 }: {
   searchParams: Promise<{ token?: string; via?: string }>;
 }) {
-  const [params, { allowManualToken }] = await Promise.all([
+  const [params, settings] = await Promise.all([
     searchParams,
     getWorkerFeatureSettings(),
   ]);
   const via = params.via === "qr" ? "qr" : "manual";
-  const allowInitialToken = Boolean(params.token && (via === "qr" || allowManualToken));
-  const validation = allowInitialToken && params.token
-    ? await validateRoomTokenAction(params.token, via)
-    : undefined;
+  const allowInitialToken = Boolean(
+    params.token && (via === "qr" || settings.allowManualToken),
+  );
+  const validation =
+    allowInitialToken && params.token
+      ? await validateRoomTokenAction(params.token, via)
+      : undefined;
   return (
     <div className="space-y-5">
       <header>
@@ -31,7 +34,12 @@ export default async function WorkerMonitoringPage({
         initialToken={allowInitialToken ? params.token : undefined}
         initialVia={via}
         initialValidation={validation}
-        allowManualToken={allowManualToken}
+        allowManualToken={settings.allowManualToken}
+        cameraOnly={settings.cameraOnly}
+        geofenceEnabled={settings.geofenceEnabled}
+        cafeLatitude={settings.cafeLatitude}
+        cafeLongitude={settings.cafeLongitude}
+        geofenceRadiusMeters={settings.geofenceRadiusMeters}
       />
     </div>
   );

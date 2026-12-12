@@ -1,14 +1,14 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { CleanlinessStatus, Role, ValidationStatus } from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  readMonitoringPhoto,
-  uploadMonitoringPhoto,
-} from "@/lib/supabase-storage";
+import { haversineDistanceMeters, isValidCoordinates } from "@/lib/geo";
+import { getWorkerFeatureSettings } from "@/features/admin/queries/admin-queries";
+import { uploadMonitoringPhotoBuffer } from "@/lib/supabase-storage";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -92,14 +92,58 @@ export async function createMonitoringReportAction(formData: FormData) {
   const session = await auth();
   if (!session?.user?.id || session.user.role !== Role.WORKER)
     return { success: false as const, error: "Akses worker diperlukan." };
+
+  const settings = await getWorkerFeatureSettings();
+
   const isManualSubmission = formData.get("via") !== "qr";
-  if (isManualSubmission && !(await isManualTokenAllowed())) {
+  if (isManualSubmission && !settings.allowManualToken) {
     return {
       success: false as const,
       error:
         "Input kode ruangan manual sedang dinonaktifkan oleh admin. Gunakan Scan QR.",
     };
   }
+
+  if (settings.cameraOnly && formData.get("photoSource") !== "camera") {
+    return {
+      success: false as const,
+      error:
+        "Admin mewajibkan pengambilan foto langsung dari kamera (upload galeri dinonaktifkan).",
+    };
+  }
+
+  if (
+    settings.geofenceEnabled &&
+    settings.cafeLatitude !== null &&
+    settings.cafeLongitude !== null
+  ) {
+    const rawLat = formData.get("workerLat");
+    const rawLng = formData.get("workerLng");
+    const workerLat = typeof rawLat === "string" ? Number(rawLat) : Number.NaN;
+    const workerLng = typeof rawLng === "string" ? Number(rawLng) : Number.NaN;
+    if (!isValidCoordinates(workerLat, workerLng)) {
+      return {
+        success: false as const,
+        error:
+          "Lokasi GPS diperlukan untuk mengirim laporan monitoring. Aktifkan izin lokasi lalu coba lagi.",
+      };
+    }
+    const distanceMeters = Math.round(
+      haversineDistanceMeters(
+        workerLat,
+        workerLng,
+        settings.cafeLatitude,
+        settings.cafeLongitude,
+      ),
+    );
+    if (distanceMeters > settings.geofenceRadiusMeters) {
+      return {
+        success: false as const,
+        error: `Lokasi Anda berada ${distanceMeters} m dari Kaktus Coffee Place (batas maksimal ${settings.geofenceRadiusMeters} m).`,
+      };
+    }
+  }
+
   const parsed = reportSchema.safeParse({
     roomToken: formData.get("roomToken"),
     cleanlinessStatus: formData.get("cleanlinessStatus"),
@@ -151,9 +195,33 @@ export async function createMonitoringReportAction(formData: FormData) {
     };
   }
 
+  // Read photo bytes once: used for SHA-256 dedup, Supabase upload, and AI CV without redundant downloads.
+  const photoBytes = Buffer.from(await afterPhoto.arrayBuffer());
+  const photoHash = createHash("sha256")
+    .update(photoBytes)
+    .digest("hex")
+    .slice(0, 16);
+
+  const duplicateReport = await db.monitoringReport.findFirst({
+    where: { afterPhotoUrl: { contains: `sha-${photoHash}-` } },
+    select: { id: true },
+  });
+  if (duplicateReport) {
+    return {
+      success: false as const,
+      error:
+        "Foto ini sudah pernah digunakan pada laporan sebelumnya. Ambil foto baru kondisi ruangan saat ini.",
+    };
+  }
+
   let afterPhotoId: string;
   try {
-    afterPhotoId = await uploadMonitoringPhoto(afterPhoto, session.user.id);
+    afterPhotoId = await uploadMonitoringPhotoBuffer(
+      photoBytes,
+      afterPhoto.type,
+      session.user.id,
+      photoHash,
+    );
   } catch (error) {
     return {
       success: false as const,
@@ -162,6 +230,12 @@ export async function createMonitoringReportAction(formData: FormData) {
   }
 
   try {
+    let finalValidationStatus: ValidationStatus = validationStatus;
+    let finalValidationReason =
+      validationStatus === ValidationStatus.VALID
+        ? null
+        : validationStatus.replaceAll("_", " ");
+
     const report = await db.monitoringReport.create({
       data: {
         workerId: session.user.id,
@@ -173,11 +247,8 @@ export async function createMonitoringReportAction(formData: FormData) {
         acStatus: parsed.data.acStatus,
         plantsStatus: parsed.data.plantsStatus,
         isCompliant: compliant,
-        validationStatus,
-        validationReason:
-          validationStatus === ValidationStatus.VALID
-            ? null
-            : validationStatus.replaceAll("_", " "),
+        validationStatus: finalValidationStatus,
+        validationReason: finalValidationReason,
         photoUrl: afterPhotoId,
         beforePhotoUrl: null,
         afterPhotoUrl: afterPhotoId,
@@ -187,24 +258,20 @@ export async function createMonitoringReportAction(formData: FormData) {
     });
     let aiResult: { status: CleanlinessStatus; probMessy: number } | null =
       null;
-    const photoId = afterPhotoId;
     const aiUrl = process.env.AI_SERVICE_URL;
-    if (!photoId || !aiUrl) {
+    if (!aiUrl) {
       console.warn("Monitoring classification skipped", {
         reportId: report.id,
-        reason: !photoId
-          ? "Monitoring photo unavailable"
-          : "AI_SERVICE_URL unset",
+        reason: "AI_SERVICE_URL unset",
       });
     }
-    if (photoId && aiUrl) {
+    if (aiUrl) {
       try {
-        const photo = await readMonitoringPhoto(photoId);
         const form = new FormData();
         form.set(
           "file",
-          new File([new Uint8Array(photo.body)], "monitoring-photo", {
-            type: photo.mimeType,
+          new File([new Uint8Array(photoBytes)], "monitoring-photo", {
+            type: afterPhoto.type,
           }),
         );
         const headers: Record<string, string> = {};
@@ -240,12 +307,32 @@ export async function createMonitoringReportAction(formData: FormData) {
           status: result.status as CleanlinessStatus,
           probMessy: result.prob_messy,
         };
+
+        // Cross-check checklist vs AI prediction
+        if (
+          parsed.data.cleanlinessStatus === "bersih" &&
+          aiResult.status === CleanlinessStatus.MESSY
+        ) {
+          finalValidationStatus = ValidationStatus.MERAGUKAN;
+          finalValidationReason =
+            "Checklist 'Bersih' tidak sesuai hasil AI (MESSY)";
+        } else if (
+          aiResult.status === CleanlinessStatus.MERAGUKAN &&
+          finalValidationStatus === ValidationStatus.VALID
+        ) {
+          finalValidationStatus = ValidationStatus.MERAGUKAN;
+          finalValidationReason =
+            "Kondisi foto berada di zona meragukan AI, perlu tinjauan admin";
+        }
+
         await db.monitoringReport.update({
           where: { id: report.id },
           data: {
             aiStatus: aiResult.status,
             aiProbMessy: aiResult.probMessy,
             aiModelName: result.model_name,
+            validationStatus: finalValidationStatus,
+            validationReason: finalValidationReason,
           },
         });
       } catch (error) {
@@ -262,7 +349,7 @@ export async function createMonitoringReportAction(formData: FormData) {
     revalidatePath("/admin/monitoring");
     return {
       success: true as const,
-      status: validationStatus,
+      status: finalValidationStatus,
       compliant,
       aiProcessed: aiResult !== null,
     };
