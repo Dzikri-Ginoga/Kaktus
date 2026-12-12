@@ -392,29 +392,34 @@ export async function AdminRecordsPage({
                 <StatusBadge status={r.validationStatus} />
               </td>
               <td className="py-3">
-                {r.beforePhotoUrl || r.afterPhotoUrl ? (
+                {r.beforePhotoUrl && r.afterPhotoUrl ? (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    {r.beforePhotoUrl && (
-                      <a
-                        className="text-kaktus-green underline"
-                        href={`/api/admin/evidence/${r.id}?field=beforePhotoUrl`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Sebelum
-                      </a>
-                    )}
-                    {r.afterPhotoUrl && (
-                      <a
-                        className="text-kaktus-green underline"
-                        href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Sesudah
-                      </a>
-                    )}
+                    <a
+                      className="text-kaktus-green underline"
+                      href={`/api/admin/evidence/${r.id}?field=beforePhotoUrl`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Sebelum
+                    </a>
+                    <a
+                      className="text-kaktus-green underline"
+                      href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Sesudah
+                    </a>
                   </div>
+                ) : r.afterPhotoUrl ? (
+                  <a
+                    className="text-kaktus-green underline"
+                    href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Lihat foto
+                  </a>
                 ) : r.photoUrl ? (
                   <a
                     className="text-kaktus-green underline"
