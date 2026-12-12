@@ -32,6 +32,9 @@ export async function redeemVoucherAction(
 
   try {
     const voucherCode = await db.$transaction(async (tx) => {
+      // Kunci baris User agar dua permintaan tukar poin bersamaan tidak bisa double-spend.
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+
       const tier = await tx.voucherTier.findUnique({
         where: { id: tierId },
       });

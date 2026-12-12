@@ -198,9 +198,17 @@ export async function createMonitoringReportAction(formData: FormData) {
             type: photo.mimeType,
           }),
         );
+        const headers: Record<string, string> = {};
+        const aiKey = process.env.AI_INTERNAL_API_KEY?.trim();
+        if (aiKey) headers["X-Internal-Api-Key"] = aiKey;
         const response = await fetch(
           `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
-          { method: "POST", body: form, signal: AbortSignal.timeout(15000) },
+          {
+            method: "POST",
+            headers,
+            body: form,
+            signal: AbortSignal.timeout(15000),
+          },
         );
         if (!response.ok)
           throw new Error(`Prediksi AI gagal (HTTP ${response.status}).`);

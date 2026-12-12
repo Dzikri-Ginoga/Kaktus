@@ -329,7 +329,14 @@ async function computeFnbPatterns(rangeDays: number): Promise<FnbPatternsData> {
     .filter((entry) => entry.coCount >= 5)
     .sort((a, b) => b.coCount - a.coCount || b.lift - a.lift)
     .slice(0, 5)
-    .map(({ lift: _lift, ...rest }) => rest);
+    .map(({ pair, groupA, groupB, coCount, sharePct, strength }) => ({
+      pair,
+      groupA,
+      groupB,
+      coCount,
+      sharePct,
+      strength,
+    }));
 
   const topItemBundles = Array.from(itemPairCount.entries())
     .map(([key, coCount]) => {

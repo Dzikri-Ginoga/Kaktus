@@ -249,7 +249,7 @@ export async function getAdminShifts() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
-  end.setDate(end.getDate() + 7);
+  end.setDate(end.getDate() + 30);
   return db.workerShift.findMany({
     where: { startsAt: { gte: start, lt: end } },
     include: {
@@ -259,6 +259,32 @@ export async function getAdminShifts() {
     },
     orderBy: { startsAt: "asc" },
   });
+}
+
+export async function getAdminShiftCountsByDate(): Promise<
+  Record<string, number>
+> {
+  const now = new Date();
+  const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+  const shifts = await db.workerShift.findMany({
+    where: { startsAt: { gte: rangeStart, lt: rangeEnd } },
+    select: { startsAt: true },
+  });
+
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  const counts: Record<string, number> = {};
+  for (const shift of shifts) {
+    const key = formatter.format(shift.startsAt);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
 }
 
 export async function getAdminMonitoringReports() {

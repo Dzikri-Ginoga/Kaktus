@@ -31,6 +31,15 @@ async function requireAdmin() {
   return session.user.id;
 }
 
+const createWorkerShiftSchema = z.object({
+  workerId: z.string().trim().min(1, "Worker wajib dipilih."),
+  roomId: z.string().trim().min(1).nullable().optional(),
+  shiftName: z.string().trim().min(1, "Nama shift wajib diisi.").max(80),
+  startsAt: z.coerce.date(),
+  endsAt: z.coerce.date(),
+  notes: z.string().trim().max(500).optional(),
+});
+
 export async function createWorkerShiftAction(input: {
   workerId: string;
   roomId?: string | null;
@@ -40,19 +49,32 @@ export async function createWorkerShiftAction(input: {
   notes?: string;
 }) {
   await requireAdmin();
-  if (input.startsAt >= input.endsAt)
-    return { success: false as const, error: "Waktu shift tidak valid." };
+  const parsed = createWorkerShiftSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Data shift tidak valid.",
+    };
+  }
+
+  const data = parsed.data;
+  if (data.startsAt >= data.endsAt) {
+    return {
+      success: false as const,
+      error: "Jam selesai harus lebih besar dari jam mulai.",
+    };
+  }
 
   try {
     const shift = await db.$transaction(async (tx) => {
-      if (input.roomId) {
+      if (data.roomId) {
         const overlapping = await tx.workerShift.findFirst({
           where: {
-            roomId: input.roomId,
+            roomId: data.roomId,
             OR: [
               {
-                startsAt: { lt: input.endsAt },
-                endsAt: { gt: input.startsAt },
+                startsAt: { lt: data.endsAt },
+                endsAt: { gt: data.startsAt },
               },
             ],
           },
@@ -65,21 +87,62 @@ export async function createWorkerShiftAction(input: {
       }
       return await tx.workerShift.create({
         data: {
-          workerId: input.workerId,
-          roomId: input.roomId || null,
-          shiftName: input.shiftName,
-          startsAt: input.startsAt,
-          endsAt: input.endsAt,
-          notes: input.notes,
+          workerId: data.workerId,
+          roomId: data.roomId || null,
+          shiftName: data.shiftName,
+          startsAt: data.startsAt,
+          endsAt: data.endsAt,
+          notes: data.notes,
         },
       });
     });
     revalidatePath("/admin/jadwal");
+    revalidatePath("/admin/worker");
+    revalidatePath("/worker/jadwal");
     return { success: true as const, shift };
   } catch (error) {
     return {
       success: false as const,
       error: error instanceof Error ? error.message : "Shift gagal dibuat.",
+    };
+  }
+}
+
+export async function deleteWorkerShiftAction(shiftId: string) {
+  await requireAdmin();
+  const parsed = z.string().trim().min(1).safeParse(shiftId);
+  if (!parsed.success) {
+    return { success: false as const, error: "ID shift tidak valid." };
+  }
+
+  try {
+    const existing = await db.workerShift.findUnique({
+      where: { id: parsed.data },
+      select: { id: true, _count: { select: { reports: true } } },
+    });
+    if (!existing) {
+      return {
+        success: false as const,
+        error: "Jadwal shift tidak ditemukan.",
+      };
+    }
+    if (existing._count.reports > 0) {
+      return {
+        success: false as const,
+        error:
+          "Shift tidak bisa dihapus karena sudah memiliki laporan monitoring.",
+      };
+    }
+
+    await db.workerShift.delete({ where: { id: parsed.data } });
+    revalidatePath("/admin/jadwal");
+    revalidatePath("/admin/worker");
+    revalidatePath("/worker/jadwal");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Gagal menghapus shift.",
     };
   }
 }
@@ -182,12 +245,30 @@ export async function updateBookingStatusAction(input: {
           }
         }
 
-        // Reaktivasi voucher jika ada
+        // Reaktivasi voucher jika ada dan lepas tautan agar bisa dipakai ulang pada booking baru
         if (booking.redemptionId) {
-          await tx.voucherRedemption.update({
+          const existingRedemption = await tx.voucherRedemption.findUnique({
             where: { id: booking.redemptionId },
-            data: { status: "ACTIVE", usedAt: null },
+            select: { id: true, expiresAt: true },
           });
+
+          await tx.booking.update({
+            where: { id: booking.id },
+            data: { redemptionId: null },
+          });
+
+          if (existingRedemption) {
+            const isExpired =
+              existingRedemption.expiresAt !== null &&
+              existingRedemption.expiresAt.getTime() <= Date.now();
+            await tx.voucherRedemption.update({
+              where: { id: existingRedemption.id },
+              data: {
+                status: isExpired ? "EXPIRED" : "ACTIVE",
+                usedAt: null,
+              },
+            });
+          }
 
           // Reversal poin dari voucher redemption
           if (booking.userId) {
@@ -520,6 +601,8 @@ export async function setReviewPublishedAction(input: {
     data: { isPublished: parsed.data.published },
   });
   revalidatePath("/admin/ulasan");
+  revalidatePath("/ulasan");
+  revalidatePath("/");
   return { success: true as const };
 }
 
@@ -613,11 +696,17 @@ export async function generateMonthlyAnalyticsSummaryAction(month: string) {
   }
 
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    const aiKey = process.env.AI_INTERNAL_API_KEY?.trim();
+    if (aiKey) headers["X-Internal-Api-Key"] = aiKey;
+
     const response = await fetch(
       `${aiUrl.replace(/\/$/, "")}/monitoring-summary/monthly`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ month: parsed.data }),
         signal: AbortSignal.timeout(45000),
       },

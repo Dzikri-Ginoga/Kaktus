@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { X, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { createWorkerShiftAction } from "@/features/admin/actions/admin-actions";
-import type { User, Room } from "@prisma/client";
+import type { ShiftRoomOption, ShiftWorkerOption } from "./ShiftCalendar";
 
 export function ShiftAssignModal({
   workers,
@@ -13,11 +14,12 @@ export function ShiftAssignModal({
   date,
   onClose,
 }: {
-  workers: User[];
-  rooms: Room[];
+  workers: ShiftWorkerOption[];
+  rooms: ShiftRoomOption[];
   date: Date;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const [workerId, setWorkerId] = useState("");
   const [roomId, setRoomId] = useState<string | null>(null);
   const [shiftName, setShiftName] = useState("Shift 1");
@@ -27,6 +29,13 @@ export function ShiftAssignModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  const formattedDateLabel = date.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +47,7 @@ export function ShiftAssignModal({
     setLoading(true);
     setError(null);
 
-    const dateStr = date.toISOString().split("T")[0];
+    const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     const startsAtFull = new Date(`${dateStr}T${startsAt}:00+07:00`);
     const endsAtFull = new Date(`${dateStr}T${endsAt}:00+07:00`);
 
@@ -59,17 +68,29 @@ export function ShiftAssignModal({
     }
 
     setSuccess(true);
+    router.refresh();
     setTimeout(() => {
       onClose();
-    }, 1500);
+    }, 800);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg dark:bg-kaktus-surface">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="font-semibold text-lg">Tambah Shift</h2>
-          <Button size="icon" variant="ghost" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="w-full max-w-md rounded-2xl border border-kaktus-border bg-kaktus-surface p-6 text-kaktus-text shadow-xl">
+        <div className="mb-4 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="font-serif text-lg font-semibold">Tambah Shift</h2>
+            <p className="mt-0.5 text-xs text-kaktus-muted">
+              {formattedDateLabel}
+            </p>
+          </div>
+          <Button
+            size="icon"
+            variant="ghost"
+            type="button"
+            aria-label="Tutup modal"
+            onClick={onClose}
+          >
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -81,7 +102,7 @@ export function ShiftAssignModal({
               id="worker"
               value={workerId}
               onChange={(e) => setWorkerId(e.target.value)}
-              className="flex h-10 w-full rounded-lg border border-kaktus-border bg-white px-3 text-sm"
+              className="mt-1 flex h-10 w-full rounded-lg border border-kaktus-border bg-kaktus-bg px-3 text-sm text-kaktus-text focus:border-kaktus-green focus:outline-none"
             >
               <option value="">Pilih worker</option>
               {workers.map((w) => (
@@ -98,7 +119,7 @@ export function ShiftAssignModal({
               id="room"
               value={roomId || ""}
               onChange={(e) => setRoomId(e.target.value || null)}
-              className="flex h-10 w-full rounded-lg border border-kaktus-border bg-white px-3 text-sm"
+              className="mt-1 flex h-10 w-full rounded-lg border border-kaktus-border bg-kaktus-bg px-3 text-sm text-kaktus-text focus:border-kaktus-green focus:outline-none"
             >
               <option value="">Patroli umum</option>
               {rooms.map((r) => (
@@ -176,7 +197,7 @@ export function ShiftAssignModal({
             <Button type="submit" className="flex-1" disabled={loading}>
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   Menyimpan...
                 </>
               ) : (

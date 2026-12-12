@@ -14,6 +14,7 @@ import {
   getAdminReviews,
   getAdminRoomData,
   getAdminSettings,
+  getAdminShiftCountsByDate,
   getAdminShifts,
   getAdminTransactions,
 } from "@/features/admin/queries/admin-queries";
@@ -23,6 +24,8 @@ import {
   SettingForm,
 } from "@/features/admin/components/AdminActions";
 import { AnalyticsSummaryCard } from "@/features/admin/components/AnalyticsSummaryCard";
+import { ShiftCalendar } from "@/features/admin/components/ShiftCalendar";
+import { ShiftDeleteAction } from "@/features/admin/components/ShiftDeleteAction";
 import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
 import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
 import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
@@ -243,17 +246,43 @@ export async function AdminRecordsPage({
   }
 
   if (section === "jadwal" || section === "worker") {
-    const [shifts, { workers }] = await Promise.all([
+    const isJadwal = section === "jadwal";
+    const [shifts, { workers, rooms }, shiftCountsByDate] = await Promise.all([
       getAdminShifts(),
       getAdminResources(),
+      isJadwal ? getAdminShiftCountsByDate() : Promise.resolve({}),
     ]);
+    const activeWorkers = workers
+      .filter((w) => w.isActive)
+      .map((w) => ({ id: w.id, name: w.name }));
+    const activeRooms = rooms
+      .filter((r) => r.isActive)
+      .map((r) => ({ id: r.id, name: r.name }));
+
     return (
       <div className="space-y-6">
         <PageHeading
-          title={section === "jadwal" ? "Jadwal worker" : "Worker"}
-          subtitle={`${workers.length} akun worker · jadwal 7 hari ke depan`}
+          title={isJadwal ? "Jadwal worker" : "Worker"}
+          subtitle={`${workers.length} akun worker · jadwal 30 hari ke depan`}
         />
-        <DataTable headers={["Worker", "Ruangan", "Shift", "Waktu", "Laporan"]}>
+        {isJadwal && (
+          <Card>
+            <CardContent className="p-5">
+              <ShiftCalendar
+                workers={activeWorkers}
+                rooms={activeRooms}
+                shiftCountsByDate={shiftCountsByDate}
+              />
+            </CardContent>
+          </Card>
+        )}
+        <DataTable
+          headers={
+            isJadwal
+              ? ["Worker", "Ruangan", "Shift", "Waktu", "Laporan", "Aksi"]
+              : ["Worker", "Ruangan", "Shift", "Waktu", "Laporan"]
+          }
+        >
           {shifts.map((s) => (
             <tr key={s.id}>
               <td className="py-3">{s.worker.name}</td>
@@ -264,6 +293,14 @@ export async function AdminRecordsPage({
                 {formatJakartaTime(s.startsAt)}–{formatJakartaTime(s.endsAt)}
               </td>
               <td className="py-3">{s.reports.length}</td>
+              {isJadwal && (
+                <td className="py-3">
+                  <ShiftDeleteAction
+                    shiftId={s.id}
+                    hasReports={s.reports.length > 0}
+                  />
+                </td>
+              )}
             </tr>
           ))}
         </DataTable>
@@ -349,7 +386,30 @@ export async function AdminRecordsPage({
                 <StatusBadge status={r.validationStatus} />
               </td>
               <td className="py-3">
-                {r.photoUrl ? (
+                {r.beforePhotoUrl || r.afterPhotoUrl ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    {r.beforePhotoUrl && (
+                      <a
+                        className="text-kaktus-green underline"
+                        href={`/api/admin/evidence/${r.id}?field=beforePhotoUrl`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Sebelum
+                      </a>
+                    )}
+                    {r.afterPhotoUrl && (
+                      <a
+                        className="text-kaktus-green underline"
+                        href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Sesudah
+                      </a>
+                    )}
+                  </div>
+                ) : r.photoUrl ? (
                   <a
                     className="text-kaktus-green underline"
                     href={`/api/admin/evidence/${r.id}`}
@@ -436,7 +496,8 @@ export async function AdminRecordsPage({
               <CardContent className="flex flex-wrap items-start justify-between gap-4 p-5">
                 <div>
                   <p className="font-semibold">
-                    {r.user?.name ?? "Tamu"} · {"★".repeat(r.rating)}
+                    {r.reviewerName ?? r.user?.name ?? "Tamu"} ·{" "}
+                    {"★".repeat(r.rating)}
                   </p>
                   <p className="mt-1 text-xs text-kaktus-muted">
                     {r.menuName ?? "Reservasi"} ·{" "}

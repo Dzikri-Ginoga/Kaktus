@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, Literal
 
 import psycopg
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
+from auth import require_internal_key
+
 from .aggregator import aggregate_monthly_monitoring
 from .summarizer import generate_monthly_summary
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/monitoring-summary",
@@ -36,7 +41,11 @@ class MonthlySummaryResponse(BaseModel):
     fallback_reason: str | None = None
 
 
-@router.post("/monthly", response_model=MonthlySummaryResponse)
+@router.post(
+    "/monthly",
+    response_model=MonthlySummaryResponse,
+    dependencies=[Depends(require_internal_key)],
+)
 async def create_monthly_monitoring_summary(
     payload: MonthlySummaryRequest | None = Body(default=None),
 ) -> MonthlySummaryResponse:
@@ -47,9 +56,10 @@ async def create_monthly_monitoring_summary(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (RuntimeError, psycopg.Error) as exc:
+        logger.exception("Failed to aggregate monthly monitoring metrics from PostgreSQL")
         raise HTTPException(
             status_code=503,
-            detail=f"Gagal membaca data monitoring dari PostgreSQL: {exc}",
+            detail="Gagal membaca data monitoring dari database.",
         ) from exc
 
     result = await run_in_threadpool(generate_monthly_summary, metrics)

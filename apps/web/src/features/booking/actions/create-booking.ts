@@ -7,7 +7,7 @@ import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
 import { calculateHoldExpiresAt } from "@/lib/time";
 import { isOverlapError } from "@/lib/prisma-errors";
 import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
-import { BookingStatus, PaymentStatus } from "@prisma/client";
+import { BookingStatus, PaymentStatus, RedemptionStatus } from "@prisma/client";
 import {
   createBookingSchema,
   type CreateBookingInput,
@@ -15,6 +15,71 @@ import {
 
 export type CreateBookingResult =
   { success: true; code: string } | { success: false; error: string };
+
+export type PreviewBookingVoucherResult =
+  | {
+      success: true;
+      voucher: {
+        code: string;
+        tierName: string;
+        value: number;
+      };
+    }
+  | { success: false; error: string };
+
+export async function previewBookingVoucherAction(
+  rawCode: string,
+): Promise<PreviewBookingVoucherResult> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) {
+    return { success: false, error: "Masukkan kode voucher terlebih dahulu." };
+  }
+
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return {
+      success: false,
+      error: "Silakan login sebagai member untuk menggunakan voucher.",
+    };
+  }
+
+  const redemption = await db.voucherRedemption.findUnique({
+    where: { code },
+    include: {
+      tier: { select: { name: true, value: true } },
+      booking: { select: { id: true } },
+    },
+  });
+
+  if (!redemption || redemption.userId !== userId) {
+    return {
+      success: false,
+      error: "Kode voucher tidak ditemukan pada akun Anda.",
+    };
+  }
+  if (redemption.status !== RedemptionStatus.ACTIVE || redemption.booking) {
+    return {
+      success: false,
+      error: "Voucher ini sudah digunakan atau tidak aktif.",
+    };
+  }
+  if (redemption.expiresAt && redemption.expiresAt.getTime() <= Date.now()) {
+    return {
+      success: false,
+      error: "Masa berlaku voucher ini sudah berakhir.",
+    };
+  }
+
+  return {
+    success: true,
+    voucher: {
+      code: redemption.code,
+      tierName: redemption.tier.name,
+      value: redemption.tier.value,
+    },
+  };
+}
 
 export async function createBookingAction(
   input: CreateBookingInput,
@@ -158,7 +223,70 @@ export async function createBookingAction(
         );
       }
 
-      const total = roomSubtotal + addonSubtotal + serviceChargeAmount;
+      const subtotalBeforeDiscount =
+        roomSubtotal + addonSubtotal + serviceChargeAmount;
+
+      // 7b. Validasi & pakai voucher milik member (jika dimasukkan)
+      let appliedRedemptionId: string | null = null;
+      let discount = 0;
+      const voucherCode = data.voucherCode?.trim().toUpperCase() || "";
+      if (voucherCode) {
+        if (!userId) {
+          throw new Error(
+            "Silakan login sebagai member untuk menggunakan kode voucher.",
+          );
+        }
+
+        const lockedVoucher = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "VoucherRedemption"
+          WHERE code = ${voucherCode}
+          FOR UPDATE
+        `;
+        if (lockedVoucher.length === 0) {
+          throw new Error("Kode voucher tidak ditemukan pada akun Anda.");
+        }
+
+        const redemption = await tx.voucherRedemption.findUnique({
+          where: { id: lockedVoucher[0].id },
+          include: {
+            tier: { select: { value: true } },
+            booking: { select: { id: true } },
+          },
+        });
+
+        if (!redemption || redemption.userId !== userId) {
+          throw new Error("Kode voucher tidak ditemukan pada akun Anda.");
+        }
+        if (
+          redemption.status !== RedemptionStatus.ACTIVE ||
+          redemption.booking
+        ) {
+          throw new Error("Voucher ini sudah digunakan atau tidak aktif.");
+        }
+        if (
+          redemption.expiresAt &&
+          redemption.expiresAt.getTime() <= now.getTime()
+        ) {
+          await tx.voucherRedemption.update({
+            where: { id: redemption.id },
+            data: { status: RedemptionStatus.EXPIRED },
+          });
+          throw new Error("Masa berlaku voucher ini sudah berakhir.");
+        }
+
+        discount = Math.min(redemption.tier.value, subtotalBeforeDiscount);
+        appliedRedemptionId = redemption.id;
+
+        await tx.voucherRedemption.update({
+          where: { id: redemption.id },
+          data: {
+            status: RedemptionStatus.USED,
+            usedAt: now,
+          },
+        });
+      }
+
+      const total = Math.max(0, subtotalBeforeDiscount - discount);
 
       // 8. Generate kode unik & invoice
       const code = generateBookingCode(5);
@@ -171,6 +299,7 @@ export async function createBookingAction(
           code,
           userId,
           packageId: pkg?.id ?? null,
+          redemptionId: appliedRedemptionId,
           guestName: data.guestName,
           guestPhone: data.guestPhone,
           guestEmail: data.guestEmail || null,
@@ -182,7 +311,7 @@ export async function createBookingAction(
           holdExpiresAt,
           roomSubtotal,
           addonSubtotal,
-          discount: 0,
+          discount,
           total,
           notes: data.notes || null,
           rooms: {
@@ -222,6 +351,7 @@ export async function createBookingAction(
     });
 
     revalidatePath("/reservasi");
+    revalidatePath("/profil");
     return { success: true, code: result };
   } catch (err) {
     if (isOverlapError(err)) {

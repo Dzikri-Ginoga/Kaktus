@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { ReviewsPageContent } from "@/features/history/components/ReviewsPageContent";
 import { db } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Ulasan Pelanggan Kaktus Coffee Place Solo",
   description:

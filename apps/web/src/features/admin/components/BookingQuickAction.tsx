@@ -17,7 +17,7 @@ export function BookingQuickAction({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const act = (next: "CONFIRMED" | "CANCELLED") => {
+  const act = (next: "CONFIRMED" | "COMPLETED" | "CANCELLED") => {
     setError(null);
     startTransition(async () => {
       const res = await updateBookingStatusAction({ bookingId, status: next });
@@ -31,6 +31,11 @@ export function BookingQuickAction({
         {status === BookingStatus.HOLD && (
           <Button size="sm" disabled={pending} onClick={() => act("CONFIRMED")}>
             Konfirmasi
+          </Button>
+        )}
+        {status === BookingStatus.CONFIRMED && (
+          <Button size="sm" disabled={pending} onClick={() => act("COMPLETED")}>
+            Selesai
           </Button>
         )}
         {(status === BookingStatus.HOLD ||

@@ -57,20 +57,26 @@ test("maps known item labels and counts unmapped quantity as lain", () => {
 });
 
 test("resolves only matching model segment IDs to configured policies", () => {
+  const heavyMealOffer = resolveVoucherPolicy({
+    saleCount: 5,
+    clusterId: 2,
+    segmentName: "Heavy Meal (Makan Berat)",
+  })?.offer;
   assert.equal(
-    resolveVoucherPolicy({
-      saleCount: 5,
-      clusterId: 2,
-      segmentName: "Heavy Meal (Makan Berat)",
-    })?.offer.maxAmount,
+    heavyMealOffer && "maxAmount" in heavyMealOffer
+      ? heavyMealOffer.maxAmount
+      : undefined,
     15000,
   );
+  const groupOffer = resolveVoucherPolicy({
+    saleCount: 5,
+    clusterId: 4,
+    segmentName: "Group / Meeting Order",
+  })?.offer;
   assert.equal(
-    resolveVoucherPolicy({
-      saleCount: 5,
-      clusterId: 4,
-      segmentName: "Group / Meeting Order",
-    })?.offer.minimumBookingHours,
+    groupOffer && "minimumBookingHours" in groupOffer
+      ? groupOffer.minimumBookingHours
+      : undefined,
     2,
   );
   assert.equal(

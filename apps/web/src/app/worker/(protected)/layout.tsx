@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { KaktusLogo } from "@/components/shared/KaktusLogo";
+import { SignOutButton } from "@/components/shared/SignOutButton";
 
 export default async function WorkerProtectedLayout({
   children,
@@ -17,15 +18,20 @@ export default async function WorkerProtectedLayout({
 
   return (
     <div className="flex min-h-screen flex-col pb-20 md:pb-0">
-      <header className="sticky top-0 z-30 border-b border-kaktus-border bg-kaktus-bg/95 px-5 py-4 backdrop-blur md:px-8 xl:px-12">
-        <Link
-          href="/worker"
-          aria-label="Kaktus Coffee Place Worker"
-          className="inline-flex"
-        >
-          <KaktusLogo compact />
-        </Link>
-        <p className="mt-1 text-[11px] text-kaktus-muted">Area kerja worker</p>
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-kaktus-border bg-kaktus-bg/95 px-5 py-4 backdrop-blur md:px-8 xl:px-12">
+        <div>
+          <Link
+            href="/worker"
+            aria-label="Kaktus Coffee Place Worker"
+            className="inline-flex"
+          >
+            <KaktusLogo compact />
+          </Link>
+          <p className="mt-1 text-[11px] text-kaktus-muted">
+            Area kerja worker
+          </p>
+        </div>
+        <SignOutButton callbackUrl="/worker/login" />
       </header>
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 md:px-8 md:py-8 xl:px-12">
         {children}
