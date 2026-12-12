@@ -338,26 +338,64 @@ export async function getAdminVoucherRecommendations() {
   return { recommendations, segments, pending, saleItems };
 }
 
-export async function getAdminAnalytics() {
+export async function getAdminAnalytics(requestedPeriod?: string) {
   const now = new Date();
   const monthParts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
     month: "2-digit",
   }).formatToParts(now);
-  const year = Number(monthParts.find((part) => part.type === "year")?.value);
-  const month = Number(monthParts.find((part) => part.type === "month")?.value);
-  const periodDate = new Date(Date.UTC(year, month - 2, 1));
-  const period = `${periodDate.getUTCFullYear()}-${String(
-    periodDate.getUTCMonth() + 1,
-  ).padStart(2, "0")}`;
+  const currentYear = Number(
+    monthParts.find((part) => part.type === "year")?.value,
+  );
+  const currentMonth = Number(
+    monthParts.find((part) => part.type === "month")?.value,
+  );
+  const currentPeriod = `${currentYear}-${String(currentMonth).padStart(
+    2,
+    "0",
+  )}`;
+
+  const monthLabelFormatter = new Intl.DateTimeFormat("id-ID", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+  const availableMonths = Array.from({ length: 12 }, (_, idx) => {
+    const d = new Date(Date.UTC(currentYear, currentMonth - 1 - idx, 1));
+    const value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+      2,
+      "0",
+    )}`;
+    return { value, label: monthLabelFormatter.format(d) };
+  });
+
+  const isValidRequested =
+    typeof requestedPeriod === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedPeriod) &&
+    requestedPeriod <= currentPeriod;
+
+  const period = isValidRequested ? requestedPeriod : currentPeriod;
+  const [periodYear, periodMonth] = period.split("-").map(Number);
+
+  if (!availableMonths.some((item) => item.value === period)) {
+    availableMonths.push({
+      value: period,
+      label: monthLabelFormatter.format(
+        new Date(Date.UTC(periodYear, periodMonth - 1, 1)),
+      ),
+    });
+  }
+
+  const periodLabel =
+    availableMonths.find((item) => item.value === period)?.label ?? period;
+
   const start = new Date(
-    Date.UTC(periodDate.getUTCFullYear(), periodDate.getUTCMonth(), 1) -
-      7 * 60 * 60 * 1000,
+    Date.UTC(periodYear, periodMonth - 1, 1) - 7 * 60 * 60 * 1000,
   );
   const end = new Date(
-    Date.UTC(periodDate.getUTCFullYear(), periodDate.getUTCMonth() + 1, 1) -
-      7 * 60 * 60 * 1000,
+    Date.UTC(periodYear, periodMonth, 1) - 7 * 60 * 60 * 1000,
   );
   const [bookings, revenue, members, roomCount, recentBookings, summary] =
     await Promise.all([
@@ -386,7 +424,11 @@ export async function getAdminAnalytics() {
     ]);
   return {
     period,
+    periodLabel,
+    currentPeriod,
+    availableMonths,
     summary: summary?.summary ?? null,
+    summaryUpdatedAt: summary?.updatedAt ?? null,
     bookings,
     revenue: revenue._sum.amount ?? 0,
     members,

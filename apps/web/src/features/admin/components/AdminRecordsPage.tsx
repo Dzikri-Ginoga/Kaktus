@@ -18,11 +18,11 @@ import {
   getAdminTransactions,
 } from "@/features/admin/queries/admin-queries";
 import {
-  GenerateAnalyticsSummaryAction,
   ReviewModerationAction,
   MonitoringVerifyAction,
   SettingForm,
 } from "@/features/admin/components/AdminActions";
+import { AnalyticsSummaryCard } from "@/features/admin/components/AnalyticsSummaryCard";
 import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
 import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
 import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
@@ -32,12 +32,14 @@ type RecordPageProps = {
   section: string;
   analyticsRangeDays?: number;
   analyticsTab?: AnalyticsTab;
+  analyticsMonth?: string;
 };
 
 export async function AdminRecordsPage({
   section,
   analyticsRangeDays = 30,
   analyticsTab = "booking",
+  analyticsMonth,
 }: RecordPageProps) {
   if (section === "denah" || section === "ruangan") {
     const roomView = section === "denah";
@@ -453,7 +455,7 @@ export async function AdminRecordsPage({
 
   if (section === "analytics") {
     const [a, bookingPatterns, fnbPatterns] = await Promise.all([
-      getAdminAnalytics(),
+      getAdminAnalytics(analyticsMonth),
       analyticsTab === "booking"
         ? getAdminBookingPatterns(analyticsRangeDays)
         : Promise.resolve(null),
@@ -479,29 +481,22 @@ export async function AdminRecordsPage({
       <div className="space-y-6">
         <PageHeading
           title="Analytics"
-          subtitle={`Ringkasan periode ${a.period} serta pola reservasi dan transaksi kasir Kaktus.`}
+          subtitle={`Ringkasan periode ${a.periodLabel} (${a.period}) serta pola reservasi dan transaksi kasir Kaktus.`}
         />
-        <Card>
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-            <CardTitle>Ringkasan bulanan {a.period}</CardTitle>
-            <GenerateAnalyticsSummaryAction
-              period={a.period}
-              hasSummary={Boolean(a.summary)}
-            />
-          </CardHeader>
-          <CardContent>
-            {a.summary ? (
-              <p className="whitespace-pre-line text-sm leading-relaxed">
-                {a.summary}
-              </p>
-            ) : (
-              <p className="text-sm text-kaktus-muted">
-                Ringkasan belum tersedia. Klik Generate Ringkasan AI untuk
-                membuat ringkasan periode ini.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <AnalyticsSummaryCard
+          key={a.period}
+          period={a.period}
+          periodLabel={a.periodLabel}
+          availableMonths={a.availableMonths}
+          tab={analyticsTab}
+          range={analyticsRangeDays}
+          summary={a.summary}
+          summaryUpdatedAtLabel={
+            a.summaryUpdatedAt
+              ? `${formatJakartaDate(a.summaryUpdatedAt)}, ${formatJakartaTime(a.summaryUpdatedAt)} WIB`
+              : null
+          }
+        />
         <div className="grid gap-4 md:grid-cols-4">
           <Metric label="Total booking" value={a.bookings} />
           <Metric label="Pembayaran lunas" value={formatRupiah(a.revenue)} />
@@ -519,7 +514,7 @@ export async function AdminRecordsPage({
               return (
                 <Link
                   key={tab.id}
-                  href={`/admin/analytics?tab=${tab.id}&range=${analyticsRangeDays}`}
+                  href={`/admin/analytics?month=${a.period}&tab=${tab.id}&range=${analyticsRangeDays}`}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                     active
                       ? "bg-kaktus-green-solid text-kaktus-green-ink"
@@ -539,7 +534,7 @@ export async function AdminRecordsPage({
                 return (
                   <Link
                     key={opt.value}
-                    href={`/admin/analytics?tab=${analyticsTab}&range=${opt.value}`}
+                    href={`/admin/analytics?month=${a.period}&tab=${analyticsTab}&range=${opt.value}`}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                       active
                         ? "bg-kaktus-green-solid text-kaktus-green-ink"
