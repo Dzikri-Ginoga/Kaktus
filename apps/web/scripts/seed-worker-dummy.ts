@@ -165,6 +165,7 @@ type PlannedReport = {
   validationStatus: ValidationStatus;
   validationReason: string;
   viaManual: boolean;
+  roomPick: number;
 };
 
 type PlannedShift = {
@@ -173,6 +174,7 @@ type PlannedShift = {
   shiftName: string;
   dayOfWeek: number;
   status: "selesai" | "izin" | "absen";
+  roomPick: number;
   reports: PlannedReport[];
 };
 
@@ -308,6 +310,7 @@ function buildPlan(): PlannedWorker[] {
               validationStatus,
               validationReason,
               viaManual,
+              roomPick: rand() < 0.2 ? -1 : randInt(0, 9999),
             });
           }
         }
@@ -318,6 +321,7 @@ function buildPlan(): PlannedWorker[] {
           shiftName: startHour.name,
           dayOfWeek: dayOffset + 1,
           status,
+          roomPick: rand() < 0.2 ? -1 : randInt(0, 9999),
           reports,
         });
       }
@@ -352,10 +356,9 @@ async function resolveRooms(db: PrismaClient) {
   return rooms.map((room) => room.id);
 }
 
-function demoRoom(roomIds: string[]) {
-  if (!roomIds.length) return null;
-  if (rand() < 0.2) return null;
-  return roomIds[randInt(0, roomIds.length - 1)];
+function pickDemoRoom(roomIds: string[], roomPick: number) {
+  if (!roomIds.length || roomPick < 0) return null;
+  return roomIds[roomPick % roomIds.length];
 }
 
 async function countExisting(db: PrismaClient, plan: PlannedWorker[]) {
@@ -477,7 +480,7 @@ async function applySeed(db: PrismaClient, plan: PlannedWorker[]) {
             row = await tx.workerShift.create({
               data: {
                 workerId: user.id,
-                roomId: demoRoom(roomIds),
+                roomId: pickDemoRoom(roomIds, shift.roomPick),
                 shiftName: shift.shiftName,
                 dayOfWeek: shift.dayOfWeek,
                 startsAt: shift.startsAt,
@@ -492,31 +495,40 @@ async function applySeed(db: PrismaClient, plan: PlannedWorker[]) {
           if (shift.status !== "selesai") continue;
           for (const report of shift.reports) {
             const note = `${SEED_NOTE_PREFIX} report ${report.index}/${report.total}`;
+            const reportData = {
+              roomId: pickDemoRoom(roomIds, report.roomPick),
+              cleanlinessStatus: report.cleanlinessStatus,
+              furnitureStatus: report.furnitureStatus,
+              outletsStatus: report.outletsStatus,
+              acStatus: report.acStatus,
+              plantsStatus: report.plantsStatus,
+              isCompliant: report.isCompliant,
+              validationStatus: report.validationStatus,
+              validationReason: report.validationReason,
+              photoUrl: report.photoUrl,
+              viaManual: report.viaManual,
+              aiStatus: report.aiStatus,
+              aiProbMessy: report.probMessy,
+              aiModelName: MODEL_NAME,
+              createdAt: report.createdAt,
+            };
             const exists = await tx.monitoringReport.findFirst({
               where: { workerId: user.id, shiftId: row.id, notes: note },
               select: { id: true },
             });
-            if (exists) continue;
+            if (exists) {
+              await tx.monitoringReport.update({
+                where: { id: exists.id },
+                data: reportData,
+              });
+              continue;
+            }
             await tx.monitoringReport.create({
               data: {
                 workerId: user.id,
                 shiftId: row.id,
-                roomId: demoRoom(roomIds),
-                cleanlinessStatus: report.cleanlinessStatus,
-                furnitureStatus: report.furnitureStatus,
-                outletsStatus: report.outletsStatus,
-                acStatus: report.acStatus,
-                plantsStatus: report.plantsStatus,
-                isCompliant: report.isCompliant,
-                validationStatus: report.validationStatus,
-                validationReason: report.validationReason,
-                photoUrl: report.photoUrl,
-                viaManual: report.viaManual,
                 notes: note,
-                aiStatus: report.aiStatus,
-                aiProbMessy: report.probMessy,
-                aiModelName: MODEL_NAME,
-                createdAt: report.createdAt,
+                ...reportData,
               },
             });
             created.reports += 1;
