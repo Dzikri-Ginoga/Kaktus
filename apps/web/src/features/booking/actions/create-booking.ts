@@ -6,8 +6,15 @@ import { db } from "@/lib/db";
 import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
 import { calculateHoldExpiresAt } from "@/lib/time";
 import { isOverlapError } from "@/lib/prisma-errors";
+import { validateRoomCombination } from "@/lib/room-rules";
+import { calculateBookingTotals } from "@/lib/booking-pricing";
 import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
-import { BookingStatus, PaymentStatus, RedemptionStatus } from "@prisma/client";
+import {
+  BookingStatus,
+  FnbServiceMode,
+  PaymentStatus,
+  RedemptionStatus,
+} from "@prisma/client";
 import {
   createBookingSchema,
   type CreateBookingInput,
@@ -132,9 +139,24 @@ export async function createBookingAction(
       // 2. Tentukan ruangan fisik yang dipesan.
       // Jika package punya konfigurasi ruangan, gunakan seluruh ruangan pada konfigurasi
       // (mencegah booking sebagian dari kombinasi). Jika tidak, pakai roomIds dari input.
-      const roomIds = pkg?.config
-        ? pkg.config.items.map((item) => item.roomId)
-        : data.roomIds;
+      const roomIds = Array.from(
+        new Set(
+          pkg?.config
+            ? pkg.config.items.map((item) => item.roomId)
+            : data.roomIds,
+        ),
+      );
+
+      // Kunci baris Room secara berurutan untuk menserialisasi request bersamaan pada slot/ruangan yang sama
+      const sortedRoomIds = [...roomIds].sort();
+      if (sortedRoomIds.length > 0) {
+        await tx.$queryRaw`
+          SELECT id FROM "Room"
+          WHERE id = ANY(${sortedRoomIds}::text[])
+          ORDER BY id
+          FOR UPDATE
+        `;
+      }
 
       const rooms = await tx.room.findMany({
         where: {
@@ -147,6 +169,15 @@ export async function createBookingAction(
       if (rooms.length !== roomIds.length) {
         throw new Error(
           "Sebagian ruangan tidak ditemukan, tidak aktif, atau sedang maintenance.",
+        );
+      }
+
+      const combinationCheck = validateRoomCombination(
+        rooms.map((r) => r.slug),
+      );
+      if (!combinationCheck.valid) {
+        throw new Error(
+          combinationCheck.error ?? "Kombinasi ruangan tidak valid.",
         );
       }
 
@@ -208,6 +239,7 @@ export async function createBookingAction(
           : [];
 
       // 6. Hitung total biaya di server (Integer Rupiah)
+      // Service charge 5%/10% hanya berlaku untuk subtotal F&B (bukan sewa ruangan/add-on)
       const hourlyTotal = rooms.reduce((sum, r) => sum + r.hourlyRate, 0);
       const roomSubtotal = hourlyTotal * data.durationHours;
       const addonSubtotal = addons.reduce(
@@ -215,16 +247,14 @@ export async function createBookingAction(
         0,
       );
 
-      // 7. Hitung service charge jika ada package dengan serviceChargePercent
-      let serviceChargeAmount = 0;
-      if (pkg && pkg.serviceChargePercent > 0) {
-        serviceChargeAmount = Math.round(
-          (roomSubtotal + addonSubtotal) * (pkg.serviceChargePercent / 100),
-        );
-      }
-
-      const subtotalBeforeDiscount =
-        roomSubtotal + addonSubtotal + serviceChargeAmount;
+      const baseTotals = calculateBookingTotals({
+        roomSubtotal,
+        addonSubtotal,
+        fnbItems: [],
+        fnbServiceMode: FnbServiceMode.NONE,
+        discount: 0,
+      });
+      const subtotalBeforeDiscount = baseTotals.subtotalBeforeDiscount;
 
       // 7b. Validasi & pakai voucher milik member (jika dimasukkan)
       let appliedRedemptionId: string | null = null;

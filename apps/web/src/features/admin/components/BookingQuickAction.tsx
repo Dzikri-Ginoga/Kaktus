@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { BookingStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { updateBookingStatusAction } from "@/features/admin/actions/admin-actions";
@@ -9,10 +10,12 @@ export function BookingQuickAction({
   bookingId,
   status,
   invoiceNumber,
+  isPaid = false,
 }: {
   bookingId: string;
   status: BookingStatus;
   invoiceNumber?: string | null;
+  isPaid?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -28,8 +31,23 @@ export function BookingQuickAction({
   return (
     <div className="inline-flex flex-col items-end gap-1">
       <div className="inline-flex items-center gap-1.5">
+        <Link
+          href={`/admin/reservasi/${bookingId}`}
+          className="inline-flex h-8 items-center rounded-lg border border-kaktus-border px-2.5 text-xs font-medium text-kaktus-text hover:bg-kaktus-surface-hover"
+        >
+          Detail
+        </Link>
         {status === BookingStatus.HOLD && (
-          <Button size="sm" disabled={pending} onClick={() => act("CONFIRMED")}>
+          <Button
+            size="sm"
+            disabled={pending || !isPaid}
+            title={
+              isPaid
+                ? "Konfirmasi reservasi"
+                : "Catat pelunasan di halaman Detail terlebih dahulu"
+            }
+            onClick={() => act("CONFIRMED")}
+          >
             Konfirmasi
           </Button>
         )}

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { checkRoomAvailability } from "@/lib/room-availability";
+import { validateRoomCombination } from "@/lib/room-rules";
 import type { Room } from "@prisma/client";
 
 export async function validateBookingRequest(input: {
@@ -49,6 +50,16 @@ export async function validateBookingRequest(input: {
     return {
       valid: false,
       error: `Ruangan ${unavailableRooms.map((r) => r.name).join(", ")} sedang maintenance`,
+    };
+  }
+
+  const combinationCheck = validateRoomCombination(
+    roomsToBook.map((r) => r.slug),
+  );
+  if (!combinationCheck.valid) {
+    return {
+      valid: false,
+      error: combinationCheck.error ?? "Kombinasi ruangan tidak valid",
     };
   }
 

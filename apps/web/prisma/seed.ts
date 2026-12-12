@@ -496,6 +496,67 @@ async function main() {
     data: { isActive: false },
   });
 
+  // ---------------------------------------------------------------------------
+  // PAKET F&B PER ORANG (Diinput admin berdasarkan obrolan dengan customer)
+  // CATATAN: Harga di bawah adalah harga flat usulan berdasarkan MenuItem di DB
+  // sampai dikonfirmasi final oleh pihak Kaktus. Ubah angka pricePerPerson di sini
+  // atau langsung di tabel FnbPackage lalu re-seed.
+  // ---------------------------------------------------------------------------
+  const fnbPackagesData = [
+    {
+      name: "Paket Snack & Tea/Coffee",
+      description: "1 Snack pilihan + 1 Minum Reguler per orang",
+      menuNotes:
+        "Pilihan Snack: French Fries / Banana Crisp Delight / Rolled Choco French Toast. Pilihan Minum: Lemon Tea / Earl Grey / Camomile / Black Coffee.",
+      pricePerPerson: 48000,
+    },
+    {
+      name: "Paket Snack & Signature",
+      description: "1 Snack premium + 1 Minum Signature/Non-Coffee per orang",
+      menuNotes:
+        "Pilihan Snack: Mix Dimsum / Gohyong / Mozzarella Stick. Pilihan Minum: Matcha Latte / Oasis Coco / Sahara Breezy / Chocolate Dark.",
+      pricePerPerson: 55000,
+    },
+    {
+      name: "Paket Makan Berat & Tea/Coffee",
+      description: "1 Makan Berat pilihan + 1 Minum Reguler per orang",
+      menuNotes:
+        "Pilihan Makan Berat: Ayam Suwir Sambal Matah / Ayam Mentega / Chicken Shio Ramen. Pilihan Minum: Kopi Susu Kaktus / White / Kaktus Milk Tea.",
+      pricePerPerson: 60000,
+    },
+    {
+      name: "Paket Makan Berat & Signature",
+      description:
+        "1 Makan Berat premium + 1 Minum Signature/Refresher per orang",
+      menuNotes:
+        "Pilihan Makan Berat: Nasi Bakar Tuna / Chicken Curry Rice / Spaghetti Creamy Beef. Pilihan Minum: Kaktus Creamy Latte / Lychee Tea / Yakult Matcha Bliss.",
+      pricePerPerson: 70000,
+    },
+    {
+      name: "Paket Lengkap (Meal + Snack + Drink)",
+      description: "1 Makan Berat + 1 Snack + 1 Minum per orang",
+      menuNotes:
+        "Pilihan Makan Berat: Oriental Fried Rice / Sweet n' Spicy Rice Bowl. Pilihan Snack: French Fries / Mushroom Soup. Pilihan Minum: Kopi Susu Kaktus / White / Kaktus Milk Tea.",
+      pricePerPerson: 88000,
+    },
+  ];
+
+  for (const fp of fnbPackagesData) {
+    await prisma.fnbPackage.upsert({
+      where: { name: fp.name },
+      update: {
+        description: fp.description,
+        menuNotes: fp.menuNotes,
+        pricePerPerson: fp.pricePerPerson,
+        isActive: true,
+      },
+      create: {
+        ...fp,
+        isActive: true,
+      },
+    });
+  }
+
   // Tarif paket per ruangan [4 jam, 8 jam]. Sumber: "Informasi Paket Meeting" di brosur.
   // Medium = Saguaro + Parodia; Large = Saguaro + Parodia + Opuntia.
   const spaces = [
