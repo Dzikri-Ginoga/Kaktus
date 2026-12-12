@@ -126,3 +126,13 @@ Keluaran: tabel fitur per transaksi di `notebooks/outputs/transaction_features.c
 - [ ] Periksa ketepatan data dan hasil (konsistensi total transaksi, poin, distribusi dummy vs sample asli)
 - [ ] Tulis kesimpulan dan rekomendasi di tiap notebook
 - [ ] Catat hasil uji di spreadsheet bersama dan GitHub Issues
+
+## Tambahan dari Dewa
+
+Integrasi temuan EDA ke dashboard web `/admin/analytics` (`apps/web`):
+
+- **Struktur 3 Sub-menu**:
+  - **Pola Reservasi** (porting logika `02_eda_booking_patterns.ipynb`, query live PostgreSQL WIB dengan filter 7/30/90 hari/Semua, 4 KPI, insight otomatis jam sepi & jam sibuk, serta grafik berlabel bahasa Indonesia).
+  - **Pola Transaksi F&B** (porting logika `04_data_understanding_transaction_patterns.ipynb` ke `apps/web/src/features/admin/queries/fnb-patterns.ts` dengan cache server 1 jam via `unstable_cache`, normalisasi `paymentMethod`, pengecualian transaksi jam 00-05 WIB dan item `quantity >= 10` sehingga 3.084 -> 3.019 transaksi normal, serta ringkasan bundling tanpa tabel support/lift/PCA mentah).
+  - **Performa Pekerja** (placeholder _segera hadir_ untuk calon metrik dari `03_eda_room_monitoring.ipynb`).
+- **Catatan Pemeliharaan Notebook**: Jangan menghapus sel atau data pada notebook EDA yang sudah ada saat melakukan pembaruan, karena sebagian data dan fitur dipakai untuk pelatihan model.

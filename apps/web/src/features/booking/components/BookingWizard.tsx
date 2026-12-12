@@ -12,7 +12,10 @@ import { BackButton } from "@/components/shared/BackButton";
 import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
 import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
 import { formatRupiah } from "@/lib/money";
-import { createBookingAction } from "@/features/booking/actions/create-booking";
+import {
+  createBookingAction,
+  previewBookingVoucherAction,
+} from "@/features/booking/actions/create-booking";
 import type { BookedSlotItem } from "@/features/booking/queries/booking-queries";
 import { cn } from "@/lib/utils";
 
@@ -120,6 +123,14 @@ export function BookingWizard({
   const [guestPhone, setGuestPhone] = useState(currentUser?.phone ?? "");
   const [guestEmail, setGuestEmail] = useState(currentUser?.email ?? "");
   const [notes, setNotes] = useState("");
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState<{
+    code: string;
+    tierName: string;
+    value: number;
+  } | null>(null);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+  const [isCheckingVoucher, setIsCheckingVoucher] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -271,6 +282,35 @@ export function BookingWizard({
   );
 
   const totalAmount = roomSubtotal + addonSubtotal;
+  const voucherDiscount = appliedVoucher
+    ? Math.min(appliedVoucher.value, totalAmount)
+    : 0;
+  const finalAmount = Math.max(0, totalAmount - voucherDiscount);
+
+  const handleApplyVoucher = async () => {
+    setVoucherError(null);
+    const trimmed = voucherInput.trim().toUpperCase();
+    if (!trimmed) {
+      setVoucherError("Masukkan kode voucher terlebih dahulu.");
+      return;
+    }
+    setIsCheckingVoucher(true);
+    const res = await previewBookingVoucherAction(trimmed);
+    setIsCheckingVoucher(false);
+    if (!res.success) {
+      setAppliedVoucher(null);
+      setVoucherError(res.error);
+      return;
+    }
+    setAppliedVoucher(res.voucher);
+    setVoucherInput(res.voucher.code);
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherInput("");
+    setVoucherError(null);
+  };
 
   const matchedConfiguration = useMemo(
     () =>
@@ -353,6 +393,7 @@ export function BookingWizard({
       guestPhone,
       guestEmail,
       notes,
+      voucherCode: appliedVoucher?.code,
     });
 
     if (!res.success) {
@@ -814,6 +855,62 @@ export function BookingWizard({
                 placeholder="Kebutuhan khusus atau layout meja"
               />
             </div>
+
+            {currentUser?.name ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="voucherCode">
+                  Kode Voucher Member (opsional)
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="voucherCode"
+                    value={voucherInput}
+                    onChange={(e) => {
+                      setVoucherInput(e.target.value.toUpperCase());
+                      if (voucherError) setVoucherError(null);
+                    }}
+                    disabled={Boolean(appliedVoucher) || isCheckingVoucher}
+                    placeholder="Contoh: VCR-8X2KP"
+                    className="font-mono uppercase"
+                  />
+                  {appliedVoucher ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={handleRemoveVoucher}
+                    >
+                      Hapus
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={isCheckingVoucher || !voucherInput.trim()}
+                      onClick={handleApplyVoucher}
+                    >
+                      {isCheckingVoucher ? "Cek..." : "Terapkan"}
+                    </Button>
+                  )}
+                </div>
+                {appliedVoucher && (
+                  <p className="text-xs text-kaktus-green">
+                    Voucher {appliedVoucher.tierName} ({appliedVoucher.code})
+                    diterapkan — hemat {formatRupiah(voucherDiscount)}.
+                  </p>
+                )}
+                {voucherError && (
+                  <p className="text-xs text-kaktus-danger">{voucherError}</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-kaktus-muted">
+                Punya voucher dari tukar poin?{" "}
+                <Link href="/login" className="text-kaktus-green underline">
+                  Masuk sebagai member
+                </Link>{" "}
+                untuk memakainya.
+              </p>
+            )}
           </div>
 
           <Card>
@@ -824,7 +921,8 @@ export function BookingWizard({
               <PriceBreakdown
                 roomSubtotal={roomSubtotal}
                 addonSubtotal={addonSubtotal}
-                total={totalAmount}
+                discount={voucherDiscount}
+                total={finalAmount}
               />
             </CardContent>
           </Card>

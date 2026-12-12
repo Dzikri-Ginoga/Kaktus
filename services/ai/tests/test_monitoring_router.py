@@ -7,11 +7,24 @@ from fastapi.testclient import TestClient
 from monitoring_summary.summarizer import SummaryResult
 
 
+TEST_API_KEY = "test-internal-ai-key"
+
+
+def test_monthly_summary_requires_internal_key(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_INTERNAL_API_KEY", TEST_API_KEY)
+    response = client.post("/monitoring-summary/monthly", json={"month": "2026-12"})
+    assert response.status_code == 401
+
+
 def test_monthly_summary_endpoint_success(
     client: TestClient,
     sample_metrics: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("AI_INTERNAL_API_KEY", TEST_API_KEY)
     monkeypatch.setattr(
         "monitoring_summary.router.aggregate_monthly_monitoring",
         lambda month: sample_metrics,
@@ -27,7 +40,11 @@ def test_monthly_summary_endpoint_success(
         ),
     )
 
-    response = client.post("/monitoring-summary/monthly", json={"month": "2026-12"})
+    response = client.post(
+        "/monitoring-summary/monthly",
+        headers={"X-Internal-Api-Key": TEST_API_KEY},
+        json={"month": "2026-12"},
+    )
     assert response.status_code == 200
     body = response.json()
     assert body["month"] == "2026-12"
@@ -43,6 +60,7 @@ def test_monthly_summary_endpoint_accepts_empty_body(
     sample_metrics: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("AI_INTERNAL_API_KEY", TEST_API_KEY)
     received: dict[str, Any] = {}
 
     def fake_aggregate(month: str | None) -> dict[str, Any]:
@@ -64,14 +82,25 @@ def test_monthly_summary_endpoint_accepts_empty_body(
         ),
     )
 
-    response = client.post("/monitoring-summary/monthly")
+    response = client.post(
+        "/monitoring-summary/monthly",
+        headers={"X-Internal-Api-Key": TEST_API_KEY},
+    )
     assert response.status_code == 200
     assert received["month"] is None
     assert response.json()["source"] == "fallback"
 
 
-def test_monthly_summary_endpoint_rejects_invalid_month(client: TestClient) -> None:
-    response = client.post("/monitoring-summary/monthly", json={"month": "2026-99"})
+def test_monthly_summary_endpoint_rejects_invalid_month(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AI_INTERNAL_API_KEY", TEST_API_KEY)
+    response = client.post(
+        "/monitoring-summary/monthly",
+        headers={"X-Internal-Api-Key": TEST_API_KEY},
+        json={"month": "2026-99"},
+    )
     assert response.status_code == 400
     assert "YYYY-MM" in response.json()["detail"]
 
@@ -80,6 +109,8 @@ def test_monthly_summary_endpoint_returns_503_on_db_error(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("AI_INTERNAL_API_KEY", TEST_API_KEY)
+
     def fail_db(month: str | None) -> dict[str, Any]:
         raise psycopg.OperationalError("connection refused")
 
@@ -88,6 +119,11 @@ def test_monthly_summary_endpoint_returns_503_on_db_error(
         fail_db,
     )
 
-    response = client.post("/monitoring-summary/monthly", json={"month": "2026-12"})
+    response = client.post(
+        "/monitoring-summary/monthly",
+        headers={"X-Internal-Api-Key": TEST_API_KEY},
+        json={"month": "2026-12"},
+    )
     assert response.status_code == 503
-    assert "PostgreSQL" in response.json()["detail"]
+    assert "database" in response.json()["detail"].lower()
+    assert "connection refused" not in response.json()["detail"]

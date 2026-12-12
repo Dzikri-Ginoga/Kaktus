@@ -51,10 +51,28 @@ async function resolveRoomAccess(workerId: string, token: string) {
   return { room, shift: activeRoomShift ?? roomShift ?? null, status, now };
 }
 
-export async function validateRoomTokenAction(token: string) {
+async function isManualTokenAllowed() {
+  const setting = await db.systemSetting.findUnique({
+    where: { key: "worker_allow_manual_token" },
+    select: { value: true },
+  });
+  return setting?.value !== "false";
+}
+
+export async function validateRoomTokenAction(
+  token: string,
+  via: "qr" | "manual" = "qr",
+) {
   const session = await auth();
   if (!session?.user?.id || session.user.role !== Role.WORKER)
     return { success: false as const, error: "Akses worker diperlukan." };
+  if (via === "manual" && !(await isManualTokenAllowed())) {
+    return {
+      success: false as const,
+      error:
+        "Input kode ruangan manual sedang dinonaktifkan oleh admin. Gunakan Scan QR.",
+    };
+  }
   const parsed = z.string().trim().min(8).max(200).safeParse(token);
   if (!parsed.success)
     return {
@@ -74,6 +92,14 @@ export async function createMonitoringReportAction(formData: FormData) {
   const session = await auth();
   if (!session?.user?.id || session.user.role !== Role.WORKER)
     return { success: false as const, error: "Akses worker diperlukan." };
+  const isManualSubmission = formData.get("via") !== "qr";
+  if (isManualSubmission && !(await isManualTokenAllowed())) {
+    return {
+      success: false as const,
+      error:
+        "Input kode ruangan manual sedang dinonaktifkan oleh admin. Gunakan Scan QR.",
+    };
+  }
   const parsed = reportSchema.safeParse({
     roomToken: formData.get("roomToken"),
     cleanlinessStatus: formData.get("cleanlinessStatus"),
@@ -106,50 +132,33 @@ export async function createMonitoringReportAction(formData: FormData) {
     parsed.data.acStatus === "dingin" &&
     parsed.data.plantsStatus === "segar";
 
-  const beforePhoto = formData.get("beforePhoto");
-  let beforePhotoId: string | null = null;
-  if (beforePhoto instanceof File && beforePhoto.size > 0) {
-    if (beforePhoto.size > 5 * 1024 * 1024)
-      return { success: false as const, error: "Foto sebelum maksimal 5 MB." };
-    if (
-      !new Set(["image/jpeg", "image/png", "image/webp"]).has(beforePhoto.type)
-    )
-      return {
-        success: false as const,
-        error: "Format foto sebelum harus JPEG, PNG, atau WEBP.",
-      };
-    try {
-      beforePhotoId = await uploadMonitoringPhoto(beforePhoto, session.user.id);
-    } catch (error) {
-      return {
-        success: false as const,
-        error:
-          error instanceof Error ? error.message : "Upload foto sebelum gagal.",
-      };
-    }
+  const afterPhoto = formData.get("afterPhoto");
+  if (!(afterPhoto instanceof File) || afterPhoto.size === 0) {
+    return {
+      success: false as const,
+      error: "Foto kondisi ruangan setelah monitoring wajib diunggah.",
+    };
+  }
+  if (afterPhoto.size > 5 * 1024 * 1024) {
+    return { success: false as const, error: "Foto maksimal 5 MB." };
+  }
+  if (
+    !new Set(["image/jpeg", "image/png", "image/webp"]).has(afterPhoto.type)
+  ) {
+    return {
+      success: false as const,
+      error: "Format foto harus JPEG, PNG, atau WEBP.",
+    };
   }
 
-  const afterPhoto = formData.get("afterPhoto");
-  let afterPhotoId: string | null = null;
-  if (afterPhoto instanceof File && afterPhoto.size > 0) {
-    if (afterPhoto.size > 5 * 1024 * 1024)
-      return { success: false as const, error: "Foto sesudah maksimal 5 MB." };
-    if (
-      !new Set(["image/jpeg", "image/png", "image/webp"]).has(afterPhoto.type)
-    )
-      return {
-        success: false as const,
-        error: "Format foto sesudah harus JPEG, PNG, atau WEBP.",
-      };
-    try {
-      afterPhotoId = await uploadMonitoringPhoto(afterPhoto, session.user.id);
-    } catch (error) {
-      return {
-        success: false as const,
-        error:
-          error instanceof Error ? error.message : "Upload foto sesudah gagal.",
-      };
-    }
+  let afterPhotoId: string;
+  try {
+    afterPhotoId = await uploadMonitoringPhoto(afterPhoto, session.user.id);
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Upload foto gagal.",
+    };
   }
 
   try {
@@ -169,8 +178,8 @@ export async function createMonitoringReportAction(formData: FormData) {
           validationStatus === ValidationStatus.VALID
             ? null
             : validationStatus.replaceAll("_", " "),
-        photoUrl: beforePhotoId ?? afterPhotoId,
-        beforePhotoUrl: beforePhotoId,
+        photoUrl: afterPhotoId,
+        beforePhotoUrl: null,
         afterPhotoUrl: afterPhotoId,
         viaManual: formData.get("via") === "manual",
         notes: parsed.data.notes || null,
@@ -178,7 +187,7 @@ export async function createMonitoringReportAction(formData: FormData) {
     });
     let aiResult: { status: CleanlinessStatus; probMessy: number } | null =
       null;
-    const photoId = beforePhotoId ?? afterPhotoId;
+    const photoId = afterPhotoId;
     const aiUrl = process.env.AI_SERVICE_URL;
     if (!photoId || !aiUrl) {
       console.warn("Monitoring classification skipped", {
@@ -198,9 +207,17 @@ export async function createMonitoringReportAction(formData: FormData) {
             type: photo.mimeType,
           }),
         );
+        const headers: Record<string, string> = {};
+        const aiKey = process.env.AI_INTERNAL_API_KEY?.trim();
+        if (aiKey) headers["X-Internal-Api-Key"] = aiKey;
         const response = await fetch(
           `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
-          { method: "POST", body: form, signal: AbortSignal.timeout(15000) },
+          {
+            method: "POST",
+            headers,
+            body: form,
+            signal: AbortSignal.timeout(15000),
+          },
         );
         if (!response.ok)
           throw new Error(`Prediksi AI gagal (HTTP ${response.status}).`);

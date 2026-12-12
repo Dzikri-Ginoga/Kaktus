@@ -59,10 +59,12 @@ export function MonitoringForm({
   initialToken,
   initialVia,
   initialValidation,
+  allowManualToken = true,
 }: {
   initialToken?: string;
   initialVia?: "qr" | "manual";
   initialValidation?: Validation;
+  allowManualToken?: boolean;
 }) {
   const [token, setToken] = useState(initialToken ?? "");
   const [via, setVia] = useState<"qr" | "manual">(initialVia ?? "manual");
@@ -92,7 +94,7 @@ export function MonitoringForm({
     setStatus("");
     setTokenError("");
     setChecking(true);
-    const response = await validateRoomTokenAction(value);
+    const response = await validateRoomTokenAction(value, source);
     setChecking(false);
     if (!response.success) {
       setToken("");
@@ -108,11 +110,18 @@ export function MonitoringForm({
       setTokenError("Validasi kode ruangan terlebih dahulu.");
       return;
     }
+    if (!afterPhoto) {
+      setResult({
+        ok: false,
+        text: "Unggah foto kondisi ruangan setelah monitoring terlebih dahulu.",
+      });
+      return;
+    }
     setResult(null);
     const data = formData;
     data.set("roomToken", token);
     data.set("via", via);
-    if (afterPhoto) data.set("afterPhoto", afterPhoto);
+    data.set("afterPhoto", afterPhoto);
     startTransition(async () => {
       const response = await createMonitoringReportAction(data);
       if (!response.success) {
@@ -161,6 +170,7 @@ export function MonitoringForm({
           </div>
         ) : (
           <QrScanner
+            allowManualToken={allowManualToken}
             onToken={(value, source) => void handleToken(value, source)}
           />
         )}
@@ -193,11 +203,15 @@ export function MonitoringForm({
           </select>
         </div>
       ))}
-      <div className="space-y-3">
-        <Label>Bukti foto (Sesudah sesi)</Label>
-        <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt text-xs text-kaktus-muted hover:text-kaktus-text">
-          <Upload className="h-4 w-4" />
-          {afterPhoto ? `Sesudah: ${afterPhoto.name}` : "Foto Sesudah Sesi"}
+      <div className="space-y-2">
+        <Label>Foto kondisi ruangan setelah monitoring *</Label>
+        <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-muted hover:text-kaktus-text">
+          <Upload className="h-4 w-4 shrink-0" />
+          <span className="truncate">
+            {afterPhoto
+              ? `Terpilih: ${afterPhoto.name}`
+              : "Unggah foto kondisi akhir ruangan"}
+          </span>
           <Input
             className="hidden"
             type="file"
@@ -206,6 +220,10 @@ export function MonitoringForm({
             onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
           />
         </label>
+        <p className="text-[11px] text-kaktus-muted">
+          Foto kondisi akhir ruangan akan otomatis dinilai oleh AI kebersihan
+          ruangan.
+        </p>
       </div>
       <div className="space-y-2">
         <Label htmlFor="notes">Catatan</Label>

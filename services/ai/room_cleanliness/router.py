@@ -1,8 +1,10 @@
 from typing import Any, Literal
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+
+from auth import require_internal_key
 
 from .predictor import get_predictor
 
@@ -24,7 +26,7 @@ class RoomPredictionResponse(BaseModel):
     model_name: str
 
 
-@router.get("/info")
+@router.get("/info", dependencies=[Depends(require_internal_key)])
 def get_model_info() -> dict[str, Any]:
     predictor = get_predictor()
     return {
@@ -36,7 +38,11 @@ def get_model_info() -> dict[str, Any]:
     }
 
 
-@router.post("/predict", response_model=RoomPredictionResponse)
+@router.post(
+    "/predict",
+    response_model=RoomPredictionResponse,
+    dependencies=[Depends(require_internal_key)],
+)
 async def predict_room_cleanliness(file: UploadFile = File(...)) -> RoomPredictionResponse:
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(

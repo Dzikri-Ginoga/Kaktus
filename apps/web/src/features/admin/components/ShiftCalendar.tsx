@@ -2,118 +2,161 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { ShiftAssignModal } from "./ShiftAssignModal";
-import type { User, Room } from "@prisma/client";
+
+export type ShiftWorkerOption = {
+  id: string;
+  name: string;
+};
+
+export type ShiftRoomOption = {
+  id: string;
+  name: string;
+};
+
+function toLocalDateKey(year: number, monthIndex: number, day: number) {
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
 export function ShiftCalendar({
   workers,
   rooms,
+  shiftCountsByDate = {},
 }: {
-  workers: User[];
-  rooms: Room[];
+  workers: ShiftWorkerOption[];
+  rooms: ShiftRoomOption[];
+  shiftCountsByDate?: Record<string, number>;
 }) {
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [modal, setModal] = useState(false);
+  const today = new Date();
+  const todayKey = toLocalDateKey(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
 
-  const daysInMonth = new Date(
-    selectedDate.getFullYear(),
-    selectedDate.getMonth() + 1,
-    0,
-  ).getDate();
-  const firstDay = new Date(
-    selectedDate.getFullYear(),
-    selectedDate.getMonth(),
-    1,
-  ).getDay();
+  const [viewDate, setViewDate] = useState(
+    () => new Date(today.getFullYear(), today.getMonth(), 1),
+  );
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
-  const cells = [
-    ...Array(firstDay).fill(null),
-    ...Array(daysInMonth)
-      .fill(0)
-      .map((_, i) => i + 1),
+  const year = viewDate.getFullYear();
+  const month = viewDate.getMonth();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  // Header starts on Monday ("Sen"): Mon=0 .. Sun=6
+  const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
+
+  const cells: Array<number | null> = [
+    ...Array<null>(firstDay).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
 
-  const monthName = selectedDate.toLocaleString("id-ID", {
+  const monthName = viewDate.toLocaleString("id-ID", {
     month: "long",
     year: "numeric",
   });
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h2 className="font-semibold">{monthName}</h2>
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-serif text-lg font-semibold capitalize">
+            {monthName}
+          </h2>
+          <p className="text-xs text-kaktus-muted">
+            Klik tanggal mana saja untuk menambah jadwal shift worker
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            type="button"
+            onClick={() => setSelectedDate(new Date())}
+          >
+            <Plus className="mr-1 h-3.5 w-3.5" />
+            Shift Hari Ini
+          </Button>
           <Button
             size="sm"
             variant="outline"
-            onClick={() =>
-              setSelectedDate(
-                new Date(
-                  selectedDate.getFullYear(),
-                  selectedDate.getMonth() - 1,
-                ),
-              )
-            }
+            type="button"
+            aria-label="Bulan sebelumnya"
+            onClick={() => setViewDate(new Date(year, month - 1, 1))}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button
             size="sm"
             variant="outline"
-            onClick={() =>
-              setSelectedDate(
-                new Date(
-                  selectedDate.getFullYear(),
-                  selectedDate.getMonth() + 1,
-                ),
-              )
-            }
+            type="button"
+            aria-label="Bulan berikutnya"
+            onClick={() => setViewDate(new Date(year, month + 1, 1))}
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 gap-1.5">
         {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((d) => (
-          <div key={d} className="text-xs font-semibold text-center p-2">
+          <div
+            key={d}
+            className="p-2 text-center text-xs font-semibold text-kaktus-muted"
+          >
             {d}
           </div>
         ))}
-        {cells.map((day, i) => (
-          <Card
-            key={i}
-            className={`p-2 text-center cursor-pointer transition-colors ${
-              day
-                ? "hover:bg-kaktus-green/10 border-kaktus-border"
-                : "bg-kaktus-surface-alt cursor-default"
-            }`}
-            onClick={() => {
-              if (day) {
-                setSelectedDate(
-                  new Date(
-                    selectedDate.getFullYear(),
-                    selectedDate.getMonth(),
-                    day,
-                  ),
-                );
-                setModal(true);
-              }
-            }}
-          >
-            {day}
-          </Card>
-        ))}
+        {cells.map((day, i) => {
+          if (!day) {
+            return (
+              <div
+                key={`empty-${i}`}
+                className="min-h-[60px] rounded-xl bg-kaktus-surface-alt/40"
+              />
+            );
+          }
+
+          const dateKey = toLocalDateKey(year, month, day);
+          const count = shiftCountsByDate[dateKey] ?? 0;
+          const isToday = dateKey === todayKey;
+
+          return (
+            <button
+              key={dateKey}
+              type="button"
+              onClick={() => setSelectedDate(new Date(year, month, day))}
+              className={`flex min-h-[60px] flex-col items-center justify-between rounded-xl border p-2 text-center transition-colors hover:border-kaktus-green/60 hover:bg-kaktus-green-dark/40 ${
+                isToday
+                  ? "border-kaktus-green bg-kaktus-green-dark/30"
+                  : "border-kaktus-border bg-kaktus-surface"
+              }`}
+            >
+              <span
+                className={`text-xs font-semibold ${
+                  isToday ? "text-kaktus-green" : "text-kaktus-text"
+                }`}
+              >
+                {day}
+              </span>
+              {count > 0 ? (
+                <span className="mt-1 rounded-full bg-kaktus-green-dark px-2 py-0.5 text-[10px] font-medium text-kaktus-green">
+                  {count} shift
+                </span>
+              ) : (
+                <span className="mt-1 text-[10px] text-kaktus-muted/60">—</span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {modal && (
+      {selectedDate && (
         <ShiftAssignModal
           workers={workers}
           rooms={rooms}
           date={selectedDate}
-          onClose={() => setModal(false)}
+          onClose={() => setSelectedDate(null)}
         />
       )}
     </div>

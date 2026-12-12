@@ -14,11 +14,11 @@ export default async function AdminLayout({
   if (session.user.role !== Role.ADMIN) redirect("/");
 
   return (
-    <div className="min-h-screen flex overflow-x-hidden bg-kaktus-bg text-kaktus-text">
+    <div className="min-h-screen overflow-x-hidden bg-kaktus-bg text-kaktus-text lg:pl-[228px]">
       <AdminSidebar />
-      <div className="flex-1 flex flex-col min-w-0 max-w-[1440px] mx-auto">
+      <div className="mx-auto flex min-h-screen max-w-[1440px] min-w-0 flex-col">
         <AdminMobileNav />
-        <main className="p-4 md:p-6 xl:p-8 flex-1">{children}</main>
+        <main className="flex-1 p-4 md:p-6 xl:p-8">{children}</main>
       </div>
     </div>
   );

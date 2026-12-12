@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { KaktusLogo } from "@/components/shared/KaktusLogo";
+import { SignOutButton } from "@/components/shared/SignOutButton";
 
 const PRIMARY_NAV = [
   { num: "01", label: "Ringkasan", href: "/admin" },
@@ -36,7 +37,7 @@ export function AdminSidebar() {
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <aside className="w-[228px] shrink-0 border-r border-kaktus-border bg-kaktus-bg p-6 hidden lg:flex flex-col gap-6 min-h-screen">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[228px] shrink-0 overflow-y-auto border-r border-kaktus-border bg-kaktus-bg p-6 lg:flex lg:flex-col lg:gap-6">
       <div>
         <Link href="/admin" className="inline-flex">
           <KaktusLogo compact />
@@ -108,6 +109,10 @@ export function AdminSidebar() {
           ))}
         </div>
       </nav>
+
+      <div className="border-t border-kaktus-border pt-3">
+        <SignOutButton callbackUrl="/login" className="w-full" />
+      </div>
     </aside>
   );
 }
@@ -120,7 +125,7 @@ export function AdminMobileNav() {
 
   return (
     <div className="border-b border-kaktus-border bg-kaktus-bg px-4 py-3 lg:hidden">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <Link
           href="/admin"
           aria-label="Kaktus Coffee Place Admin"
@@ -128,6 +133,7 @@ export function AdminMobileNav() {
         >
           <KaktusLogo compact />
         </Link>
+        <SignOutButton callbackUrl="/login" className="px-2.5 py-1.5" />
       </div>
       <nav className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
         {items.map((item) => (

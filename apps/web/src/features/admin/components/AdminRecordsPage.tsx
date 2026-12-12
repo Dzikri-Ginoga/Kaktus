@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
@@ -5,25 +6,50 @@ import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { formatRupiah } from "@/lib/money";
 import {
   getAdminAnalytics,
+  getAdminBookingPatterns,
+  getAdminFnbPatterns,
   getAdminMembers,
   getAdminMonitoringReports,
   getAdminResources,
   getAdminReviews,
   getAdminRoomData,
   getAdminSettings,
+  getAdminShiftCountsByDate,
   getAdminShifts,
   getAdminTransactions,
+  getAdminWorkers,
+  getWorkerFeatureSettings,
 } from "@/features/admin/queries/admin-queries";
 import {
-  GenerateAnalyticsSummaryAction,
   ReviewModerationAction,
   MonitoringVerifyAction,
   SettingForm,
 } from "@/features/admin/components/AdminActions";
+import { AnalyticsSummaryCard } from "@/features/admin/components/AnalyticsSummaryCard";
+import { ShiftCalendar } from "@/features/admin/components/ShiftCalendar";
+import { ShiftDeleteAction } from "@/features/admin/components/ShiftDeleteAction";
+import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
+import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
+import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
+import { MonitoringMonthPicker } from "@/features/admin/components/MonitoringMonthPicker";
+import { WorkerManagementPanel } from "@/features/admin/components/WorkerManagementPanel";
 
-type RecordPageProps = { section: string };
+type AnalyticsTab = "booking" | "fnb" | "worker";
+type RecordPageProps = {
+  section: string;
+  analyticsRangeDays?: number;
+  analyticsTab?: AnalyticsTab;
+  analyticsMonth?: string;
+  monitoringMonth?: string;
+};
 
-export async function AdminRecordsPage({ section }: RecordPageProps) {
+export async function AdminRecordsPage({
+  section,
+  analyticsRangeDays = 30,
+  analyticsTab = "booking",
+  analyticsMonth,
+  monitoringMonth,
+}: RecordPageProps) {
   if (section === "denah" || section === "ruangan") {
     const roomView = section === "denah";
     const [{ rooms, addons, roomConfigurations }, mapRooms] = await Promise.all(
@@ -225,18 +251,66 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
     );
   }
 
-  if (section === "jadwal" || section === "worker") {
-    const [shifts, { workers }] = await Promise.all([
-      getAdminShifts(),
-      getAdminResources(),
+  if (section === "worker") {
+    const [workers, featureSettings] = await Promise.all([
+      getAdminWorkers(),
+      getWorkerFeatureSettings(),
     ]);
+
     return (
       <div className="space-y-6">
         <PageHeading
-          title={section === "jadwal" ? "Jadwal worker" : "Worker"}
-          subtitle={`${workers.length} akun worker · jadwal 7 hari ke depan`}
+          title="Manajemen Worker"
+          subtitle="Kelola akun worker (CRUD) serta pengaturan fitur portal worker."
         />
-        <DataTable headers={["Worker", "Ruangan", "Shift", "Waktu", "Laporan"]}>
+        <WorkerManagementPanel
+          initialWorkers={workers.map((w) => ({
+            id: w.id,
+            name: w.name,
+            phone: w.phone,
+            email: w.email,
+            isActive: w.isActive,
+            createdAt: w.createdAt.toISOString(),
+            shiftsCount: w._count.shifts,
+            reportsCount: w._count.reports,
+          }))}
+          initialAllowManualToken={featureSettings.allowManualToken}
+        />
+      </div>
+    );
+  }
+
+  if (section === "jadwal") {
+    const [shifts, { workers, rooms }, shiftCountsByDate] = await Promise.all([
+      getAdminShifts(),
+      getAdminResources(),
+      getAdminShiftCountsByDate(),
+    ]);
+    const activeWorkers = workers
+      .filter((w) => w.isActive)
+      .map((w) => ({ id: w.id, name: w.name }));
+    const activeRooms = rooms
+      .filter((r) => r.isActive)
+      .map((r) => ({ id: r.id, name: r.name }));
+
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Jadwal worker"
+          subtitle={`${workers.length} akun worker · jadwal 30 hari ke depan`}
+        />
+        <Card>
+          <CardContent className="p-5">
+            <ShiftCalendar
+              workers={activeWorkers}
+              rooms={activeRooms}
+              shiftCountsByDate={shiftCountsByDate}
+            />
+          </CardContent>
+        </Card>
+        <DataTable
+          headers={["Worker", "Ruangan", "Shift", "Waktu", "Laporan", "Aksi"]}
+        >
           {shifts.map((s) => (
             <tr key={s.id}>
               <td className="py-3">{s.worker.name}</td>
@@ -247,6 +321,12 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
                 {formatJakartaTime(s.startsAt)}–{formatJakartaTime(s.endsAt)}
               </td>
               <td className="py-3">{s.reports.length}</td>
+              <td className="py-3">
+                <ShiftDeleteAction
+                  shiftId={s.id}
+                  hasReports={s.reports.length > 0}
+                />
+              </td>
             </tr>
           ))}
         </DataTable>
@@ -273,13 +353,16 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
   }
 
   if (section === "monitoring") {
-    const reports = await getAdminMonitoringReports();
+    const reports = await getAdminMonitoringReports(monitoringMonth);
     return (
       <div className="space-y-6">
-        <PageHeading
-          title="Laporan monitoring"
-          subtitle="Verifikasi checklist fasilitas dan kebersihan worker."
-        />
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <PageHeading
+            title="Laporan monitoring"
+            subtitle={`Verifikasi checklist fasilitas dan kebersihan worker · ${reports.length} laporan${monitoringMonth ? ` pada ${monitoringMonth}` : " terbaru"}.`}
+          />
+          <MonitoringMonthPicker month={monitoringMonth} />
+        </div>
         <DataTable
           headers={[
             "Waktu",
@@ -332,7 +415,35 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
                 <StatusBadge status={r.validationStatus} />
               </td>
               <td className="py-3">
-                {r.photoUrl ? (
+                {r.beforePhotoUrl && r.afterPhotoUrl ? (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <a
+                      className="text-kaktus-green underline"
+                      href={`/api/admin/evidence/${r.id}?field=beforePhotoUrl`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Sebelum
+                    </a>
+                    <a
+                      className="text-kaktus-green underline"
+                      href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Sesudah
+                    </a>
+                  </div>
+                ) : r.afterPhotoUrl ? (
+                  <a
+                    className="text-kaktus-green underline"
+                    href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Lihat foto
+                  </a>
+                ) : r.photoUrl ? (
                   <a
                     className="text-kaktus-green underline"
                     href={`/api/admin/evidence/${r.id}`}
@@ -419,7 +530,8 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
               <CardContent className="flex flex-wrap items-start justify-between gap-4 p-5">
                 <div>
                   <p className="font-semibold">
-                    {r.user?.name ?? "Tamu"} · {"★".repeat(r.rating)}
+                    {r.reviewerName ?? r.user?.name ?? "Tamu"} ·{" "}
+                    {"★".repeat(r.rating)}
                   </p>
                   <p className="mt-1 text-xs text-kaktus-muted">
                     {r.menuName ?? "Reservasi"} ·{" "}
@@ -437,40 +549,109 @@ export async function AdminRecordsPage({ section }: RecordPageProps) {
   }
 
   if (section === "analytics") {
-    const a = await getAdminAnalytics();
+    const [a, bookingPatterns, fnbPatterns] = await Promise.all([
+      getAdminAnalytics(analyticsMonth),
+      analyticsTab === "booking"
+        ? getAdminBookingPatterns(analyticsRangeDays)
+        : Promise.resolve(null),
+      analyticsTab === "fnb"
+        ? getAdminFnbPatterns(analyticsRangeDays)
+        : Promise.resolve(null),
+    ]);
+
+    const tabs: Array<{ id: AnalyticsTab; label: string }> = [
+      { id: "booking", label: "Pola Reservasi" },
+      { id: "fnb", label: "Pola Transaksi F&B" },
+      { id: "worker", label: "Performa Pekerja" },
+    ];
+
+    const rangeOptions = [
+      { label: "7 Hari", value: 7 },
+      { label: "30 Hari", value: 30 },
+      { label: "90 Hari", value: 90 },
+      { label: "Semua", value: 0 },
+    ] as const;
+
     return (
       <div className="space-y-6">
         <PageHeading
           title="Analytics"
-          subtitle={`Periode ${a.period} · data bulan selesai terakhir.`}
+          subtitle={`Ringkasan periode ${a.periodLabel} (${a.period}) serta pola reservasi dan transaksi kasir Kaktus.`}
         />
-        <Card>
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-            <CardTitle>Ringkasan bulanan {a.period}</CardTitle>
-            <GenerateAnalyticsSummaryAction
-              period={a.period}
-              hasSummary={Boolean(a.summary)}
-            />
-          </CardHeader>
-          <CardContent>
-            {a.summary ? (
-              <p className="whitespace-pre-line text-sm leading-relaxed">
-                {a.summary}
-              </p>
-            ) : (
-              <p className="text-sm text-kaktus-muted">
-                Ringkasan belum tersedia. Klik Generate Ringkasan AI untuk
-                membuat ringkasan periode ini.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <AnalyticsSummaryCard
+          key={a.period}
+          period={a.period}
+          periodLabel={a.periodLabel}
+          availableMonths={a.availableMonths}
+          tab={analyticsTab}
+          range={analyticsRangeDays}
+          summary={a.summary}
+          summaryUpdatedAtLabel={
+            a.summaryUpdatedAt
+              ? `${formatJakartaDate(a.summaryUpdatedAt)}, ${formatJakartaTime(a.summaryUpdatedAt)} WIB`
+              : null
+          }
+        />
         <div className="grid gap-4 md:grid-cols-4">
           <Metric label="Total booking" value={a.bookings} />
           <Metric label="Pembayaran lunas" value={formatRupiah(a.revenue)} />
           <Metric label="Member aktif" value={a.members} />
           <Metric label="Ruangan aktif" value={a.roomCount} />
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-kaktus-border pb-3">
+          <nav
+            aria-label="Sub-menu Analytics"
+            className="flex flex-wrap items-center gap-1 rounded-xl border border-kaktus-border bg-kaktus-surface p-1"
+          >
+            {tabs.map((tab) => {
+              const active = analyticsTab === tab.id;
+              return (
+                <Link
+                  key={tab.id}
+                  href={`/admin/analytics?month=${a.period}&tab=${tab.id}&range=${analyticsRangeDays}`}
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                    active
+                      ? "bg-kaktus-green-solid text-kaktus-green-ink"
+                      : "text-kaktus-muted hover:text-kaktus-text"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {analyticsTab !== "worker" && (
+            <div className="flex items-center gap-1 rounded-xl border border-kaktus-border bg-kaktus-surface p-1">
+              {rangeOptions.map((opt) => {
+                const active = analyticsRangeDays === opt.value;
+                return (
+                  <Link
+                    key={opt.value}
+                    href={`/admin/analytics?month=${a.period}&tab=${analyticsTab}&range=${opt.value}`}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      active
+                        ? "bg-kaktus-green-solid text-kaktus-green-ink"
+                        : "text-kaktus-muted hover:text-kaktus-text"
+                    }`}
+                  >
+                    {opt.label}
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {analyticsTab === "booking" && bookingPatterns && (
+          <BookingPatternsCharts data={bookingPatterns} />
+        )}
+        {analyticsTab === "fnb" && fnbPatterns && (
+          <FnbPatternsCharts data={fnbPatterns} />
+        )}
+        {analyticsTab === "worker" && <WorkerPerformancePlaceholder />}
+
         <DataTable headers={["Tanggal masuk", "Status", "Nilai booking"]}>
           {a.recentBookings.map((b, i) => (
             <tr key={`${b.createdAt.toISOString()}-${i}`}>

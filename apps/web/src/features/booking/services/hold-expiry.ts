@@ -1,4 +1,9 @@
-import { BookingEventType, BookingStatus, Prisma } from "@prisma/client";
+import {
+  BookingEventType,
+  BookingStatus,
+  Prisma,
+  RedemptionStatus,
+} from "@prisma/client";
 import { db } from "@/lib/db";
 
 export function getEffectiveBookingStatus(
@@ -22,6 +27,40 @@ async function releaseExpiredIds(tx: Prisma.TransactionClient, ids: string[]) {
     where: { bookingId: { in: ids }, isActive: true },
     data: { isActive: false },
   });
+
+  // Lepaskan dan aktifkan kembali voucher dari booking HOLD yang kedaluwarsa
+  const bookingsWithVoucher = await tx.booking.findMany({
+    where: { id: { in: ids }, redemptionId: { not: null } },
+    select: {
+      id: true,
+      redemptionId: true,
+      redemption: { select: { expiresAt: true } },
+    },
+  });
+  if (bookingsWithVoucher.length > 0) {
+    const nowMs = Date.now();
+    await tx.booking.updateMany({
+      where: { id: { in: bookingsWithVoucher.map((b) => b.id) } },
+      data: { redemptionId: null },
+    });
+    for (const item of bookingsWithVoucher) {
+      if (!item.redemptionId) continue;
+      const isExpired =
+        item.redemption?.expiresAt !== null &&
+        item.redemption?.expiresAt !== undefined &&
+        item.redemption.expiresAt.getTime() <= nowMs;
+      await tx.voucherRedemption.update({
+        where: { id: item.redemptionId },
+        data: {
+          status: isExpired
+            ? RedemptionStatus.EXPIRED
+            : RedemptionStatus.ACTIVE,
+          usedAt: null,
+        },
+      });
+    }
+  }
+
   await tx.bookingEvent.createMany({
     data: ids.map((bookingId) => ({
       bookingId,

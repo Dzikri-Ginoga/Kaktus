@@ -10,7 +10,11 @@ import {
   workerStatusClass,
 } from "@/features/worker/status";
 
-export function WorkerScanFlow() {
+export function WorkerScanFlow({
+  allowManualToken = true,
+}: {
+  allowManualToken?: boolean;
+}) {
   const [token, setToken] = useState<string | null>(null);
   const [via, setVia] = useState<"qr" | "manual">("qr");
   const [roomName, setRoomName] = useState<string | null>(null);
@@ -25,7 +29,7 @@ export function WorkerScanFlow() {
     setStatus(null);
     setError(null);
     setChecking(true);
-    const result = await validateRoomTokenAction(value);
+    const result = await validateRoomTokenAction(value, source);
     setChecking(false);
     if (!result.success) {
       setToken(null);
@@ -47,6 +51,7 @@ export function WorkerScanFlow() {
         </CardHeader>
         <CardContent>
           <QrScanner
+            allowManualToken={allowManualToken}
             onToken={(value, source) => void handleToken(value, source)}
           />
         </CardContent>

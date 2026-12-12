@@ -7,8 +7,10 @@ import { Input } from "@/components/ui/input";
 
 export function QrScanner({
   onToken,
+  allowManualToken = true,
 }: {
   onToken: (token: string, via: "qr" | "manual") => void;
+  allowManualToken?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const scannerRef = useRef<import("qr-scanner").default | null>(null);
@@ -82,9 +84,17 @@ export function QrScanner({
         setErrorAttempts((prev) => prev + 1);
         setError("Izin kamera ditolak. Periksa pengaturan & coba lagi.");
       } else if (message.includes("notfound")) {
-        setError("Kamera tidak ditemukan. Gunakan input kode manual.");
+        setError(
+          allowManualToken
+            ? "Kamera tidak ditemukan. Gunakan input kode manual."
+            : "Kamera tidak ditemukan. Pastikan perangkat memiliki kamera aktif atau hubungi admin.",
+        );
       } else {
-        setError("Kamera tidak dapat dinyalakan. Gunakan input kode manual.");
+        setError(
+          allowManualToken
+            ? "Kamera tidak dapat dinyalakan. Gunakan input kode manual."
+            : "Kamera tidak dapat dinyalakan. Periksa izin kamera atau hubungi admin.",
+        );
       }
       await stop();
     }
@@ -168,24 +178,31 @@ export function QrScanner({
           Coba Lagi ({errorAttempts}/3)
         </Button>
       )}
-      <div className="flex gap-2">
-        <Input
-          value={manual}
-          onChange={(event) => setManual(event.target.value)}
-          placeholder="Input kode ruangan manual"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          disabled={!manual.trim()}
-          onClick={() => {
-            onToken(manual.trim(), "manual");
-            setManual("");
-          }}
-        >
-          <Keyboard className="h-4 w-4" />
-        </Button>
-      </div>
+      {allowManualToken ? (
+        <div className="flex gap-2">
+          <Input
+            value={manual}
+            onChange={(event) => setManual(event.target.value)}
+            placeholder="Input kode ruangan manual"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!manual.trim()}
+            onClick={() => {
+              onToken(manual.trim(), "manual");
+              setManual("");
+            }}
+          >
+            <Keyboard className="h-4 w-4" />
+          </Button>
+        </div>
+      ) : (
+        <p className="rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3 text-xs text-kaktus-muted">
+          Input kode manual dinonaktifkan oleh admin. Gunakan kamera untuk Scan
+          QR ruangan.
+        </p>
+      )}
     </div>
   );
 }

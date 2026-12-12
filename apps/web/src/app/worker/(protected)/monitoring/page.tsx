@@ -1,16 +1,24 @@
 import { MonitoringForm } from "@/features/worker/components/MonitoringForm";
 import { validateRoomTokenAction } from "@/features/worker/actions/worker-actions";
+import { getWorkerFeatureSettings } from "@/features/admin/queries/admin-queries";
 
 export default async function WorkerMonitoringPage({
   searchParams,
 }: {
   searchParams: Promise<{ token?: string; via?: string }>;
 }) {
-  const params = await searchParams;
+  const [params, { allowManualToken }] = await Promise.all([
+    searchParams,
+    getWorkerFeatureSettings(),
+  ]);
   const via = params.via === "qr" ? "qr" : "manual";
-  const validation = params.token
-    ? await validateRoomTokenAction(params.token)
-    : undefined;
+  const allowInitialToken = Boolean(
+    params.token && (via === "qr" || allowManualToken),
+  );
+  const validation =
+    allowInitialToken && params.token
+      ? await validateRoomTokenAction(params.token, via)
+      : undefined;
   return (
     <div className="space-y-5">
       <header>
@@ -23,9 +31,10 @@ export default async function WorkerMonitoringPage({
         </p>
       </header>
       <MonitoringForm
-        initialToken={params.token}
+        initialToken={allowInitialToken ? params.token : undefined}
         initialVia={via}
         initialValidation={validation}
+        allowManualToken={allowManualToken}
       />
     </div>
   );

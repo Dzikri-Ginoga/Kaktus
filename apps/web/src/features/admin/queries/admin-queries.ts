@@ -249,7 +249,7 @@ export async function getAdminShifts() {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
-  end.setDate(end.getDate() + 7);
+  end.setDate(end.getDate() + 30);
   return db.workerShift.findMany({
     where: { startsAt: { gte: start, lt: end } },
     include: {
@@ -261,10 +261,54 @@ export async function getAdminShifts() {
   });
 }
 
-export async function getAdminMonitoringReports() {
+export async function getAdminShiftCountsByDate(): Promise<
+  Record<string, number>
+> {
+  const now = new Date();
+  const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+  const shifts = await db.workerShift.findMany({
+    where: { startsAt: { gte: rangeStart, lt: rangeEnd } },
+    select: { startsAt: true },
+  });
+
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+
+  const counts: Record<string, number> = {};
+  for (const shift of shifts) {
+    const key = formatter.format(shift.startsAt);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export async function getAdminMonitoringReports(month?: string) {
+  const isValidMonth =
+    typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+
+  let createdAtFilter: { gte: Date; lt: Date } | undefined;
+  if (isValidMonth) {
+    const [year, monthNum] = month.split("-").map(Number);
+    createdAtFilter = {
+      gte: new Date(Date.UTC(year, monthNum - 1, 1) - 7 * 60 * 60 * 1000),
+      lt: new Date(Date.UTC(year, monthNum, 1) - 7 * 60 * 60 * 1000),
+    };
+  }
+
   return db.monitoringReport.findMany({
-    take: 100,
-    orderBy: { createdAt: "desc" },
+    where: createdAtFilter ? { createdAt: createdAtFilter } : undefined,
+    take: isValidMonth ? 500 : 100,
+    orderBy: [
+      { createdAt: "desc" },
+      { worker: { name: "asc" } },
+      { notes: "asc" },
+      { id: "asc" },
+    ],
     include: {
       worker: { select: { name: true } },
       room: { select: { name: true } },
@@ -338,26 +382,64 @@ export async function getAdminVoucherRecommendations() {
   return { recommendations, segments, pending, saleItems };
 }
 
-export async function getAdminAnalytics() {
+export async function getAdminAnalytics(requestedPeriod?: string) {
   const now = new Date();
   const monthParts = new Intl.DateTimeFormat("en-US", {
     timeZone: "Asia/Jakarta",
     year: "numeric",
     month: "2-digit",
   }).formatToParts(now);
-  const year = Number(monthParts.find((part) => part.type === "year")?.value);
-  const month = Number(monthParts.find((part) => part.type === "month")?.value);
-  const periodDate = new Date(Date.UTC(year, month - 2, 1));
-  const period = `${periodDate.getUTCFullYear()}-${String(
-    periodDate.getUTCMonth() + 1,
-  ).padStart(2, "0")}`;
+  const currentYear = Number(
+    monthParts.find((part) => part.type === "year")?.value,
+  );
+  const currentMonth = Number(
+    monthParts.find((part) => part.type === "month")?.value,
+  );
+  const currentPeriod = `${currentYear}-${String(currentMonth).padStart(
+    2,
+    "0",
+  )}`;
+
+  const monthLabelFormatter = new Intl.DateTimeFormat("id-ID", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+  const availableMonths = Array.from({ length: 12 }, (_, idx) => {
+    const d = new Date(Date.UTC(currentYear, currentMonth - 1 - idx, 1));
+    const value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(
+      2,
+      "0",
+    )}`;
+    return { value, label: monthLabelFormatter.format(d) };
+  });
+
+  const isValidRequested =
+    typeof requestedPeriod === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedPeriod) &&
+    requestedPeriod <= currentPeriod;
+
+  const period = isValidRequested ? requestedPeriod : currentPeriod;
+  const [periodYear, periodMonth] = period.split("-").map(Number);
+
+  if (!availableMonths.some((item) => item.value === period)) {
+    availableMonths.push({
+      value: period,
+      label: monthLabelFormatter.format(
+        new Date(Date.UTC(periodYear, periodMonth - 1, 1)),
+      ),
+    });
+  }
+
+  const periodLabel =
+    availableMonths.find((item) => item.value === period)?.label ?? period;
+
   const start = new Date(
-    Date.UTC(periodDate.getUTCFullYear(), periodDate.getUTCMonth(), 1) -
-      7 * 60 * 60 * 1000,
+    Date.UTC(periodYear, periodMonth - 1, 1) - 7 * 60 * 60 * 1000,
   );
   const end = new Date(
-    Date.UTC(periodDate.getUTCFullYear(), periodDate.getUTCMonth() + 1, 1) -
-      7 * 60 * 60 * 1000,
+    Date.UTC(periodYear, periodMonth, 1) - 7 * 60 * 60 * 1000,
   );
   const [bookings, revenue, members, roomCount, recentBookings, summary] =
     await Promise.all([
@@ -386,7 +468,11 @@ export async function getAdminAnalytics() {
     ]);
   return {
     period,
+    periodLabel,
+    currentPeriod,
+    availableMonths,
     summary: summary?.summary ?? null,
+    summaryUpdatedAt: summary?.updatedAt ?? null,
     bookings,
     revenue: revenue._sum.amount ?? 0,
     members,
@@ -404,6 +490,41 @@ export async function getAdminAnalytics() {
 
 export async function getAdminSettings() {
   return db.systemSetting.findMany({ orderBy: { key: "asc" } });
+}
+
+export async function getAdminWorkers() {
+  return db.user.findMany({
+    where: { role: "WORKER" },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      email: true,
+      isActive: true,
+      createdAt: true,
+      _count: {
+        select: {
+          shifts: true,
+          reports: true,
+        },
+      },
+    },
+    orderBy: [{ isActive: "desc" }, { name: "asc" }],
+  });
+}
+
+export type AdminWorkerRow = Awaited<
+  ReturnType<typeof getAdminWorkers>
+>[number];
+
+export async function getWorkerFeatureSettings() {
+  const setting = await db.systemSetting.findUnique({
+    where: { key: "worker_allow_manual_token" },
+    select: { value: true },
+  });
+  return {
+    allowManualToken: setting?.value !== "false",
+  };
 }
 
 export async function getAdminPosCatalog() {
@@ -429,3 +550,307 @@ export async function getAdminBookingDetail(id: string) {
     },
   });
 }
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const DAY_NAMES_WIB = [
+  "Min",
+  "Sen",
+  "Sel",
+  "Rab",
+  "Kam",
+  "Jum",
+  "Sab",
+] as const;
+const DAY_ORDER_MON_FIRST = [1, 2, 3, 4, 5, 6, 0] as const;
+const ALL_BOOKING_STATUSES: BookingStatus[] = [
+  BookingStatus.HOLD,
+  BookingStatus.CONFIRMED,
+  BookingStatus.COMPLETED,
+  BookingStatus.CANCELLED,
+  BookingStatus.EXPIRED,
+];
+const ACTIVE_BOOKING_STATUSES = new Set<BookingStatus>([
+  BookingStatus.HOLD,
+  BookingStatus.CONFIRMED,
+  BookingStatus.COMPLETED,
+]);
+
+const STATUS_LABELS: Record<BookingStatus, string> = {
+  HOLD: "Menunggu Bayar",
+  CONFIRMED: "Terkonfirmasi",
+  COMPLETED: "Selesai",
+  CANCELLED: "Dibatalkan",
+  EXPIRED: "Kedaluwarsa",
+};
+
+export type BookingPatternsData = {
+  rangeDays: number;
+  generatedAt: string;
+  totalBookings: number;
+  activeBookings: number;
+  cancelRate: number;
+  expireRate: number;
+  avgDurationHours: number;
+  peakHourLabel: string;
+  quietHourLabel: string;
+  peakDayLabel: string;
+  hourlyPattern: Array<{
+    hour: string;
+    weekday: number;
+    weekend: number;
+    active: number;
+    total: number;
+  }>;
+  weekdayPattern: Array<{
+    day: string;
+    total: number;
+    active: number;
+  }>;
+  durationByPackage: Array<{
+    duration: string;
+    VENUE_ONLY: number;
+    FNB_INCLUSIVE: number;
+    MEETING_PLUS: number;
+    CUSTOM: number;
+    total: number;
+  }>;
+  topRooms: Array<{
+    slug: string;
+    name: string;
+    total: number;
+    active: number;
+  }>;
+  statusDistribution: Array<{
+    status: BookingStatus;
+    label: string;
+    count: number;
+    percentage: number;
+  }>;
+};
+
+/**
+ * Aggregates live booking patterns (EDA 02) anchored to Asia/Jakarta (WIB).
+ * Pass rangeDays = 0 to include all historical bookings.
+ */
+export async function getAdminBookingPatterns(
+  rangeDays = 30,
+): Promise<BookingPatternsData> {
+  const now = new Date();
+  const since =
+    rangeDays > 0
+      ? new Date(now.getTime() - rangeDays * 24 * 60 * 60 * 1000)
+      : undefined;
+
+  const bookings = await db.booking.findMany({
+    where: since ? { startsAt: { gte: since } } : undefined,
+    select: {
+      startsAt: true,
+      endsAt: true,
+      status: true,
+      holdExpiresAt: true,
+      package: { select: { type: true } },
+      rooms: {
+        select: {
+          room: { select: { slug: true, name: true } },
+        },
+      },
+    },
+  });
+
+  const hourMap = new Map<
+    number,
+    { weekday: number; weekend: number; active: number; total: number }
+  >();
+  for (let h = 8; h <= 22; h++) {
+    hourMap.set(h, { weekday: 0, weekend: 0, active: 0, total: 0 });
+  }
+
+  const dayMap = new Map<number, { total: number; active: number }>();
+  for (const d of DAY_ORDER_MON_FIRST) {
+    dayMap.set(d, { total: 0, active: 0 });
+  }
+
+  const durationMap = new Map<
+    number,
+    {
+      VENUE_ONLY: number;
+      FNB_INCLUSIVE: number;
+      MEETING_PLUS: number;
+      CUSTOM: number;
+      total: number;
+    }
+  >();
+
+  const roomMap = new Map<
+    string,
+    { slug: string; name: string; total: number; active: number }
+  >();
+
+  const statusMap = new Map<BookingStatus, number>();
+  for (const s of ALL_BOOKING_STATUSES) {
+    statusMap.set(s, 0);
+  }
+
+  let totalDurationHours = 0;
+  let activeBookings = 0;
+
+  for (const b of bookings) {
+    const effectiveStatus = getEffectiveBookingStatus(
+      b.status,
+      b.holdExpiresAt,
+      now,
+    );
+    const isActive = ACTIVE_BOOKING_STATUSES.has(effectiveStatus);
+    if (isActive) activeBookings += 1;
+
+    statusMap.set(effectiveStatus, (statusMap.get(effectiveStatus) ?? 0) + 1);
+
+    const wibStart = new Date(b.startsAt.getTime() + WIB_OFFSET_MS);
+    const hour = wibStart.getUTCHours();
+    const dayOfWeek = wibStart.getUTCDay();
+    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+    const hourEntry = hourMap.get(hour) ?? {
+      weekday: 0,
+      weekend: 0,
+      active: 0,
+      total: 0,
+    };
+    hourEntry.total += 1;
+    if (isWeekend) hourEntry.weekend += 1;
+    else hourEntry.weekday += 1;
+    if (isActive) hourEntry.active += 1;
+    hourMap.set(hour, hourEntry);
+
+    const dayEntry = dayMap.get(dayOfWeek) ?? { total: 0, active: 0 };
+    dayEntry.total += 1;
+    if (isActive) dayEntry.active += 1;
+    dayMap.set(dayOfWeek, dayEntry);
+
+    const rawDurationHours = Math.max(
+      0.5,
+      Math.round(
+        ((b.endsAt.getTime() - b.startsAt.getTime()) / (60 * 60 * 1000)) * 2,
+      ) / 2,
+    );
+    totalDurationHours += rawDurationHours;
+
+    const durEntry = durationMap.get(rawDurationHours) ?? {
+      VENUE_ONLY: 0,
+      FNB_INCLUSIVE: 0,
+      MEETING_PLUS: 0,
+      CUSTOM: 0,
+      total: 0,
+    };
+    const pkgKey = b.package?.type ?? "CUSTOM";
+    durEntry[pkgKey] += 1;
+    durEntry.total += 1;
+    durationMap.set(rawDurationHours, durEntry);
+
+    for (const br of b.rooms) {
+      const existing = roomMap.get(br.room.slug) ?? {
+        slug: br.room.slug,
+        name: br.room.name,
+        total: 0,
+        active: 0,
+      };
+      existing.total += 1;
+      if (isActive) existing.active += 1;
+      roomMap.set(br.room.slug, existing);
+    }
+  }
+
+  const totalBookings = bookings.length;
+  const cancelledCount = statusMap.get(BookingStatus.CANCELLED) ?? 0;
+  const expiredCount = statusMap.get(BookingStatus.EXPIRED) ?? 0;
+
+  const hourlyPattern = Array.from(hourMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([hour, stats]) => ({
+      hour: `${String(hour).padStart(2, "0")}:00`,
+      ...stats,
+    }));
+
+  const peakHour = hourlyPattern.reduce(
+    (best, cur) => (cur.total > best.total ? cur : best),
+    { hour: "-", total: 0, weekday: 0, weekend: 0, active: 0 },
+  );
+
+  const nonZeroHours = hourlyPattern.filter((h) => h.total > 0);
+  const quietHour = nonZeroHours.reduce(
+    (low, cur) => (cur.total < low.total ? cur : low),
+    nonZeroHours[0] ?? {
+      hour: "-",
+      total: 0,
+      weekday: 0,
+      weekend: 0,
+      active: 0,
+    },
+  );
+
+  const weekdayPattern = DAY_ORDER_MON_FIRST.map((dayIdx) => {
+    const stats = dayMap.get(dayIdx) ?? { total: 0, active: 0 };
+    return {
+      day: DAY_NAMES_WIB[dayIdx],
+      ...stats,
+    };
+  });
+
+  const peakDay = weekdayPattern.reduce(
+    (best, cur) => (cur.total > best.total ? cur : best),
+    { day: "-", total: 0, active: 0 },
+  );
+
+  const durationByPackage = Array.from(durationMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([hours, counts]) => ({
+      duration: Number.isInteger(hours)
+        ? `${hours} Jam`
+        : `${hours.toFixed(1)} Jam`,
+      ...counts,
+    }));
+
+  const topRooms = Array.from(roomMap.values())
+    .sort((a, b) => b.total - a.total || b.active - a.active)
+    .slice(0, 8);
+
+  const statusDistribution = ALL_BOOKING_STATUSES.map((status) => {
+    const count = statusMap.get(status) ?? 0;
+    return {
+      status,
+      label: STATUS_LABELS[status],
+      count,
+      percentage:
+        totalBookings > 0 ? Math.round((count / totalBookings) * 1000) / 10 : 0,
+    };
+  });
+
+  return {
+    rangeDays,
+    generatedAt: now.toISOString(),
+    totalBookings,
+    activeBookings,
+    cancelRate:
+      totalBookings > 0
+        ? Math.round((cancelledCount / totalBookings) * 1000) / 10
+        : 0,
+    expireRate:
+      totalBookings > 0
+        ? Math.round((expiredCount / totalBookings) * 1000) / 10
+        : 0,
+    avgDurationHours:
+      totalBookings > 0
+        ? Math.round((totalDurationHours / totalBookings) * 10) / 10
+        : 0,
+    peakHourLabel: peakHour.total > 0 ? `${peakHour.hour} WIB` : "-",
+    quietHourLabel: quietHour.total > 0 ? `${quietHour.hour} WIB` : "-",
+    peakDayLabel: peakDay.total > 0 ? peakDay.day : "-",
+    hourlyPattern,
+    weekdayPattern,
+    durationByPackage,
+    topRooms,
+    statusDistribution,
+  };
+}
+
+export { getAdminFnbPatterns, type FnbPatternsData } from "./fnb-patterns";

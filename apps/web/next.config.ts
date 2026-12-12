@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  experimental: {
-    // any experimental features if needed
+  serverExternalPackages: ["googleapis"],
+  images: {
+    formats: ["image/avif", "image/webp"],
   },
 };
 

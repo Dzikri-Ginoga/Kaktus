@@ -34,6 +34,13 @@ export const createBookingSchema = z.object({
     .optional()
     .or(z.literal("")),
   notes: z.string().trim().max(500).optional(),
+  voucherCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .max(40, "Kode voucher terlalu panjang")
+    .optional()
+    .or(z.literal("")),
 });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
