@@ -80,7 +80,7 @@ export default async function MenuDetailPage({ params }: PageProps) {
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-semibold text-kaktus-green">
-                        {rev.user?.name ?? "Tamu Kaktus"}
+                        {rev.user?.name ?? rev.reviewerName ?? "Tamu Kaktus"}
                       </span>
                       <div className="flex items-center gap-0.5 text-kaktus-amber">
                         {Array.from({ length: rev.rating }).map((_, i) => (

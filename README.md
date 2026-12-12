@@ -207,3 +207,4 @@ Endpoint mengembalikan `401` jika secret salah, `503` jika `CRON_SECRET` belum d
 - [Arsitektur Sistem](docs/architecture.md)
 - [Dokumentasi Basis Data & Rule Transaksi](docs/database.md)
 - [Workflow Tim & Pembagian Tugas](docs/team-workflow.md)
+- [Laporan Audit Menyeluruh & Perbaikan Web](docs/audit-and-remediation.md)

@@ -234,10 +234,14 @@ export function MonitoringForm({
       }
       setResult({
         ok: true,
-        text: `Laporan tersimpan: ${WORKER_STATUS_LABEL[response.status] ?? response.status}.${response.aiProcessed ? " Analisis AI selesai." : " Analisis AI belum tersedia."}`,
+        text: `Laporan berhasil dikirim (${WORKER_STATUS_LABEL[response.status] ?? response.status}).`,
       });
       formRef.current?.reset();
       setAfterPhoto(null);
+      setToken("");
+      setRoomName("");
+      setStatus("");
+      setTokenError("");
     });
   };
 
@@ -286,9 +290,6 @@ export function MonitoringForm({
           <div className="space-y-2 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3">
             <p className="text-sm font-semibold">
               {roomName || "Memvalidasi..."}
-            </p>
-            <p className="break-all font-mono text-[11px] text-kaktus-muted">
-              {token}
             </p>
             {status && (
               <p

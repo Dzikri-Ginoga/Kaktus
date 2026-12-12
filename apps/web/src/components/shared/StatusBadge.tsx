@@ -9,24 +9,24 @@ const STATUS_VARIANTS: Record<
   { label: string; variant: BadgeProps["variant"] }
 > = {
   // BookingStatus
-  HOLD: { label: "HOLD", variant: "warning" },
-  CONFIRMED: { label: "CONFIRMED", variant: "success" },
-  COMPLETED: { label: "COMPLETED", variant: "teal" },
-  EXPIRED: { label: "EXPIRED", variant: "danger" },
-  CANCELLED: { label: "CANCELLED", variant: "danger" },
+  HOLD: { label: "Menunggu Pembayaran", variant: "warning" },
+  CONFIRMED: { label: "Terkonfirmasi", variant: "success" },
+  COMPLETED: { label: "Selesai", variant: "teal" },
+  EXPIRED: { label: "Kedaluwarsa", variant: "danger" },
+  CANCELLED: { label: "Dibatalkan", variant: "danger" },
 
   // PaymentStatus
-  PENDING: { label: "PENDING", variant: "warning" },
-  PAID: { label: "PAID", variant: "success" },
-  FAILED: { label: "FAILED", variant: "danger" },
-  REFUNDED: { label: "REFUNDED", variant: "muted" },
+  PENDING: { label: "Menunggu", variant: "warning" },
+  PAID: { label: "Lunas", variant: "success" },
+  FAILED: { label: "Gagal", variant: "danger" },
+  REFUNDED: { label: "Dikembalikan", variant: "muted" },
 
   // ValidationStatus
-  VALID: { label: "VALID", variant: "success" },
-  TANPA_JADWAL: { label: "TANPA JADWAL", variant: "warning" },
-  BUKAN_PETUGAS: { label: "BUKAN PETUGAS", variant: "danger" },
-  DI_LUAR_JAM: { label: "DI LUAR JAM", variant: "warning" },
-  MERAGUKAN: { label: "MERAGUKAN", variant: "warning" },
+  VALID: { label: "Valid", variant: "success" },
+  TANPA_JADWAL: { label: "Tanpa Jadwal", variant: "warning" },
+  BUKAN_PETUGAS: { label: "Bukan Petugas", variant: "danger" },
+  DI_LUAR_JAM: { label: "Di Luar Jam", variant: "warning" },
+  MERAGUKAN: { label: "Perlu Dicek", variant: "warning" },
 };
 
 interface StatusBadgeProps {

@@ -1,6 +1,7 @@
 import { compare } from "bcryptjs";
 import { Role } from "@prisma/client";
 import { db } from "@/lib/db";
+import { getPhoneLookupCandidates } from "@/lib/phone";
 
 export type LoginResult =
   { success: true; role: Role } | { success: false; error: string };
@@ -31,7 +32,7 @@ export async function authenticateWithRole(input: {
               },
             },
           ]
-        : [{ phone: identifier }],
+        : [{ phone: { in: getPhoneLookupCandidates(identifier) } }],
       isActive: true,
     },
     select: { role: true, passwordHash: true },

@@ -136,6 +136,8 @@ model User {
   shifts                         WorkerShift[]
   reports                        MonitoringReport[]
   verifiedReports                MonitoringReport[]      @relation("VerifiedReports")
+
+  @@index([role, isActive])
 }
 
 model Room {
@@ -327,6 +329,7 @@ model Booking {
   @@index([userId, createdAt])
   @@index([guestPhone])
   @@index([createdAt])
+  @@index([startsAt])
 }
 
 // Satu baris per ruangan per booking. startsAt/endsAt/isActive adalah salinan dari Booking
@@ -475,6 +478,8 @@ model VoucherRedemption {
   booking        Booking?
   ledgerEntries  PointLedger[]
   recommendation VoucherRecommendation?
+
+  @@index([userId, status])
 }
 
 // Rekomendasi voucher dari model (segmentasi -> prediksi perilaku). Admin menyetujui/menolak.
@@ -521,6 +526,11 @@ model Review {
 
   user    User?    @relation(fields: [userId], references: [id])
   booking Booking? @relation(fields: [bookingId], references: [id])
+
+  @@index([isPublished, createdAt])
+  @@index([isPublished, category, createdAt])
+  @@index([menuName, isPublished])
+  @@index([userId])
 }
 
 model WorkerShift {
@@ -581,6 +591,8 @@ model MonitoringReport {
   @@index([workerId, createdAt])
   @@index([roomId, createdAt])
   @@index([shiftId, createdAt])
+  @@index([createdAt])
+  @@index([verifiedAt])
 }
 
 model ValidationConfig {

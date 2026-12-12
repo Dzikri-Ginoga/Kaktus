@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
   validateDiscountOffer,
@@ -19,8 +20,19 @@ const inputSchema = z.object({
 type ReviewInput = z.infer<typeof inputSchema>;
 type ExistingRecommendation = {
   id: string;
+  userId: string;
+  tierId?: string | null;
   status: string;
   predictedBehavior: string;
+};
+export type IssuedVoucherPayload = {
+  userId: string;
+  existingTierId: string | null;
+  voucherTitle: string;
+  discountAmount: number;
+  validityDays: number;
+  expiresAt: Date;
+  code: string;
 };
 type RecommendationUpdate = {
   status: ReviewInput["decision"];
@@ -28,11 +40,16 @@ type RecommendationUpdate = {
   reviewedAt: Date;
   adminNotes: string | null;
   predictedBehavior: string;
+  issuedVoucher?: IssuedVoucherPayload;
 };
 type RecommendationStore = {
   find: (id: string) => Promise<ExistingRecommendation | null>;
   update: (id: string, data: RecommendationUpdate) => Promise<void>;
 };
+
+function generateRecommendationVoucherCode(): string {
+  return `KAI-${randomBytes(4).toString("hex").toUpperCase()}`;
+}
 
 export async function reviewVoucherRecommendation(
   input: ReviewInput,
@@ -151,10 +168,27 @@ export async function reviewVoucherRecommendation(
     };
   }
 
+  const reviewedAt = new Date();
+  const issuedVoucher: IssuedVoucherPayload | undefined =
+    parsed.data.decision === "APPROVED"
+      ? {
+          userId: existing.userId,
+          existingTierId: existing.tierId ?? null,
+          voucherTitle: parsed.data.voucherTitle,
+          discountAmount: parsed.data.discountAmount,
+          validityDays: parsed.data.validityDays,
+          expiresAt: new Date(
+            reviewedAt.getTime() +
+              parsed.data.validityDays * 24 * 60 * 60 * 1000,
+          ),
+          code: generateRecommendationVoucherCode(),
+        }
+      : undefined;
+
   await store.update(existing.id, {
     status: parsed.data.decision,
     reviewedById: adminId,
-    reviewedAt: new Date(),
+    reviewedAt,
     adminNotes: increased ? parsed.data.reason.trim() : null,
     predictedBehavior: JSON.stringify({
       ...current,
@@ -170,6 +204,9 @@ export async function reviewVoucherRecommendation(
         nonCombinable: true,
       },
     }),
+    ...(issuedVoucher ? { issuedVoucher } : {}),
   });
-  return { success: true as const };
+  return issuedVoucher
+    ? { success: true as const, issuedVoucherCode: issuedVoucher.code }
+    : { success: true as const };
 }

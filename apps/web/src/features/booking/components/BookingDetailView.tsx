@@ -5,8 +5,10 @@ import { BookingStatus } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { BackButton } from "@/components/shared/BackButton";
+import { CopyCodeButton } from "@/components/shared/CopyCodeButton";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
+import { formatRupiah } from "@/lib/money";
 import { HoldCountdown } from "./HoldCountdown";
 import {
   formatJakartaDate,
@@ -22,6 +24,7 @@ export interface BookingDetailProps {
     guestName: string;
     guestPhone: string;
     guestEmail: string | null;
+    guestCount?: number | null;
     startsAt: Date;
     endsAt: Date;
     status: BookingStatus;
@@ -32,6 +35,7 @@ export interface BookingDetailProps {
     serviceCharge?: number;
     discount: number;
     total: number;
+    manualTotal?: number | null;
     paidTotal?: number;
     rooms: Array<{
       room: { id: string; name: string; capacity: number; hourlyRate: number };
@@ -51,38 +55,52 @@ export interface BookingDetailProps {
       status: string;
     }>;
   };
+  holdDurationMinutes?: number;
+  adminWhatsAppNumber?: string;
+  isLoggedIn?: boolean;
 }
 
-export function BookingDetailView({ booking }: BookingDetailProps) {
+export function BookingDetailView({
+  booking,
+  holdDurationMinutes = 45,
+  adminWhatsAppNumber,
+  isLoggedIn = false,
+}: BookingDetailProps) {
   const roomNames = booking.rooms.map((r) => r.room.name);
   const totalCapacity = booking.rooms.reduce(
     (sum, r) => sum + r.room.capacity,
     0,
   );
+  const effectiveTotal = booking.manualTotal ?? booking.total;
+  const paidTotal = booking.paidTotal ?? 0;
+  const remainingBalance = Math.max(0, effectiveTotal - paidTotal);
   const invoiceNumber = booking.payments[0]?.invoiceNumber;
 
-  const waLink = createBookingWhatsAppLink({
-    bookingCode: booking.code,
-    guestName: booking.guestName,
-    guestPhone: booking.guestPhone,
-    roomNames,
-    startsAt: booking.startsAt,
-    endsAt: booking.endsAt,
-    totalAmount: booking.total,
-    invoiceNumber,
-    addons: booking.addons.map((a) => ({
-      name: a.addon.name,
-      quantity: a.quantity,
-    })),
-    fnbItems: booking.fnbItems?.map((item) => ({
-      name: item.itemName,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-    })),
-    serviceCharge: booking.serviceCharge,
-    discount: booking.discount,
-    paidTotal: booking.paidTotal,
-  });
+  const waLink = createBookingWhatsAppLink(
+    {
+      bookingCode: booking.code,
+      guestName: booking.guestName,
+      guestPhone: booking.guestPhone,
+      roomNames,
+      startsAt: booking.startsAt,
+      endsAt: booking.endsAt,
+      totalAmount: effectiveTotal,
+      invoiceNumber,
+      addons: booking.addons.map((a) => ({
+        name: a.addon.name,
+        quantity: a.quantity,
+      })),
+      fnbItems: booking.fnbItems?.map((item) => ({
+        name: item.itemName,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+      })),
+      serviceCharge: booking.serviceCharge,
+      discount: booking.discount,
+      paidTotal: booking.paidTotal,
+    },
+    adminWhatsAppNumber,
+  );
 
   const isHold = booking.status === BookingStatus.HOLD;
   const isExpiredOrCancelled =
@@ -100,9 +118,12 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
         <div>
           <StatusBadge status={booking.status} />
         </div>
-        <p className="font-serif text-[34px] font-semibold leading-tight text-kaktus-text tracking-tight">
-          {booking.code}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="font-serif text-[34px] font-semibold leading-tight text-kaktus-text tracking-tight">
+            {booking.code}
+          </p>
+          <CopyCodeButton code={booking.code} label="Salin kode" />
+        </div>
       </div>
 
       {/* Timer Card saat status HOLD */}
@@ -133,7 +154,7 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
         <div className="rounded-[14px] border border-kaktus-danger/30 bg-kaktus-danger-dark p-4 text-xs text-kaktus-danger space-y-1">
           <p className="font-semibold">
             {booking.status === BookingStatus.EXPIRED
-              ? "Waktu penahanan slot (HOLD 45 menit) telah habis."
+              ? `Waktu penahanan slot (${holdDurationMinutes} menit) telah habis.`
               : "Reservasi ini telah dibatalkan."}
           </p>
           <p className="opacity-85">
@@ -154,19 +175,85 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
             </p>
             <p className="text-xs text-kaktus-muted">
               Atas nama {booking.guestName} ({booking.guestPhone}) ·{" "}
-              {totalCapacity} orang
+              {booking.guestCount
+                ? `${booking.guestCount} tamu`
+                : `Kapasitas hingga ${totalCapacity} orang`}
             </p>
           </div>
 
-          <div className="border-t border-kaktus-border pt-3">
+          {booking.addons.length > 0 && (
+            <div className="border-t border-kaktus-border/60 pt-3 space-y-1.5">
+              <p className="text-xs font-semibold text-kaktus-text">
+                Tambahan fasilitas
+              </p>
+              <ul className="space-y-1 text-xs text-kaktus-muted">
+                {booking.addons.map((item) => (
+                  <li
+                    key={item.addon.id}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span>
+                      {item.addon.name} × {item.quantity}
+                    </span>
+                    <span className="text-kaktus-text">
+                      {formatRupiah(item.unitPrice * item.quantity)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {booking.fnbItems && booking.fnbItems.length > 0 && (
+            <div className="border-t border-kaktus-border/60 pt-3 space-y-1.5">
+              <p className="text-xs font-semibold text-kaktus-text">
+                Rincian F&amp;B
+              </p>
+              <ul className="space-y-1 text-xs text-kaktus-muted">
+                {booking.fnbItems.map((item, idx) => (
+                  <li
+                    key={`${item.itemName}-${idx}`}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span>
+                      {item.itemName} × {item.quantity}
+                    </span>
+                    <span className="text-kaktus-text">
+                      {formatRupiah(item.unitPrice * item.quantity)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="border-t border-kaktus-border pt-3 space-y-3">
             <PriceBreakdown
               roomSubtotal={booking.roomSubtotal}
               addonSubtotal={booking.addonSubtotal}
               fnbSubtotal={booking.fnbSubtotal ?? 0}
               serviceCharge={booking.serviceCharge ?? 0}
               discount={booking.discount}
-              total={booking.total}
+              total={effectiveTotal}
             />
+            {(paidTotal > 0 || !isExpiredOrCancelled) && (
+              <div className="rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-kaktus-muted">Sudah dibayar</span>
+                  <span className="font-semibold text-kaktus-green">
+                    {formatRupiah(paidTotal)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-kaktus-muted">Sisa tagihan</span>
+                  <span className="font-semibold text-kaktus-text">
+                    {remainingBalance === 0
+                      ? "Lunas"
+                      : formatRupiah(remainingBalance)}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -187,28 +274,30 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
             Admin memandu pembayaran dan perubahan paket lewat WhatsApp.
           </p>
           <p className="text-xs text-kaktus-muted leading-relaxed">
-            Slot dilepas otomatis jika waktu HOLD habis. Reservasi dikonfirmasi
-            setelah pembayaran dicatat admin.
+            Slot dilepas otomatis jika batas waktu penahanan habis. Reservasi
+            dikonfirmasi setelah pembayaran dicatat admin.
           </p>
         </div>
       )}
 
       {/* Aksi tambahan */}
-      <div className="space-y-2.5 pt-1">
-        {isExpiredOrCancelled ? (
-          <Link href="/reservasi" className="block">
-            <Button type="button" className="w-full">
-              Buat Reservasi Baru
-            </Button>
-          </Link>
-        ) : (
-          <Link href="/riwayat" className="block">
-            <Button type="button" variant="secondary" className="w-full">
-              Lihat Riwayat Reservasi
-            </Button>
-          </Link>
-        )}
-      </div>
+      {(isExpiredOrCancelled || isLoggedIn) && (
+        <div className="space-y-2.5 pt-1">
+          {isExpiredOrCancelled ? (
+            <Link href="/reservasi" className="block">
+              <Button type="button" className="w-full">
+                Buat Reservasi Baru
+              </Button>
+            </Link>
+          ) : (
+            <Link href="/riwayat" className="block">
+              <Button type="button" variant="secondary" className="w-full">
+                Lihat Riwayat Reservasi
+              </Button>
+            </Link>
+          )}
+        </div>
+      )}
     </div>
   );
 }

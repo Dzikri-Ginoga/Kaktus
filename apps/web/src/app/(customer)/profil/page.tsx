@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Award, Ticket, User } from "lucide-react";
+import { PointReason, Role } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
 import { Button } from "@/components/ui/button";
@@ -11,8 +12,24 @@ import { formatJakartaDate } from "@/lib/time";
 import { getMemberLoyaltyProfile } from "@/features/loyalty/queries/loyalty-queries";
 import { RedeemVoucherButton } from "@/features/loyalty/components/RedeemVoucherButton";
 import { LogoutButton } from "@/features/loyalty/components/LogoutButton";
+import { CopyCodeButton } from "@/components/shared/CopyCodeButton";
 
 export const dynamic = "force-dynamic";
+
+const ROLE_LABELS: Record<Role, string> = {
+  MEMBER: "Member",
+  ADMIN: "Admin",
+  WORKER: "Staf",
+};
+
+const POINT_REASON_LABELS: Record<PointReason, string> = {
+  BOOKING_CONFIRMED: "Poin Reservasi",
+  BOOKING_COMPLETED: "Poin Reservasi Selesai",
+  SALE_COMPLETED: "Poin Kasir",
+  VOUCHER_REDEEMED: "Penukaran Voucher",
+  MIGRATION_INITIAL_POINTS: "Poin Awal Member",
+  ADJUSTMENT: "Penyesuaian Poin",
+};
 
 export default async function ProfilPage() {
   const session = await auth();
@@ -21,7 +38,7 @@ export default async function ProfilPage() {
     return (
       <div className="min-h-screen bg-kaktus-bg">
         <AppHeader rightLabel="Beranda" rightHref="/" />
-        <main className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
+        <div className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
           <div className="space-y-1.5">
             <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
               Profil member
@@ -54,24 +71,49 @@ export default async function ProfilPage() {
               </div>
             </CardContent>
           </Card>
-        </main>
+        </div>
       </div>
     );
   }
 
   const profile = await getMemberLoyaltyProfile(session.user.id);
   if (!profile) {
-    return null;
+    return (
+      <div className="min-h-screen bg-kaktus-bg">
+        <AppHeader rightLabel="Beranda" rightHref="/" />
+        <div className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
+          <Card>
+            <CardContent className="p-5 space-y-3 text-center">
+              <User className="h-8 w-8 text-kaktus-green mx-auto" />
+              <h1 className="font-serif text-lg font-semibold text-kaktus-text">
+                Profil tidak dapat dimuat
+              </h1>
+              <p className="text-xs text-kaktus-muted">
+                Sesi akun Anda mungkin telah berubah atau dinonaktifkan. Silakan
+                masuk kembali.
+              </p>
+              <div className="space-y-2 pt-2">
+                <Link href="/login" className="block">
+                  <Button className="w-full">Masuk Kembali</Button>
+                </Link>
+                <Link href="/" className="block">
+                  <Button variant="secondary" className="w-full">
+                    Kembali ke Beranda
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
   }
 
   const { user, pointsBalance, ledger, tiers, activeRedemptions } = profile;
 
   return (
     <div className="min-h-screen bg-kaktus-bg">
-      <AppHeader
-        rightLabel={formatJakartaDate(new Date())}
-        rightHref="/profil"
-      />
+      <AppHeader rightLabel={user.name} rightHref="/profil" />
 
       <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 xl:px-12 xl:gap-8">
         <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
@@ -93,7 +135,7 @@ export default async function ProfilPage() {
               </div>
               <Badge variant="success">
                 <Award className="h-3 w-3" />
-                {user.role}
+                {ROLE_LABELS[user.role] ?? user.role}
               </Badge>
             </div>
 
@@ -118,19 +160,32 @@ export default async function ProfilPage() {
             <div className="space-y-2">
               {activeRedemptions.map((v) => (
                 <Card key={v.id}>
-                  <CardContent className="p-4 flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <Ticket className="h-4 w-4 text-kaktus-green shrink-0" />
-                      <div>
+                  <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Ticket className="mt-0.5 h-4 w-4 text-kaktus-green shrink-0" />
+                      <div className="min-w-0 space-y-0.5">
                         <p className="text-xs font-semibold text-kaktus-text">
                           {v.tier.name}
                         </p>
                         <p className="text-[11px] font-mono text-kaktus-green">
                           {v.code}
                         </p>
+                        <p className="text-[11px] text-kaktus-muted">
+                          {v.tier.value > 0
+                            ? `Potongan ${formatRupiah(v.tier.value)}`
+                            : "Promo khusus · tunjukkan kode ini ke kasir atau admin"}
+                        </p>
+                        {v.expiresAt && (
+                          <p className="text-[11px] text-kaktus-muted">
+                            Berlaku hingga {formatJakartaDate(v.expiresAt)}
+                          </p>
+                        )}
                       </div>
                     </div>
-                    <Badge variant="success">AKTIF</Badge>
+                    <div className="flex items-center gap-2">
+                      <CopyCodeButton code={v.code} />
+                      <Badge variant="success">Aktif</Badge>
+                    </div>
                   </CardContent>
                 </Card>
               ))}
@@ -192,7 +247,9 @@ export default async function ProfilPage() {
                     <div className="space-y-0.5">
                       <p className="text-kaktus-text">
                         {formatJakartaDate(entry.createdAt)} ·{" "}
-                        {entry.note ?? entry.reason}
+                        {entry.note ??
+                          POINT_REASON_LABELS[entry.reason] ??
+                          entry.reason}
                       </p>
                     </div>
                     <span

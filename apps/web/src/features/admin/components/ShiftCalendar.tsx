@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Plus } from "lucide-react";
 import { ShiftAssignModal } from "./ShiftAssignModal";
 
 export type ShiftWorkerOption = {
@@ -39,9 +39,55 @@ export function ShiftCalendar({
     () => new Date(today.getFullYear(), today.getMonth(), 1),
   );
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [countsByDate, setCountsByDate] = useState<Record<string, number>>(
+    () => shiftCountsByDate,
+  );
+  const [loadedMonths, setLoadedMonths] = useState<Set<string>>(() => {
+    const initial = new Set<string>();
+    for (let offset = -1; offset <= 2; offset += 1) {
+      const d = new Date(today.getFullYear(), today.getMonth() + offset, 1);
+      initial.add(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      );
+    }
+    return initial;
+  });
+  const [loadingMonth, setLoadingMonth] = useState(false);
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
+  const currentMonthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+
+  useEffect(() => {
+    setCountsByDate((prev) => ({ ...prev, ...shiftCountsByDate }));
+  }, [shiftCountsByDate]);
+
+  useEffect(() => {
+    if (loadedMonths.has(currentMonthKey)) return;
+    let cancelled = false;
+    setLoadingMonth(true);
+    fetch(`/api/admin/shifts?month=${encodeURIComponent(currentMonthKey)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data.counts === "object") {
+          setCountsByDate((prev) => ({ ...prev, ...data.counts }));
+          setLoadedMonths((prev) => {
+            const next = new Set(prev);
+            next.add(currentMonthKey);
+            return next;
+          });
+        }
+      })
+      .catch(() => {
+        // Biarkan tanpa crash; admin dapat berpindah bulan ulang
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMonth(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentMonthKey, loadedMonths]);
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   // Header starts on Monday ("Sen"): Mon=0 .. Sun=6
   const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
@@ -60,8 +106,11 @@ export function ShiftCalendar({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="font-serif text-lg font-semibold capitalize">
+          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold capitalize">
             {monthName}
+            {loadingMonth && (
+              <Loader2 className="h-4 w-4 animate-spin text-kaktus-green" />
+            )}
           </h2>
           <p className="text-xs text-kaktus-muted">
             Klik tanggal mana saja untuk menambah jadwal shift worker
@@ -118,7 +167,7 @@ export function ShiftCalendar({
           }
 
           const dateKey = toLocalDateKey(year, month, day);
-          const count = shiftCountsByDate[dateKey] ?? 0;
+          const count = countsByDate[dateKey] ?? 0;
           const isToday = dateKey === todayKey;
 
           return (
@@ -156,7 +205,15 @@ export function ShiftCalendar({
           workers={workers}
           rooms={rooms}
           date={selectedDate}
-          onClose={() => setSelectedDate(null)}
+          onClose={() => {
+            setSelectedDate(null);
+            setLoadedMonths((prev) => {
+              if (!prev.has(currentMonthKey)) return prev;
+              const next = new Set(prev);
+              next.delete(currentMonthKey);
+              return next;
+            });
+          }}
         />
       )}
     </div>

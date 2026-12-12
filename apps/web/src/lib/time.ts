@@ -15,10 +15,48 @@ export function nowInJakarta(): Date {
 }
 
 /**
- * Computes the expiration time for a booking HOLD status (starts now + 45 minutes).
+ * Computes the expiration time for a booking HOLD status.
  */
-export function calculateHoldExpiresAt(fromDate: Date = new Date()): Date {
-  return new Date(fromDate.getTime() + HOLD_DURATION_MINUTES * 60 * 1000);
+export function calculateHoldExpiresAt(
+  fromDate: Date = new Date(),
+  holdMinutes: number = HOLD_DURATION_MINUTES,
+): Date {
+  const safeMinutes =
+    Number.isFinite(holdMinutes) && holdMinutes > 0
+      ? holdMinutes
+      : HOLD_DURATION_MINUTES;
+  return new Date(fromDate.getTime() + safeMinutes * 60 * 1000);
+}
+
+/**
+ * Formats a date into YYYYMMDD string anchored to Asia/Jakarta (WIB).
+ */
+export function getJakartaDateCompact(date: Date = new Date()): string {
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BUSINESS_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+  return ymd.replaceAll("-", "");
+}
+
+/**
+ * Computes UTC Date bounds for a day (or N-day span) anchored to Asia/Jakarta (WIB, UTC+7).
+ */
+export function getJakartaDayBounds(
+  date: Date = new Date(),
+  daysSpan: number = 1,
+): { start: Date; end: Date } {
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BUSINESS_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+  const start = new Date(`${ymd}T00:00:00+07:00`);
+  const end = new Date(start.getTime() + daysSpan * 24 * 60 * 60 * 1000);
+  return { start, end };
 }
 
 /**

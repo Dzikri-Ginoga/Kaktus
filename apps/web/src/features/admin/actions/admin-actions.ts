@@ -8,6 +8,8 @@ import {
   BookingStatus,
   FnbServiceMode,
   PaymentStatus,
+  PointReason,
+  RedemptionStatus,
   Role,
 } from "@prisma/client";
 import { z } from "zod";
@@ -19,6 +21,9 @@ import {
   resolveEffectiveBookingTotal,
 } from "@/lib/booking-pricing";
 import { PAYMENT_METHODS } from "@/lib/booking-policy";
+import { getPhoneLookupCandidates, sanitizePhoneInput } from "@/lib/phone";
+import { getPointsMultiplierIdr } from "@/lib/system-settings";
+import { getJakartaDateCompact } from "@/lib/time";
 import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -540,12 +545,56 @@ export async function updateSystemSettingAction(input: {
   const parsed = settingSchema.safeParse(input);
   if (!parsed.success)
     return { success: false as const, error: "Pengaturan tidak valid." };
-  await db.systemSetting.update({
-    where: { key: parsed.data.key },
-    data: { value: parsed.data.value },
-  });
-  revalidatePath("/admin/pengaturan");
-  return { success: true as const };
+  const trimmedValue = parsed.data.value.trim();
+  if (parsed.data.key === "hold_duration_minutes") {
+    const minutes = Number(trimmedValue);
+    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 1440) {
+      return {
+        success: false as const,
+        error:
+          "Durasi penahanan slot harus bilangan bulat antara 5 hingga 1440 menit.",
+      };
+    }
+  } else if (parsed.data.key === "points_multiplier_idr") {
+    const multiplier = Number(trimmedValue);
+    if (!Number.isInteger(multiplier) || multiplier < 100) {
+      return {
+        success: false as const,
+        error: "Kelipatan rupiah per 1 poin harus bilangan bulat minimal 100.",
+      };
+    }
+  } else if (parsed.data.key === "admin_whatsapp_number") {
+    const digits = trimmedValue.replace(/\D/g, "");
+    if (digits.length < 9 || digits.length > 16) {
+      return {
+        success: false as const,
+        error: "Nomor WhatsApp admin harus berisi 9 hingga 16 digit.",
+      };
+    }
+  } else if (parsed.data.key === "auto_cancel_expired_holds") {
+    if (trimmedValue !== "true" && trimmedValue !== "false") {
+      return {
+        success: false as const,
+        error: "Nilai harus berupa 'true' atau 'false'.",
+      };
+    }
+  }
+  try {
+    await db.systemSetting.update({
+      where: { key: parsed.data.key },
+      data: { value: trimmedValue },
+    });
+    revalidatePath("/admin/pengaturan");
+    revalidatePath("/reservasi");
+    revalidatePath("/admin/kasir");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Gagal menyimpan pengaturan.",
+    };
+  }
 }
 
 const saleSchema = z.object({
@@ -568,7 +617,10 @@ export async function createSaleAction(input: z.input<typeof saleSchema>) {
   const parsed = saleSchema.safeParse(input);
   if (!parsed.success)
     return { success: false as const, error: "Data transaksi tidak valid." };
-  const phone = parsed.data.customerPhone?.replace(/[^0-9+]/g, "") ?? "";
+  const phone = sanitizePhoneInput(parsed.data.customerPhone ?? "");
+  const phoneCandidates = getPhoneLookupCandidates(
+    parsed.data.customerPhone ?? "",
+  );
   try {
     const sale = await db.$transaction(async (tx) => {
       const menuItems = await tx.menuItem.findMany({
@@ -591,31 +643,67 @@ export async function createSaleAction(input: z.input<typeof saleSchema>) {
           subtotal: menu.price * item.quantity,
         };
       });
-      const member = phone
-        ? await tx.user.findFirst({
-            where: { phone, role: Role.MEMBER, isActive: true },
-            select: { id: true, name: true },
-          })
-        : null;
-      const receiptNumber = `POS-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${randomBytes(3).toString("hex").toUpperCase()}`;
-      return tx.sale.create({
+      const member =
+        phoneCandidates.length > 0
+          ? await tx.user.findFirst({
+              where: {
+                phone: { in: phoneCandidates },
+                role: Role.MEMBER,
+                isActive: true,
+              },
+              select: { id: true, name: true },
+            })
+          : null;
+      const total = items.reduce((sum, item) => sum + item.subtotal, 0);
+      const receiptNumber = `POS-${getJakartaDateCompact()}-${randomBytes(3).toString("hex").toUpperCase()}`;
+      const created = await tx.sale.create({
         data: {
           receiptNumber,
           memberId: member?.id ?? null,
           customerName:
             parsed.data.customerName?.trim() || member?.name || null,
           customerPhone: phone || null,
-          total: items.reduce((sum, item) => sum + item.subtotal, 0),
+          total,
           paymentMethod: parsed.data.paymentMethod,
           createdById: adminId,
           items: { create: items },
         },
-        select: { receiptNumber: true },
+        select: { id: true, receiptNumber: true },
       });
+
+      let pointsEarned = 0;
+      if (member) {
+        const multiplier = await getPointsMultiplierIdr(tx);
+        pointsEarned = Math.floor(total / multiplier);
+        if (pointsEarned > 0) {
+          await tx.pointLedger.create({
+            data: {
+              userId: member.id,
+              saleId: created.id,
+              delta: pointsEarned,
+              reason: PointReason.SALE_COMPLETED,
+              note: `Poin reward transaksi kasir ${created.receiptNumber}`,
+            },
+          });
+        }
+      }
+
+      return {
+        receiptNumber: created.receiptNumber,
+        pointsEarned,
+        memberName: member?.name ?? null,
+      };
     });
     revalidatePath("/admin/kasir");
     revalidatePath("/admin/transaksi");
-    return { success: true as const, receiptNumber: sale.receiptNumber };
+    revalidatePath("/admin/member");
+    revalidatePath("/profil");
+    return {
+      success: true as const,
+      receiptNumber: sale.receiptNumber,
+      pointsEarned: sale.pointsEarned,
+      memberName: sale.memberName,
+    };
   } catch (error) {
     return {
       success: false as const,
@@ -635,14 +723,46 @@ export async function setReviewPublishedAction(input: {
     .safeParse(input);
   if (!parsed.success)
     return { success: false as const, error: "Data ulasan tidak valid." };
-  await db.review.update({
-    where: { id: parsed.data.reviewId },
-    data: { isPublished: parsed.data.published },
-  });
-  revalidatePath("/admin/ulasan");
-  revalidatePath("/ulasan");
-  revalidatePath("/");
-  return { success: true as const };
+  try {
+    await db.review.update({
+      where: { id: parsed.data.reviewId },
+      data: { isPublished: parsed.data.published },
+    });
+    revalidatePath("/admin/ulasan");
+    revalidatePath("/ulasan");
+    revalidatePath("/");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal memperbarui status ulasan.",
+    };
+  }
+}
+
+export async function deleteReviewAction(reviewId: string) {
+  await requireAdmin();
+  if (!reviewId || reviewId.trim().length === 0) {
+    return { success: false as const, error: "ID ulasan tidak valid." };
+  }
+  try {
+    await db.review.delete({
+      where: { id: reviewId },
+    });
+    revalidatePath("/admin/ulasan");
+    revalidatePath("/ulasan");
+    revalidatePath("/menu");
+    revalidatePath("/");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Gagal menghapus ulasan.",
+    };
+  }
 }
 
 export async function verifyMonitoringReportAction(reportId: string) {
@@ -650,13 +770,21 @@ export async function verifyMonitoringReportAction(reportId: string) {
   const parsed = z.string().min(1).safeParse(reportId);
   if (!parsed.success)
     return { success: false as const, error: "Laporan tidak valid." };
-  await db.monitoringReport.update({
-    where: { id: parsed.data },
-    data: { verifiedById: adminId, verifiedAt: new Date() },
-  });
-  revalidatePath("/admin/monitoring");
-  revalidatePath("/admin");
-  return { success: true as const };
+  try {
+    await db.monitoringReport.update({
+      where: { id: parsed.data },
+      data: { verifiedById: adminId, verifiedAt: new Date() },
+    });
+    revalidatePath("/admin/monitoring");
+    revalidatePath("/admin");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Gagal memverifikasi laporan.",
+    };
+  }
 }
 
 export async function updateValidationConfigAction(input: {
@@ -699,18 +827,102 @@ export async function reviewVoucherRecommendationAction(input: {
   reason: string;
 }) {
   const adminId = await requireAdmin();
-  const result = await reviewVoucherRecommendation(input, adminId, {
-    find: (id) =>
-      db.voucherRecommendation.findUnique({
-        where: { id },
-        select: { id: true, status: true, predictedBehavior: true },
-      }),
-    update: async (id, data) => {
-      await db.voucherRecommendation.update({ where: { id }, data });
-    },
-  });
-  if (result.success) revalidatePath("/admin/voucher-recommendations");
-  return result;
+  try {
+    const result = await reviewVoucherRecommendation(input, adminId, {
+      find: (id) =>
+        db.voucherRecommendation.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            userId: true,
+            tierId: true,
+            status: true,
+            predictedBehavior: true,
+          },
+        }),
+      update: async (id, data) => {
+        await db.$transaction(async (tx) => {
+          const claimed = await tx.voucherRecommendation.updateMany({
+            where: { id, status: "PENDING" },
+            data: {
+              status: data.status,
+              reviewedById: data.reviewedById,
+              reviewedAt: data.reviewedAt,
+              adminNotes: data.adminNotes,
+              predictedBehavior: data.predictedBehavior,
+            },
+          });
+          if (claimed.count === 0) {
+            throw new Error("Rekomendasi tidak ditemukan atau sudah ditinjau.");
+          }
+          if (!data.issuedVoucher) {
+            return;
+          }
+          const existingTier = data.issuedVoucher.existingTierId
+            ? await tx.voucherTier.findUnique({
+                where: { id: data.issuedVoucher.existingTierId },
+                select: {
+                  id: true,
+                  name: true,
+                  value: true,
+                  pointCost: true,
+                  isActive: true,
+                },
+              })
+            : null;
+          const canReuseTier =
+            existingTier !== null &&
+            existingTier.name === data.issuedVoucher.voucherTitle &&
+            existingTier.value === data.issuedVoucher.discountAmount &&
+            existingTier.pointCost === 0 &&
+            existingTier.isActive === false;
+          const tierId = canReuseTier
+            ? existingTier.id
+            : (
+                await tx.voucherTier.create({
+                  data: {
+                    name: data.issuedVoucher.voucherTitle,
+                    value: data.issuedVoucher.discountAmount,
+                    pointCost: 0,
+                    isActive: false,
+                  },
+                  select: { id: true },
+                })
+              ).id;
+          const redemption = await tx.voucherRedemption.create({
+            data: {
+              userId: data.issuedVoucher.userId,
+              tierId,
+              code: data.issuedVoucher.code,
+              status: RedemptionStatus.ACTIVE,
+              expiresAt: data.issuedVoucher.expiresAt,
+            },
+            select: { id: true },
+          });
+          await tx.voucherRecommendation.update({
+            where: { id },
+            data: {
+              tierId,
+              redemptionId: redemption.id,
+            },
+          });
+        });
+      },
+    });
+    if (result.success) {
+      revalidatePath("/admin/voucher-recommendations");
+      revalidatePath("/profil");
+    }
+    return result;
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal memproses keputusan rekomendasi voucher.",
+    };
+  }
 }
 
 export async function generateMonthlyAnalyticsSummaryAction(month: string) {

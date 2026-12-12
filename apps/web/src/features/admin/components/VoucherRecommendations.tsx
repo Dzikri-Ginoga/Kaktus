@@ -215,10 +215,16 @@ export function VoucherRecommendations({
     }
     startTransition(async () => {
       const result = await reviewVoucherRecommendationAction(input);
-      setNotice(result.success ? "Keputusan admin tersimpan." : result.error);
       if (result.success) {
+        setNotice(
+          "issuedVoucherCode" in result && result.issuedVoucherCode
+            ? `Rekomendasi disetujui dan voucher ${result.issuedVoucherCode} diterbitkan ke akun member.`
+            : "Keputusan admin tersimpan.",
+        );
         setEditingId(null);
         router.refresh();
+      } else {
+        setNotice(result.error);
       }
     });
   }
@@ -234,8 +240,8 @@ export function VoucherRecommendations({
             Rekomendasi Voucher
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-kaktus-muted">
-            Rekomendasi transaksi POS member. Hasil menunggu keputusan admin dan
-            tidak menerbitkan voucher otomatis.
+            Rekomendasi voucher berdasarkan riwayat transaksi member. Klik
+            Setujui untuk langsung menerbitkan voucher aktif ke akun member.
           </p>
         </div>
         <Button onClick={runPrediction} disabled={busy}>
@@ -276,31 +282,45 @@ export function VoucherRecommendations({
         ))}
       </section>
       <Card>
-        <CardContent className="space-y-3 p-4">
-          <h2 className="font-semibold text-kaktus-text">Pemetaan item POS</h2>
-          <p className="text-sm text-kaktus-muted">
-            Kategori dan nama item yang tidak cocok dengan pemetaan masuk
-            kategori lain.
-          </p>
-          <ul className="grid gap-2 text-sm sm:grid-cols-2">
-            {transactionVoucherConfig.categoryProposals.map((proposal) => (
-              <li
-                key={`${proposal.itemName}-${proposal.field}`}
-                className="rounded border border-kaktus-border p-2"
-              >
-                <span className="font-medium text-kaktus-text">
-                  {proposal.itemName}
-                </span>
-                : {proposal.field}
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-kaktus-text">
-            Item masuk kategori lain:{" "}
-            {unclassifiedSummary.unclassifiedQuantity.toLocaleString("id-ID")}{" "}
-            dari {unclassifiedSummary.totalQuantity.toLocaleString("id-ID")} (
-            {unclassifiedSummary.unclassifiedPercent.toFixed(1)}%).
-          </p>
+        <CardContent className="p-4">
+          <details className="group">
+            <summary className="cursor-pointer list-none font-semibold text-kaktus-text flex items-center justify-between gap-2 text-sm">
+              <span>Detail pemetaan kategori transaksi (opsional)</span>
+              <span className="text-xs font-normal text-kaktus-muted group-open:hidden">
+                Tampilkan
+              </span>
+              <span className="hidden text-xs font-normal text-kaktus-muted group-open:inline">
+                Sembunyikan
+              </span>
+            </summary>
+            <div className="mt-3 space-y-3 border-t border-kaktus-border pt-3">
+              <p className="text-sm text-kaktus-muted">
+                Kategori dan nama item yang tidak cocok dengan pemetaan masuk
+                kategori lain.
+              </p>
+              <ul className="grid gap-2 text-sm sm:grid-cols-2">
+                {transactionVoucherConfig.categoryProposals.map((proposal) => (
+                  <li
+                    key={`${proposal.itemName}-${proposal.field}`}
+                    className="rounded border border-kaktus-border p-2"
+                  >
+                    <span className="font-medium text-kaktus-text">
+                      {proposal.itemName}
+                    </span>
+                    : {proposal.field}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-sm text-kaktus-text">
+                Item masuk kategori lain:{" "}
+                {unclassifiedSummary.unclassifiedQuantity.toLocaleString(
+                  "id-ID",
+                )}{" "}
+                dari {unclassifiedSummary.totalQuantity.toLocaleString("id-ID")}{" "}
+                ({unclassifiedSummary.unclassifiedPercent.toFixed(1)}%).
+              </p>
+            </div>
+          </details>
         </CardContent>
       </Card>
       <Card>

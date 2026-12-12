@@ -5,8 +5,10 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { generateBookingCode, generateInvoiceNumber } from "@/lib/booking-code";
 import { calculateHoldExpiresAt } from "@/lib/time";
+import { getHoldDurationMinutes } from "@/lib/system-settings";
 import { isOverlapError } from "@/lib/prisma-errors";
 import { validateRoomCombination } from "@/lib/room-rules";
+import { validateReservationHours } from "@/lib/booking-hours";
 import { calculateBookingTotals } from "@/lib/booking-pricing";
 import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
 import {
@@ -77,6 +79,13 @@ export async function previewBookingVoucherAction(
       error: "Masa berlaku voucher ini sudah berakhir.",
     };
   }
+  if (redemption.tier.value <= 0) {
+    return {
+      success: false,
+      error:
+        "Voucher ini berupa promo khusus non-diskon. Tunjukkan kode voucher langsung ke kasir atau admin via WhatsApp untuk klaim manfaatnya.",
+    };
+  }
 
   return {
     success: true,
@@ -100,6 +109,13 @@ export async function createBookingAction(
   }
 
   const data = parsed.data;
+  const hoursCheck = validateReservationHours(
+    data.startHour,
+    data.durationHours,
+  );
+  if (!hoursCheck.valid) {
+    return { success: false, error: hoursCheck.error };
+  }
   const session = await auth();
   const userId = session?.user?.id ?? null;
 
@@ -303,6 +319,11 @@ export async function createBookingAction(
           });
           throw new Error("Masa berlaku voucher ini sudah berakhir.");
         }
+        if (redemption.tier.value <= 0) {
+          throw new Error(
+            "Voucher ini berupa promo khusus non-diskon. Tunjukkan kode voucher langsung ke kasir atau admin via WhatsApp untuk klaim manfaatnya.",
+          );
+        }
 
         discount = Math.min(redemption.tier.value, subtotalBeforeDiscount);
         appliedRedemptionId = redemption.id;
@@ -321,7 +342,8 @@ export async function createBookingAction(
       // 8. Generate kode unik & invoice
       const code = generateBookingCode(5);
       const invoiceNumber = generateInvoiceNumber(now);
-      const holdExpiresAt = calculateHoldExpiresAt(now);
+      const holdMinutes = await getHoldDurationMinutes(tx);
+      const holdExpiresAt = calculateHoldExpiresAt(now, holdMinutes);
 
       // 9. Simpan Booking + BookingRoom + BookingAddon + Payment + Event
       const booking = await tx.booking.create({
@@ -372,7 +394,7 @@ export async function createBookingAction(
             create: {
               type: "HOLD_CREATED",
               actorId: userId,
-              note: "Slot ditahan selama 45 menit untuk konfirmasi pembayaran",
+              note: `Slot ditahan selama ${holdMinutes} menit untuk konfirmasi pembayaran`,
             },
           },
         },

@@ -5,6 +5,7 @@ import {
   RedemptionStatus,
 } from "@prisma/client";
 import { db } from "@/lib/db";
+import { getHoldDurationMinutes } from "@/lib/system-settings";
 
 export function getEffectiveBookingStatus(
   status: BookingStatus,
@@ -63,11 +64,12 @@ async function releaseExpiredIds(tx: Prisma.TransactionClient, ids: string[]) {
     }
   }
 
+  const holdMinutes = await getHoldDurationMinutes(tx);
   await tx.bookingEvent.createMany({
     data: ids.map((bookingId) => ({
       bookingId,
       type: BookingEventType.EXPIRED,
-      note: "Batas waktu HOLD 45 menit telah berakhir",
+      note: `Batas waktu penahanan slot (${holdMinutes} menit) telah berakhir`,
     })),
   });
 }

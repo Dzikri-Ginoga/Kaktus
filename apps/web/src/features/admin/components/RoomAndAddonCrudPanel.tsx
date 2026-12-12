@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Power, Star, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -349,22 +350,39 @@ export function RoomAndAddonCrudPanel({
                         key={photoUrl}
                         className="group relative overflow-hidden rounded-lg border border-kaktus-border bg-kaktus-surface-alt"
                       >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={encodeURI(photoUrl)}
-                          alt={room.name}
-                          loading="lazy"
-                          className="h-20 w-full object-cover"
-                        />
+                        <div className="relative h-20 w-full">
+                          <Image
+                            src={encodeURI(photoUrl)}
+                            alt={room.name}
+                            fill
+                            sizes="160px"
+                            unoptimized={!photoUrl.startsWith("/")}
+                            className="object-cover"
+                          />
+                        </div>
                         <div className="flex items-center justify-between gap-1 p-1 text-[10px]">
                           <button
                             type="button"
                             disabled={pending || isPrimary}
                             onClick={() => {
+                              setFeedback(null);
                               startTransition(async () => {
-                                await setPrimaryRoomPhotoAction({
+                                const res = await setPrimaryRoomPhotoAction({
                                   roomId: room.id,
                                   photoUrl,
+                                });
+                                if (!res.success) {
+                                  setFeedback({
+                                    type: "err",
+                                    text:
+                                      res.error ??
+                                      "Gagal menetapkan foto utama.",
+                                  });
+                                  return;
+                                }
+                                setFeedback({
+                                  type: "ok",
+                                  text: "Foto utama ruangan diperbarui.",
                                 });
                                 router.refresh();
                               });

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import { ChevronLeft, ChevronRight, Images, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -71,13 +72,15 @@ export function RoomImageGallery({
         <button
           type="button"
           onClick={() => openAt(0)}
-          className="group relative block w-full overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt"
+          className="group relative block h-44 w-full overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src={encodeURI(images[0])}
             alt={`${title} - Foto 1`}
-            className="h-44 w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            fill
+            sizes="(max-width: 767px) 100vw, 50vw"
+            unoptimized={!images[0].startsWith("/")}
+            className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
           />
           <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white">
             Ketuk untuk perbesar
@@ -98,12 +101,13 @@ export function RoomImageGallery({
                 compact ? "h-14 w-16" : "h-16 w-20",
               )}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <Image
                 src={encodeURI(src)}
                 alt={`${title} - Foto ${idx + 1}`}
-                loading="lazy"
-                className="h-full w-full object-cover"
+                fill
+                sizes="80px"
+                unoptimized={!src.startsWith("/")}
+                className="object-cover"
               />
             </button>
           ))}
@@ -141,12 +145,14 @@ export function RoomImageGallery({
               </Button>
             </div>
 
-            <div className="relative overflow-hidden rounded-[16px] bg-black">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+            <div className="relative h-[65vh] max-h-[70vh] w-full overflow-hidden rounded-[16px] bg-black">
+              <Image
                 src={encodeURI(images[activeIndex])}
                 alt={`${title} - Foto ${activeIndex + 1}`}
-                className="max-h-[70vh] w-full object-contain"
+                fill
+                sizes="(max-width: 767px) 95vw, 672px"
+                unoptimized={!images[activeIndex].startsWith("/")}
+                className="object-contain"
               />
 
               {activeIndex > 0 && (
@@ -184,17 +190,19 @@ export function RoomImageGallery({
                     type="button"
                     onClick={() => setActiveIndex(idx)}
                     className={cn(
-                      "h-12 w-14 shrink-0 overflow-hidden rounded-[8px] border-2 transition-all",
+                      "relative h-12 w-14 shrink-0 overflow-hidden rounded-[8px] border-2 transition-all",
                       idx === activeIndex
                         ? "border-kaktus-green opacity-100"
                         : "border-transparent opacity-55 hover:opacity-85",
                     )}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Image
                       src={encodeURI(src)}
                       alt={`${title} - Thumbnail ${idx + 1}`}
-                      className="h-full w-full object-cover"
+                      fill
+                      sizes="56px"
+                      unoptimized={!src.startsWith("/")}
+                      className="object-cover"
                     />
                   </button>
                 ))}

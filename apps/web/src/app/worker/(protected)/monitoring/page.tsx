@@ -27,7 +27,7 @@ export default async function WorkerMonitoringPage({
         </p>
         <h1 className="mt-2 font-serif text-2xl font-semibold">Monitoring</h1>
         <p className="mt-1 text-xs text-kaktus-muted">
-          Status validasi ditentukan server berdasarkan shift dan waktu WIB.
+          Isi kondisi ruangan sesuai hasil pemeriksaan.
         </p>
       </header>
       <MonitoringForm

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Loader2, ScanLine } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { QrScanner } from "@/features/worker/components/QrScanner";
@@ -46,7 +47,7 @@ export function WorkerScanFlow({
         <CardHeader>
           <CardTitle>Scan QR ruangan</CardTitle>
           <p className="text-xs text-kaktus-muted">
-            Arahkan kamera ke QR pada pintu ruangan. Kode divalidasi di server.
+            Arahkan kamera ke QR pada pintu ruangan.
           </p>
         </CardHeader>
         <CardContent>
@@ -75,9 +76,6 @@ export function WorkerScanFlow({
               <CheckCircle2 className="h-5 w-5" />
               <p className="text-sm font-semibold">{roomName}</p>
             </div>
-            <p className="break-all rounded-xl bg-kaktus-surface-alt p-3 font-mono text-xs">
-              {token}
-            </p>
             <p
               className={`rounded-xl border p-3 text-xs ${workerStatusClass(status)}`}
             >
@@ -86,13 +84,13 @@ export function WorkerScanFlow({
             <p className="text-xs text-kaktus-muted">
               Sumber: {via === "qr" ? "Scan QR" : "Input manual"}.
             </p>
-            <a
+            <Link
               href={`/worker/monitoring?token=${encodeURIComponent(token)}&via=${via}`}
               className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-kaktus-green-solid text-sm font-semibold text-kaktus-green-ink"
             >
               <ScanLine className="h-4 w-4" />
               Lanjut checklist
-            </a>
+            </Link>
           </CardContent>
         </Card>
       )}

@@ -1,5 +1,13 @@
-import { BookingStatus, PaymentStatus, Role } from "@prisma/client";
+import {
+  BookingStatus,
+  PaymentStatus,
+  Prisma,
+  Role,
+  ValidationStatus,
+} from "@prisma/client";
 import { db } from "@/lib/db";
+import { getJakartaDayBounds } from "@/lib/time";
+import { getPointsMultiplierIdr } from "@/lib/system-settings";
 import {
   getEffectiveBookingStatus,
   expireBookingIfDue,
@@ -7,10 +15,7 @@ import {
 
 export async function getAdminDashboardData() {
   const now = new Date();
-  const dayStart = new Date(now);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setDate(dayEnd.getDate() + 1);
+  const { start: dayStart, end: dayEnd } = getJakartaDayBounds(now, 1);
 
   const activeBooking = {
     OR: [
@@ -367,10 +372,7 @@ export async function getAdminShifts(
   pageSize: number = DEFAULT_PAGE_SIZE,
 ) {
   const safePage = Math.max(1, page);
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  const end = new Date(start);
-  end.setDate(end.getDate() + 30);
+  const { start, end } = getJakartaDayBounds(new Date(), 30);
   const where = { startsAt: { gte: start, lt: end } };
 
   const [items, totalCount] = await Promise.all([
@@ -403,12 +405,26 @@ export async function getAdminShifts(
   };
 }
 
-export async function getAdminShiftCountsByDate(): Promise<
-  Record<string, number>
-> {
-  const now = new Date();
-  const rangeStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const rangeEnd = new Date(now.getFullYear(), now.getMonth() + 3, 1);
+export async function getAdminShiftCountsByDate(
+  month?: string,
+): Promise<Record<string, number>> {
+  const isValidMonth =
+    typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  let rangeStart: Date;
+  let rangeEnd: Date;
+
+  if (isValidMonth) {
+    const [year, monthNum] = month.split("-").map(Number);
+    rangeStart = new Date(Date.UTC(year, monthNum - 1, 1) - 7 * 60 * 60 * 1000);
+    rangeEnd = new Date(Date.UTC(year, monthNum, 1) - 7 * 60 * 60 * 1000);
+  } else {
+    const jakartaNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+    const jYear = jakartaNow.getUTCFullYear();
+    const jMonth = jakartaNow.getUTCMonth();
+    rangeStart = new Date(Date.UTC(jYear, jMonth - 1, 1) - 7 * 60 * 60 * 1000);
+    rangeEnd = new Date(Date.UTC(jYear, jMonth + 3, 1) - 7 * 60 * 60 * 1000);
+  }
+
   const shifts = await db.workerShift.findMany({
     where: { startsAt: { gte: rangeStart, lt: rangeEnd } },
     select: { startsAt: true },
@@ -429,7 +445,18 @@ export async function getAdminShiftCountsByDate(): Promise<
   return counts;
 }
 
-export async function getAdminMonitoringReports(month?: string) {
+const VALIDATION_STATUS_VALUES = new Set<string>([
+  "VALID",
+  "TANPA_JADWAL",
+  "BUKAN_PETUGAS",
+  "DI_LUAR_JAM",
+  "MERAGUKAN",
+]);
+
+export async function getAdminMonitoringReports(
+  month?: string,
+  statusFilter?: string,
+) {
   const isValidMonth =
     typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 
@@ -442,9 +469,21 @@ export async function getAdminMonitoringReports(month?: string) {
     };
   }
 
+  const where: Prisma.MonitoringReportWhereInput = {};
+  if (createdAtFilter) {
+    where.createdAt = createdAtFilter;
+  }
+  if (statusFilter === "UNVERIFIED") {
+    where.verifiedAt = null;
+  } else if (statusFilter === "VERIFIED") {
+    where.verifiedAt = { not: null };
+  } else if (statusFilter && VALIDATION_STATUS_VALUES.has(statusFilter)) {
+    where.validationStatus = statusFilter as ValidationStatus;
+  }
+
   return db.monitoringReport.findMany({
-    where: createdAtFilter ? { createdAt: createdAtFilter } : undefined,
-    take: isValidMonth ? 500 : 100,
+    where,
+    take: 100,
     orderBy: [
       { createdAt: "desc" },
       { worker: { name: "asc" } },
@@ -462,9 +501,22 @@ export async function getAdminMonitoringReports(month?: string) {
 export async function getAdminMembers(
   page: number = 1,
   pageSize: number = DEFAULT_PAGE_SIZE,
+  search?: string,
 ) {
   const safePage = Math.max(1, page);
-  const where = { role: Role.MEMBER };
+  const query = search?.trim();
+  const where: Prisma.UserWhereInput = {
+    role: Role.MEMBER,
+    ...(query
+      ? {
+          OR: [
+            { name: { contains: query, mode: "insensitive" } },
+            { phone: { contains: query, mode: "insensitive" } },
+            { email: { contains: query, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
   const [members, totalCount] = await Promise.all([
     db.user.findMany({
       where,
@@ -577,8 +629,15 @@ export async function getAdminSales(
   };
 }
 
-export async function getAdminReviews() {
+export async function getAdminReviews(filter?: "all" | "published" | "hidden") {
+  const where: Prisma.ReviewWhereInput =
+    filter === "published"
+      ? { isPublished: true }
+      : filter === "hidden"
+        ? { isPublished: false }
+        : {};
   return db.review.findMany({
+    where,
     take: 100,
     orderBy: { createdAt: "desc" },
     include: { user: { select: { name: true } } },
@@ -688,6 +747,9 @@ export async function getAdminAnalytics(requestedPeriod?: string) {
         take: 7,
         orderBy: { createdAt: "desc" },
         select: {
+          id: true,
+          code: true,
+          guestName: true,
           createdAt: true,
           total: true,
           paidTotal: true,
@@ -728,7 +790,12 @@ export async function getAdminAnalytics(requestedPeriod?: string) {
 }
 
 export async function getAdminSettings() {
-  return db.systemSetting.findMany({ orderBy: { key: "asc" } });
+  return db.systemSetting.findMany({
+    where: {
+      key: { notIn: [...WORKER_SETTING_KEYS] },
+    },
+    orderBy: { key: "asc" },
+  });
 }
 
 export async function getAdminWorkers() {
@@ -806,7 +873,7 @@ export async function getWorkerFeatureSettings(): Promise<WorkerFeatureSettings>
 }
 
 export async function getAdminPosCatalog() {
-  const [menuItems, multiplierSetting] = await Promise.all([
+  const [menuItems, pointsMultiplier] = await Promise.all([
     db.menuItem.findMany({
       where: { isAvailable: true },
       orderBy: [{ category: "asc" }, { name: "asc" }],
@@ -817,12 +884,8 @@ export async function getAdminPosCatalog() {
         price: true,
       },
     }),
-    db.systemSetting.findUnique({
-      where: { key: "points_multiplier_idr" },
-      select: { value: true },
-    }),
+    getPointsMultiplierIdr(),
   ]);
-  const pointsMultiplier = Number(multiplierSetting?.value ?? 10000) || 10000;
   return { menuItems, pointsMultiplier };
 }
 

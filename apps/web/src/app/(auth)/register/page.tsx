@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { BackButton } from "@/components/shared/BackButton";
+import { PasswordInput } from "@/components/shared/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { registerAction } from "@/features/auth/actions/register";
@@ -31,7 +32,14 @@ export default function RegisterPage() {
       return;
     }
 
-    await loginAction({ identifier: phone, password });
+    const loginRes = await loginAction({ identifier: phone, password });
+    if (!loginRes.success) {
+      setError(
+        "Akun berhasil dibuat, namun gagal masuk otomatis. Silakan masuk melalui halaman login.",
+      );
+      setIsLoading(false);
+      return;
+    }
     router.push("/profil");
     router.refresh();
   };
@@ -92,9 +100,8 @@ export default function RegisterPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="password">Kata Sandi *</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             required
             minLength={6}
             value={password}

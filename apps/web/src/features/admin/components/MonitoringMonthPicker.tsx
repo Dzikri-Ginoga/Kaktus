@@ -5,20 +5,23 @@ import { useRouter } from "next/navigation";
 
 type MonitoringMonthPickerProps = {
   month?: string;
+  status?: string;
 };
 
-export function MonitoringMonthPicker({ month }: MonitoringMonthPickerProps) {
+export function MonitoringMonthPicker({
+  month,
+  status,
+}: MonitoringMonthPickerProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   function navigateToMonth(nextMonth: string) {
     startTransition(() => {
-      if (!nextMonth) {
-        router.push("/admin/monitoring");
-        return;
-      }
-      const params = new URLSearchParams({ month: nextMonth });
-      router.push(`/admin/monitoring?${params.toString()}`);
+      const params = new URLSearchParams();
+      if (nextMonth) params.set("month", nextMonth);
+      if (status) params.set("status", status);
+      const query = params.toString();
+      router.push(query ? `/admin/monitoring?${query}` : "/admin/monitoring");
     });
   }
 

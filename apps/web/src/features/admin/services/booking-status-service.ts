@@ -7,6 +7,7 @@ import {
 import { db } from "@/lib/db";
 import { canModifyOrRefundConfirmedBooking } from "@/lib/booking-policy";
 import { formatRupiah } from "@/lib/money";
+import { getPointsMultiplierIdr } from "@/lib/system-settings";
 import { expireBookingIfDue } from "@/features/booking/services/hold-expiry";
 
 export async function updateBookingStatusService(input: {
@@ -95,11 +96,7 @@ export async function updateBookingStatusService(input: {
     if (input.status === "CONFIRMED" && booking.userId) {
       const existingPositivePoints = booking.points.some((p) => p.delta > 0);
       if (!existingPositivePoints) {
-        const pointsSetting = await tx.systemSetting.findUnique({
-          where: { key: "points_multiplier_idr" },
-          select: { value: true },
-        });
-        const multiplier = parseInt(pointsSetting?.value ?? "1000", 10) || 1000;
+        const multiplier = await getPointsMultiplierIdr(tx);
         const pointsEarned = Math.floor(booking.total / multiplier);
 
         if (pointsEarned > 0) {

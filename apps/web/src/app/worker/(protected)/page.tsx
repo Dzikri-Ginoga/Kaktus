@@ -18,10 +18,7 @@ export default async function WorkerHomePage() {
   return (
     <div className="space-y-5">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-          Worker task
-        </p>
-        <h1 className="mt-2 font-serif text-2xl font-semibold">
+        <h1 className="font-serif text-2xl font-semibold">
           Halo, {worker?.name ?? "Worker"}
         </h1>
         <p className="mt-1 text-xs text-kaktus-muted">
@@ -85,9 +82,9 @@ export default async function WorkerHomePage() {
                   {formatJakartaTime(shift.startsAt)}
                 </span>
               </div>
-              <p className="mt-2 text-xs text-kaktus-muted">
-                {shift.notes ?? "Tidak ada catatan shift."}
-              </p>
+              {shift.notes && (
+                <p className="mt-2 text-xs text-kaktus-muted">{shift.notes}</p>
+              )}
             </div>
           ))}
           {!upcoming.length && (

@@ -26,7 +26,7 @@ export default async function AdminDashboardPage() {
     {
       label: "Okupansi ruangan",
       value: `${data.occupancy}%`,
-      hint: `${data.rooms.length} ruangan bookable`,
+      hint: `${data.rooms.length} ruangan tersedia untuk reservasi`,
       icon: Wallet,
     },
     {
@@ -47,10 +47,7 @@ export default async function AdminDashboardPage() {
     <div className="space-y-7">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-            Kaktus Operations
-          </p>
-          <h1 className="mt-2 font-serif text-3xl font-semibold">
+          <h1 className="font-serif text-3xl font-semibold">
             Ringkasan operasional
           </h1>
           <p className="mt-1 text-sm text-kaktus-muted">
@@ -150,13 +147,14 @@ export default async function AdminDashboardPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             {data.urgentHolds.map((booking) => (
-              <div
+              <Link
                 key={booking.id}
-                className="flex gap-3 rounded-xl border border-kaktus-amber/20 bg-kaktus-amber-dark/30 p-3"
+                href={`/admin/reservasi/${booking.id}`}
+                className="flex gap-3 rounded-xl border border-kaktus-amber/20 bg-kaktus-amber-dark/30 p-3 transition-colors hover:border-kaktus-amber/50 hover:bg-kaktus-amber-dark/50"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-amber" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">
+                  <p className="text-sm font-medium text-kaktus-text">
                     HOLD {booking.code} hampir habis
                   </p>
                   <p className="truncate text-xs text-kaktus-muted">
@@ -166,7 +164,8 @@ export default async function AdminDashboardPage() {
                       : "—"}
                   </p>
                 </div>
-              </div>
+                <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-kaktus-amber" />
+              </Link>
             ))}
             {data.overdueReports > 0 && (
               <div className="flex gap-3 rounded-xl border border-kaktus-danger/20 bg-kaktus-danger-dark/30 p-3">
@@ -224,7 +223,12 @@ export default async function AdminDashboardPage() {
               {data.recentBookings.map((booking) => (
                 <tr key={booking.id}>
                   <td className="py-3">
-                    <p className="font-semibold">{booking.code}</p>
+                    <Link
+                      href={`/admin/reservasi/${booking.id}`}
+                      className="font-semibold text-kaktus-text hover:text-kaktus-green hover:underline"
+                    >
+                      {booking.code}
+                    </Link>
                     <p className="text-xs text-kaktus-muted">
                       {formatJakartaDate(booking.createdAt)}
                     </p>
@@ -236,8 +240,14 @@ export default async function AdminDashboardPage() {
                         "—"}
                     </p>
                   </td>
-                  <td className="py-3 text-xs text-kaktus-muted">
-                    {formatJakartaTime(booking.startsAt)}
+                  <td className="py-3 text-xs">
+                    <p className="text-kaktus-text">
+                      {formatJakartaDate(booking.startsAt)}
+                    </p>
+                    <p className="text-kaktus-muted">
+                      {formatJakartaTime(booking.startsAt)} –{" "}
+                      {formatJakartaTime(booking.endsAt)}
+                    </p>
                   </td>
                   <td className="py-3">{formatRupiah(booking.total)}</td>
                   <td className="py-3">

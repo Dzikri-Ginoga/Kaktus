@@ -7,6 +7,7 @@ import { Role } from "@prisma/client";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { KaktusLogo } from "@/components/shared/KaktusLogo";
+import { PasswordInput } from "@/components/shared/PasswordInput";
 import { Input, Label } from "@/components/ui/input";
 import { loginAction } from "@/features/auth/actions/auth-actions";
 
@@ -36,7 +37,7 @@ export default function WorkerLoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col justify-center px-6 py-10">
+    <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col justify-center px-6 py-10">
       <div className="mb-8">
         <KaktusLogo compact />
         <p className="mt-4 text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
@@ -66,9 +67,8 @@ export default function WorkerLoginPage() {
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="password">Kata sandi *</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             required
             value={password}
             onChange={(event) => setPassword(event.target.value)}

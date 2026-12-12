@@ -10,6 +10,13 @@ import {
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { formatRupiah } from "@/lib/money";
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  CASH: "Tunai",
+  DEBIT: "Kartu Debit",
+  QRIS: "QRIS",
+  TRANSFER: "Transfer Bank",
+};
+
 export default async function AdminKasirPage({
   searchParams,
 }: {
@@ -29,9 +36,11 @@ export default async function AdminKasirPage({
         <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
           Kasir
         </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold">POS minuman</h1>
+        <h1 className="mt-2 font-serif text-3xl font-semibold">
+          Catat Transaksi F&amp;B
+        </h1>
         <p className="mt-1 text-sm text-kaktus-muted">
-          Harga dihitung ulang di server. Member terhubung lewat nomor HP.
+          Catat pesanan dan hubungkan poin member lewat nomor HP.
         </p>
       </header>
       <Card>
@@ -91,7 +100,10 @@ export default async function AdminKasirPage({
                       .map((item) => `${item.itemName} ×${item.quantity}`)
                       .join(", ")}
                   </td>
-                  <td className="py-3">{sale.paymentMethod}</td>
+                  <td className="py-3">
+                    {PAYMENT_METHOD_LABELS[sale.paymentMethod] ??
+                      sale.paymentMethod}
+                  </td>
                   <td
                     className={`py-3 font-semibold ${
                       sale.voidedAt ? "line-through text-kaktus-muted" : ""

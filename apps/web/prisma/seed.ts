@@ -631,21 +631,21 @@ async function main() {
       images: roomImagesByCategory.opuntia,
     },
     {
-      name: "Medium Meeting Configuration",
+      name: "Medium Meeting Room",
       rooms: ["saguaro", "parodia"],
       capacity: 24,
       description: "Gabungan Saguaro + Parodia (40 m²)",
       images: roomImagesByCategory.medium,
     },
     {
-      name: "Large Meeting Configuration",
+      name: "Large Meeting Room",
       rooms: ["saguaro", "parodia", "opuntia"],
       capacity: 36,
       description: "Gabungan Saguaro + Parodia + Opuntia (60 m²)",
       images: roomImagesByCategory.large,
     },
     {
-      name: "Grand Kaktus Room Configuration",
+      name: "Grand Kaktus Room",
       rooms: ["gkr"],
       capacity: 32,
       description: "Ruang event multi guna, kapasitas 32 orang",
@@ -657,6 +657,36 @@ async function main() {
   const roomBySlug = new Map(
     (await prisma.room.findMany()).map((r) => [r.slug, r] as const),
   );
+
+  // Migrasi nama konfigurasi lama ("* Configuration") agar re-seed tidak menduplikasi ruangan
+  const legacyConfigRenames: [string, string][] = [
+    ["Medium Meeting Configuration", "Medium Meeting Room"],
+    ["Large Meeting Configuration", "Large Meeting Room"],
+    ["Grand Kaktus Room Configuration", "Grand Kaktus Room"],
+  ];
+  for (const [oldName, newName] of legacyConfigRenames) {
+    const [legacy, target] = await Promise.all([
+      prisma.roomConfiguration.findUnique({
+        where: { name: oldName },
+        select: { id: true },
+      }),
+      prisma.roomConfiguration.findUnique({
+        where: { name: newName },
+        select: { id: true },
+      }),
+    ]);
+    if (legacy && !target) {
+      await prisma.roomConfiguration.update({
+        where: { id: legacy.id },
+        data: { name: newName },
+      });
+    } else if (legacy && target) {
+      await prisma.roomConfiguration.update({
+        where: { id: legacy.id },
+        data: { isActive: false },
+      });
+    }
+  }
 
   const configByName = new Map<string, { id: string }>();
   for (const cfg of roomConfigsData) {
@@ -692,9 +722,9 @@ async function main() {
     ["Saguaro Room", "Saguaro Room"],
     ["Parodia Room", "Parodia Room"],
     ["Opuntia Room", "Opuntia Room"],
-    ["Medium Meeting Room", "Medium Meeting Configuration"],
-    ["Large Meeting Room", "Large Meeting Configuration"],
-    ["Grand Kaktus Room (GKR)", "Grand Kaktus Room Configuration"],
+    ["Medium Meeting Room", "Medium Meeting Room"],
+    ["Large Meeting Room", "Large Meeting Room"],
+    ["Grand Kaktus Room (GKR)", "Grand Kaktus Room"],
   ]);
 
   const packagesData: {

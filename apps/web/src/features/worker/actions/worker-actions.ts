@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { haversineDistanceMeters, isValidCoordinates } from "@/lib/geo";
 import { getWorkerFeatureSettings } from "@/features/admin/queries/admin-queries";
 import { uploadMonitoringPhotoBuffer } from "@/lib/supabase-storage";
+import { resolveShiftValidation } from "@/features/worker/shift-validation";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -19,6 +20,17 @@ const reportSchema = z.object({
   plantsStatus: z.enum(["segar", "perlu_perawatan"]),
   notes: z.string().trim().max(1000).optional(),
 });
+
+async function requireActiveWorker(): Promise<string | null> {
+  const session = await auth();
+  if (!session?.user?.id || session.user.role !== Role.WORKER) return null;
+  const user = await db.user.findUnique({
+    where: { id: session.user.id },
+    select: { id: true, role: true, isActive: true },
+  });
+  if (!user || !user.isActive || user.role !== Role.WORKER) return null;
+  return user.id;
+}
 
 async function resolveRoomAccess(workerId: string, token: string) {
   const room = await db.room.findFirst({
@@ -36,19 +48,9 @@ async function resolveRoomAccess(workerId: string, token: string) {
     },
     orderBy: { startsAt: "asc" },
   });
-  const roomShift = nearbyShifts.find((item) => item.roomId === room.id);
-  const activeRoomShift =
-    roomShift && roomShift.startsAt <= now && roomShift.endsAt >= now
-      ? roomShift
-      : null;
+  const { shift, status } = resolveShiftValidation(nearbyShifts, room.id, now);
 
-  let status: ValidationStatus;
-  if (!nearbyShifts.length) status = ValidationStatus.TANPA_JADWAL;
-  else if (!roomShift) status = ValidationStatus.BUKAN_PETUGAS;
-  else if (!activeRoomShift) status = ValidationStatus.DI_LUAR_JAM;
-  else status = ValidationStatus.VALID;
-
-  return { room, shift: activeRoomShift ?? roomShift ?? null, status, now };
+  return { room, shift, status, now };
 }
 
 async function isManualTokenAllowed() {
@@ -63,8 +65,8 @@ export async function validateRoomTokenAction(
   token: string,
   via: "qr" | "manual" = "qr",
 ) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role !== Role.WORKER)
+  const workerId = await requireActiveWorker();
+  if (!workerId)
     return { success: false as const, error: "Akses worker diperlukan." };
   if (via === "manual" && !(await isManualTokenAllowed())) {
     return {
@@ -79,7 +81,7 @@ export async function validateRoomTokenAction(
       success: false as const,
       error: "QR tidak dikenal. Periksa kode ruangan.",
     };
-  const access = await resolveRoomAccess(session.user.id, parsed.data);
+  const access = await resolveRoomAccess(workerId, parsed.data);
   if (!access)
     return {
       success: false as const,
@@ -89,8 +91,8 @@ export async function validateRoomTokenAction(
 }
 
 export async function createMonitoringReportAction(formData: FormData) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role !== Role.WORKER)
+  const workerId = await requireActiveWorker();
+  if (!workerId)
     return { success: false as const, error: "Akses worker diperlukan." };
 
   const settings = await getWorkerFeatureSettings();
@@ -159,10 +161,7 @@ export async function createMonitoringReportAction(formData: FormData) {
       error: parsed.error.issues[0]?.message ?? "Data laporan tidak valid.",
     };
 
-  const access = await resolveRoomAccess(
-    session.user.id,
-    parsed.data.roomToken,
-  );
+  const access = await resolveRoomAccess(workerId, parsed.data.roomToken);
   if (!access)
     return {
       success: false as const,
@@ -219,7 +218,7 @@ export async function createMonitoringReportAction(formData: FormData) {
     afterPhotoId = await uploadMonitoringPhotoBuffer(
       photoBytes,
       afterPhoto.type,
-      session.user.id,
+      workerId,
       photoHash,
     );
   } catch (error) {
@@ -238,7 +237,7 @@ export async function createMonitoringReportAction(formData: FormData) {
 
     const report = await db.monitoringReport.create({
       data: {
-        workerId: session.user.id,
+        workerId,
         shiftId: shift?.id ?? null,
         roomId: room.id,
         cleanlinessStatus: parsed.data.cleanlinessStatus,

@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { getWorkerData } from "@/features/worker/queries/worker-queries";
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export default async function WorkerSchedulePage() {
   const session = await auth();
@@ -16,7 +17,7 @@ export default async function WorkerSchedulePage() {
       </header>
       <Card>
         <CardHeader>
-          <CardTitle>Shift 7 hari</CardTitle>
+          <CardTitle>Shift 7 hari ke depan</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {shifts
@@ -58,7 +59,7 @@ export default async function WorkerSchedulePage() {
           {reports.map((report) => (
             <div
               key={report.id}
-              className="flex justify-between border-b border-kaktus-border pb-3 last:border-0"
+              className="flex items-center justify-between gap-2 border-b border-kaktus-border pb-3 last:border-0"
             >
               <div>
                 <p className="text-sm">{report.room?.name ?? "Ruangan"}</p>
@@ -67,9 +68,7 @@ export default async function WorkerSchedulePage() {
                   {formatJakartaTime(report.createdAt)}
                 </p>
               </div>
-              <p className="text-xs text-kaktus-green">
-                {report.validationStatus.replaceAll("_", " ")}
-              </p>
+              <StatusBadge status={report.validationStatus} />
             </div>
           ))}
           {!reports.length && (

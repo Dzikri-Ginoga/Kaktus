@@ -36,7 +36,6 @@ export function AnalyticsSummaryCard({
   summaryUpdatedAtLabel,
 }: AnalyticsSummaryCardProps) {
   const [error, setError] = useState<string | null>(null);
-  const [lastModel, setLastModel] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [isGenerating, startGenerate] = useTransition();
   const [isResetting, startReset] = useTransition();
@@ -52,13 +51,11 @@ export function AnalyticsSummaryCard({
         setError(res.error);
         return;
       }
-      setLastModel(res.modelName !== "unknown" ? res.modelName : null);
     });
   }
 
   function handleReset() {
     setError(null);
-    setLastModel(null);
     startReset(async () => {
       const res = await resetMonthlyAnalyticsSummaryAction(period);
       setConfirmResetOpen(false);
@@ -74,12 +71,10 @@ export function AnalyticsSummaryCard({
         <div className="space-y-1.5">
           <CardTitle>Ringkasan bulanan {periodLabel}</CardTitle>
           <div className="flex flex-wrap items-center gap-2 text-xs text-kaktus-muted">
-            <span>Periode {period}</span>
             {hasSummary && summaryUpdatedAtLabel && !isGenerating && (
               <span className="inline-flex items-center gap-1 rounded-full border border-kaktus-border bg-kaktus-surface px-2.5 py-0.5 text-[11px] font-medium text-kaktus-text">
                 <Clock className="h-3 w-3 text-kaktus-green" />
                 Terakhir diperbarui: {summaryUpdatedAtLabel}
-                {lastModel ? ` · ${lastModel}` : ""}
               </span>
             )}
           </div>
@@ -98,7 +93,7 @@ export function AnalyticsSummaryCard({
               variant="secondary"
               disabled={isBusy}
               onClick={() => setConfirmResetOpen(true)}
-              title="Kosongkan cache ringkasan untuk periode ini"
+              title="Kosongkan ringkasan untuk periode ini"
             >
               <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
               {isResetting ? "Mereset..." : "Reset"}
@@ -129,10 +124,7 @@ export function AnalyticsSummaryCard({
           <div className="space-y-3 py-1" role="status" aria-live="polite">
             <div className="flex items-center gap-2 text-xs font-medium text-kaktus-green">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>
-                Menganalisis data patroli periode {periodLabel} dengan Gemini
-                AI...
-              </span>
+              <span>Menyusun ringkasan periode {periodLabel}...</span>
             </div>
             <div className="space-y-2 animate-pulse">
               <div className="h-3.5 w-full rounded bg-kaktus-surface-hover" />
@@ -142,7 +134,7 @@ export function AnalyticsSummaryCard({
           </div>
         ) : isResetting ? (
           <p className="text-sm text-kaktus-muted">
-            Mengosongkan cache ringkasan periode {periodLabel}...
+            Mengosongkan ringkasan periode {periodLabel}...
           </p>
         ) : summary ? (
           <p className="whitespace-pre-line text-sm leading-relaxed">
@@ -162,8 +154,8 @@ export function AnalyticsSummaryCard({
       </CardContent>
       <ConfirmDialog
         open={confirmResetOpen}
-        title="Reset Ringkasan AI?"
-        description={`Cache ringkasan AI untuk periode ${periodLabel} (${period}) akan dihapus dan perlu di-generate ulang jika dibutuhkan.`}
+        title="Reset Ringkasan?"
+        description={`Ringkasan untuk periode ${periodLabel} akan dihapus dan dapat dibuat ulang kapan saja.`}
         confirmLabel="Ya, Reset Ringkasan"
         variant="danger"
         loading={isResetting}

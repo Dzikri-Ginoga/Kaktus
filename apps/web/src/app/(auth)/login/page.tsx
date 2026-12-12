@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { Loader2 } from "lucide-react";
 import { BackButton } from "@/components/shared/BackButton";
+import { PasswordInput } from "@/components/shared/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { getAuthenticatedRole } from "@/features/auth/actions/auth-actions";
@@ -86,9 +87,8 @@ export default function LoginPage() {
 
         <div className="space-y-1.5">
           <Label htmlFor="password">Kata Sandi *</Label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}

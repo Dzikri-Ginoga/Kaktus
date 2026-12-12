@@ -7,6 +7,7 @@ import {
   getBookedSlotsForDate,
 } from "@/features/booking/queries/booking-queries";
 import { BookingWizard } from "@/features/booking/components/BookingWizard";
+import { getHoldDurationMinutes } from "@/lib/system-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -27,10 +28,12 @@ export default async function ReservasiPage() {
     { rooms, addons, roomConfigurations },
     initialBookedSlots,
     initialMonthBookedDates,
+    holdDurationMinutes,
   ] = await Promise.all([
     getBookableRoomsAndAddons(),
     getBookedSlotsForDate(todayStr),
     getBookedDateCountsForMonth(todayStr.slice(0, 7)),
+    getHoldDurationMinutes(),
   ]);
 
   return (
@@ -46,6 +49,7 @@ export default async function ReservasiPage() {
         initialDate={todayStr}
         initialBookedSlots={initialBookedSlots}
         initialMonthBookedDates={initialMonthBookedDates}
+        holdDurationMinutes={holdDurationMinutes}
         currentUser={session?.user ?? null}
       />
     </div>

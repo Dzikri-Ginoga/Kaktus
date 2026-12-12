@@ -4,6 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { getPhoneLookupCandidates } from "@/lib/phone";
 import { Role } from "@prisma/client";
 
 declare module "next-auth" {
@@ -72,7 +73,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
                     },
                   },
                 ]
-              : [{ phone: identifier }],
+              : [{ phone: { in: getPhoneLookupCandidates(identifier) } }],
             isActive: true,
           },
         });
@@ -102,6 +103,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.id = user.id;
         token.role = user.role;
         token.phone = user.phone;
+      }
+      if (token.id) {
+        const dbUser = await db.user.findUnique({
+          where: { id: token.id as string },
+          select: { isActive: true, role: true },
+        });
+        if (!dbUser || !dbUser.isActive) {
+          return null;
+        }
+        token.role = dbUser.role;
       }
       return token;
     },

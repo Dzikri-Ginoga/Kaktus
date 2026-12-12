@@ -40,13 +40,13 @@ export default async function CustomerHomePage() {
   );
 
   return (
-    <div className="kaktus-botanical relative isolate min-h-screen bg-kaktus-bg">
+    <div className="relative isolate min-h-screen">
       <AppHeader
         rightLabel={session?.user?.name ?? "Login / Register"}
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
-      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-6 pb-8 pt-5 md:max-w-[760px] md:space-y-5 md:px-6 md:pb-8 md:pt-4 xl:max-w-[1200px] xl:px-8">
+      <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 pb-8 pt-5 md:max-w-[760px] md:space-y-5 md:px-6 md:pb-8 md:pt-4 xl:max-w-[1200px] xl:px-8">
         <section className="flex flex-col gap-4 md:gap-4 xl:grid xl:grid-cols-2 xl:items-stretch xl:gap-8">
           <div className="flex flex-col gap-3 md:gap-2.5">
             <h1 className="font-serif text-[28px] font-semibold leading-[1.15] text-kaktus-text md:text-[32px] xl:text-[38px]">
@@ -88,13 +88,6 @@ export default async function CustomerHomePage() {
                 <CalendarDays className="h-4 w-4" />
                 Reservasi Ruangan
               </Button>
-            </Link>
-            <Link
-              href="/reservasi"
-              className="inline-flex items-center justify-center gap-1 text-xs font-semibold text-kaktus-green hover:underline"
-            >
-              Lihat semua fasilitas dan keunggulan{" "}
-              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
 
@@ -174,16 +167,8 @@ export default async function CustomerHomePage() {
                 </Link>
               </div>
               <p className="text-xs text-kaktus-green">
-                Hanya untuk dilihat · pemesanan di kasir
+                Pemesanan langsung di kasir
               </p>
-              <div className="flex h-[140px] items-end rounded-[16px] border border-kaktus-border bg-gradient-to-tr from-[#1a1814] via-[#1c231c] to-[#121212] p-4 md:h-[160px]">
-                <div>
-                  <p className="text-[11px] text-kaktus-muted">Signature Bar</p>
-                  <p className="font-serif text-lg font-semibold text-kaktus-text">
-                    Crafted Matcha &amp; Espresso
-                  </p>
-                </div>
-              </div>
               <div className="space-y-2 pt-1">
                 {menuItems.map((item) => (
                   <Link
@@ -223,22 +208,26 @@ export default async function CustomerHomePage() {
                 <div className="space-y-3 text-xs text-kaktus-muted md:text-sm">
                   <p className="flex items-start gap-2">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-green" />
-                    Jl. Sriwedari, Blora
+                    Jl. Gondang Raya No.4-5, RT.08/RW.63, Kentungan,
+                    Condongcatur, Kec. Depok, Kabupaten Sleman, Daerah Istimewa
+                    Yogyakarta 55283
                   </p>
                   <p className="flex items-start gap-2">
                     <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-green" />
                     <span>
-                      Senin–Jumat 07.00–20.00
+                      Kafe buka setiap hari 08.00–23.00 WIB
                       <br />
-                      Sabtu–Minggu 08.00–21.00
+                      Reservasi ruangan 08.00–21.00 WIB
                     </span>
                   </p>
-                  <Link
-                    href="/reservasi"
+                  <a
+                    href="https://maps.google.com/?q=Jl.+Gondang+Raya+No.4-5,+Kentungan,+Condongcatur,+Depok,+Sleman,+Yogyakarta+55283"
+                    target="_blank"
+                    rel="noreferrer"
                     className="inline-flex items-center gap-2 font-semibold text-kaktus-green hover:underline"
                   >
-                    <MapPinned className="h-4 w-4" /> Lihat fasilitas
-                  </Link>
+                    <MapPinned className="h-4 w-4" /> Buka di Google Maps
+                  </a>
                 </div>
               </div>
               <div className="relative min-h-[140px] overflow-hidden rounded-xl border border-kaktus-border bg-kaktus-surface-alt sm:min-h-full">
@@ -314,7 +303,7 @@ export default async function CustomerHomePage() {
             </p>
           )}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { PaymentStatus } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getEffectiveBookingStatus } from "@/features/booking/services/hold-expiry";
 
@@ -76,12 +77,20 @@ export async function getHomeData() {
   return { rooms, roomConfigurations, menuItems, reviews };
 }
 
-export async function getMenuCatalog() {
-  const [menuItems, reviews] = await Promise.all([
-    db.menuItem.findMany({
+const getCachedMenuItems = unstable_cache(
+  async () => {
+    return db.menuItem.findMany({
       where: { isAvailable: true },
       orderBy: [{ category: "asc" }, { name: "asc" }],
-    }),
+    });
+  },
+  ["menu-catalog-items"],
+  { tags: ["catalog-master"], revalidate: 120 },
+);
+
+export async function getMenuCatalog() {
+  const [menuItems, reviews] = await Promise.all([
+    getCachedMenuItems(),
     db.review.findMany({
       where: { isPublished: true },
       take: 20,
@@ -116,17 +125,29 @@ export async function getMenuItemById(id: string) {
   return { item, reviews };
 }
 
-export async function getCustomerBookings(userId: string) {
+export async function getCustomerBookings(userId: string, limit = 50) {
   const bookings = await db.booking.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
+    take: limit,
     include: {
       rooms: { include: { room: true } },
       payments: { orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
-  return bookings.map((booking) => ({
-    ...booking,
-    status: getEffectiveBookingStatus(booking.status, booking.holdExpiresAt),
-  }));
+  const now = new Date();
+  return bookings.map((booking) => {
+    const hasPaid =
+      booking.paidTotal > 0 ||
+      booking.payments.some((payment) => payment.status === PaymentStatus.PAID);
+    return {
+      ...booking,
+      status: getEffectiveBookingStatus(
+        booking.status,
+        booking.holdExpiresAt,
+        now,
+        hasPaid,
+      ),
+    };
+  });
 }

@@ -1,5 +1,10 @@
+import React from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
 import { PaginationNav } from "@/components/shared/PaginationNav";
@@ -46,6 +51,9 @@ type RecordPageProps = {
   analyticsTab?: AnalyticsTab;
   analyticsMonth?: string;
   monitoringMonth?: string;
+  monitoringStatus?: string;
+  memberQuery?: string;
+  reviewFilter?: "all" | "published" | "hidden";
 };
 
 export async function AdminRecordsPage({
@@ -55,76 +63,77 @@ export async function AdminRecordsPage({
   analyticsTab = "booking",
   analyticsMonth,
   monitoringMonth,
+  monitoringStatus,
+  memberQuery,
+  reviewFilter = "all",
 }: RecordPageProps) {
-  if (section === "denah" || section === "ruangan") {
-    const roomView = section === "denah";
-    const [{ rooms, addons, roomConfigurations }, mapRooms] = await Promise.all(
-      [
-        getAdminResources(),
-        roomView ? getAdminRoomData() : Promise.resolve([]),
-      ],
-    );
-    if (roomView)
-      return (
-        <div className="space-y-6">
-          <PageHeading
-            title="Denah ruangan"
-            subtitle="Status reservasi aktif per ruangan"
-          />
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {mapRooms.map((room) => (
-              <Card key={room.id} className="overflow-hidden">
-                {room.imageUrl && (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
+  if (section === "denah") {
+    const mapRooms = await getAdminRoomData();
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Denah ruangan"
+          subtitle="Status reservasi aktif per ruangan"
+        />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {mapRooms.map((room) => (
+            <Card key={room.id} className="overflow-hidden">
+              {room.imageUrl && (
+                <div className="relative h-36 w-full border-b border-kaktus-border">
+                  <Image
                     src={encodeURI(room.imageUrl)}
                     alt={room.name}
-                    loading="lazy"
-                    className="h-36 w-full object-cover border-b border-kaktus-border"
+                    fill
+                    sizes="(max-width: 767px) 100vw, (max-width: 1279px) 50vw, 33vw"
+                    unoptimized={!room.imageUrl.startsWith("/")}
+                    className="object-cover"
                   />
-                )}
-                <CardHeader className="flex-row justify-between">
-                  <div>
-                    <CardTitle>{room.name}</CardTitle>
-                    <p className="text-xs text-kaktus-muted">
-                      {room.areaFloor} · {room.capacity} orang
-                    </p>
-                  </div>
-                  <span
-                    className={`rounded-lg px-2 py-1 text-[11px] ${room.bookingRooms.length ? "bg-kaktus-amber-dark text-kaktus-amber" : "bg-kaktus-green-dark text-kaktus-green"}`}
-                  >
-                    {room.bookingRooms.length ? "TERISI" : "TERSEDIA"}
-                  </span>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm">
-                    {formatRupiah(room.hourlyRate)} / jam
+                </div>
+              )}
+              <CardHeader className="flex-row justify-between">
+                <div>
+                  <CardTitle>{room.name}</CardTitle>
+                  <p className="text-xs text-kaktus-muted">
+                    {room.areaFloor} · {room.capacity} orang
                   </p>
-                  <div className="mt-3 space-y-2">
-                    {room.bookingRooms.map((slot) => (
-                      <div
-                        key={slot.id}
-                        className="flex justify-between rounded-lg bg-kaktus-surface-alt p-3 text-xs"
-                      >
-                        <span>
-                          {slot.booking.guestName} ·{" "}
-                          {formatJakartaTime(slot.startsAt)}
-                        </span>
-                        <StatusBadge status={slot.booking.status} />
-                      </div>
-                    ))}
-                    {!room.bookingRooms.length && (
-                      <p className="text-xs text-kaktus-muted">
-                        Tidak ada booking berjalan.
-                      </p>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                </div>
+                <span
+                  className={`rounded-lg px-2 py-1 text-[11px] ${room.bookingRooms.length ? "bg-kaktus-amber-dark text-kaktus-amber" : "bg-kaktus-green-dark text-kaktus-green"}`}
+                >
+                  {room.bookingRooms.length ? "TERISI" : "TERSEDIA"}
+                </span>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm">{formatRupiah(room.hourlyRate)} / jam</p>
+                <div className="mt-3 space-y-2">
+                  {room.bookingRooms.map((slot) => (
+                    <div
+                      key={slot.id}
+                      className="flex justify-between rounded-lg bg-kaktus-surface-alt p-3 text-xs"
+                    >
+                      <span>
+                        {slot.booking.guestName} ·{" "}
+                        {formatJakartaTime(slot.startsAt)}
+                      </span>
+                      <StatusBadge status={slot.booking.status} />
+                    </div>
+                  ))}
+                  {!room.bookingRooms.length && (
+                    <p className="text-xs text-kaktus-muted">
+                      Tidak ada booking berjalan.
+                    </p>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
-      );
+      </div>
+    );
+  }
+
+  if (section === "ruangan") {
+    const { rooms, addons, roomConfigurations } = await getAdminResources();
     return (
       <div className="space-y-6">
         <PageHeading
@@ -174,15 +183,50 @@ export async function AdminRecordsPage({
   }
 
   if (section === "member") {
-    const membersResult = await getAdminMembers(page);
+    const membersResult = await getAdminMembers(page, undefined, memberQuery);
     const members = membersResult.items;
     return (
       <div className="space-y-6">
-        <PageHeading
-          title="Member"
-          subtitle="Ringkasan akun, poin, dan riwayat reservasi."
-        />
-        <DataTable headers={["Nama", "Kontak", "Poin", "Booking", "Status"]}>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <PageHeading
+            title="Member"
+            subtitle="Ringkasan akun, poin, dan riwayat reservasi."
+          />
+          <form
+            action="/admin/member"
+            method="GET"
+            className="flex w-full max-w-sm items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-kaktus-muted" />
+              <Input
+                name="q"
+                defaultValue={memberQuery ?? ""}
+                placeholder="Cari nama atau nomor HP..."
+                className="h-10 pl-9 text-xs"
+              />
+            </div>
+            <Button type="submit" size="sm">
+              Cari
+            </Button>
+            {memberQuery && (
+              <Link
+                href="/admin/member"
+                className="text-xs text-kaktus-muted hover:text-kaktus-text"
+              >
+                Reset
+              </Link>
+            )}
+          </form>
+        </div>
+        <DataTable
+          headers={["Nama", "Kontak", "Poin", "Booking", "Status"]}
+          emptyMessage={
+            memberQuery
+              ? `Tidak ada member yang cocok dengan "${memberQuery}".`
+              : "Belum ada data member."
+          }
+        >
           {members.map((m) => (
             <tr key={m.id}>
               <td className="py-3">{m.name}</td>
@@ -207,7 +251,11 @@ export async function AdminRecordsPage({
           page={membersResult.page}
           totalPages={membersResult.totalPages}
           totalItems={membersResult.totalCount}
-          makeHref={(p) => `/admin/member?page=${p}`}
+          makeHref={(p) =>
+            memberQuery
+              ? `/admin/member?page=${p}&q=${encodeURIComponent(memberQuery)}`
+              : `/admin/member?page=${p}`
+          }
         />
       </div>
     );
@@ -223,7 +271,7 @@ export async function AdminRecordsPage({
       <div className="space-y-6">
         <PageHeading
           title="Manajemen Worker"
-          subtitle="Kelola akun worker (CRUD) serta pengaturan fitur portal worker."
+          subtitle="Kelola akun staf dan pengaturan fitur portal worker."
         />
         <WorkerManagementPanel
           initialWorkers={workers.map((w) => ({
@@ -314,30 +362,34 @@ export async function AdminRecordsPage({
           totalItems={shiftsResult.totalCount}
           makeHref={(p) => `/admin/jadwal?page=${p}`}
         />
-        <Card>
-          <CardHeader>
-            <CardTitle>Akun worker</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 md:grid-cols-3">
-            {workers.map((w) => (
-              <div
-                key={w.id}
-                className="rounded-xl border border-kaktus-border p-3"
-              >
-                <p className="font-medium">{w.name}</p>
-                <p className="text-xs text-kaktus-muted">
-                  {w.phone} · {w.isActive ? "Aktif" : "Nonaktif"}
-                </p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
       </div>
     );
   }
 
   if (section === "monitoring") {
-    const reports = await getAdminMonitoringReports(monitoringMonth);
+    const reports = await getAdminMonitoringReports(
+      monitoringMonth,
+      monitoringStatus,
+    );
+    const monitoringFilters = [
+      { value: undefined, label: "Semua" },
+      { value: "UNVERIFIED", label: "Belum Diverifikasi" },
+      { value: "VERIFIED", label: "Terverifikasi" },
+      { value: "VALID", label: "Valid" },
+      { value: "DI_LUAR_JAM", label: "Di Luar Jam" },
+      { value: "BUKAN_PETUGAS", label: "Bukan Petugas" },
+      { value: "TANPA_JADWAL", label: "Tanpa Jadwal" },
+      { value: "MERAGUKAN", label: "Meragukan" },
+    ] as const;
+
+    const buildMonitoringHref = (statusValue?: string) => {
+      const qs = new URLSearchParams();
+      if (monitoringMonth) qs.set("month", monitoringMonth);
+      if (statusValue) qs.set("status", statusValue);
+      const query = qs.toString();
+      return query ? `/admin/monitoring?${query}` : "/admin/monitoring";
+    };
+
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
@@ -345,7 +397,28 @@ export async function AdminRecordsPage({
             title="Laporan monitoring"
             subtitle={`Verifikasi checklist fasilitas dan kebersihan worker · ${reports.length} laporan${monitoringMonth ? ` pada ${monitoringMonth}` : " terbaru"}.`}
           />
-          <MonitoringMonthPicker month={monitoringMonth} />
+          <MonitoringMonthPicker
+            month={monitoringMonth}
+            status={monitoringStatus}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {monitoringFilters.map((f) => {
+            const active = (monitoringStatus ?? undefined) === f.value;
+            return (
+              <Link
+                key={f.label}
+                href={buildMonitoringHref(f.value)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? "bg-kaktus-green-solid text-kaktus-green-ink font-semibold"
+                    : "border border-kaktus-border bg-kaktus-surface text-kaktus-muted hover:text-kaktus-text"
+                }`}
+              >
+                {f.label}
+              </Link>
+            );
+          })}
         </div>
         <DataTable
           headers={[
@@ -357,6 +430,7 @@ export async function AdminRecordsPage({
             "Bukti",
             "Aksi",
           ]}
+          emptyMessage="Belum ada laporan monitoring untuk filter ini."
         >
           {reports.map((r) => (
             <tr key={r.id}>
@@ -372,24 +446,25 @@ export async function AdminRecordsPage({
                   {r.room?.name ?? "—"}
                 </span>
               </td>
-              <td className="py-3 text-xs">
-                Bersih: {r.cleanlinessStatus}
-                <br />
-                Furnitur: {r.furnitureStatus}
-                <br />
-                Stopkontak: {r.outletsStatus}
+              <td className="py-3 text-xs space-y-0.5">
+                <p>Bersih: {r.cleanlinessStatus}</p>
+                <p>Furnitur: {r.furnitureStatus}</p>
+                <p>Stopkontak: {r.outletsStatus}</p>
+                <p>AC: {r.acStatus}</p>
+                <p>Tanaman: {r.plantsStatus}</p>
+                {r.notes && (
+                  <p className="mt-1 max-w-[220px] text-[11px] italic text-kaktus-muted">
+                    Catatan: {r.notes}
+                  </p>
+                )}
               </td>
               <td className="py-3 text-xs">
                 {r.aiStatus ? (
                   <>
                     {r.aiStatus}
                     <br />
-                    Messy: {((r.aiProbMessy ?? 0) * 100).toFixed(1)}%
-                    {r.aiModelName && (
-                      <span className="block text-kaktus-muted">
-                        {r.aiModelName}
-                      </span>
-                    )}
+                    Skor kurang rapi:{" "}
+                    {((r.aiProbMessy ?? 0) * 100).toFixed(1).replace(".", ",")}%
                   </>
                 ) : (
                   <span className="text-kaktus-muted">Belum tersedia</span>
@@ -464,13 +539,13 @@ export async function AdminRecordsPage({
     );
   }
 
-  if (section === "transaksi" || section === "kasir") {
+  if (section === "transaksi") {
     const paymentsResult = await getAdminTransactions(page);
     const payments = paymentsResult.items;
     return (
       <div className="space-y-6">
         <PageHeading
-          title={section === "kasir" ? "Kasir POS" : "Transaksi"}
+          title="Transaksi"
           subtitle="Daftar pembayaran & entri pembalik reservasi."
         />
         <DataTable
@@ -538,33 +613,75 @@ export async function AdminRecordsPage({
   }
 
   if (section === "ulasan") {
-    const reviews = await getAdminReviews();
+    const reviews = await getAdminReviews(reviewFilter);
+    const reviewTabs = [
+      { value: "all", label: "Semua", href: "/admin/ulasan" },
+      {
+        value: "published",
+        label: "Dipublikasi",
+        href: "/admin/ulasan?filter=published",
+      },
+      {
+        value: "hidden",
+        label: "Disembunyikan",
+        href: "/admin/ulasan?filter=hidden",
+      },
+    ] as const;
+
     return (
       <div className="space-y-6">
-        <PageHeading
-          title="Moderasi ulasan"
-          subtitle="Tinjau dan publikasikan ulasan pelanggan."
-        />
-        <div className="grid gap-3">
-          {reviews.map((r) => (
-            <Card key={r.id}>
-              <CardContent className="flex flex-wrap items-start justify-between gap-4 p-5">
-                <div>
-                  <p className="font-semibold">
-                    {r.reviewerName ?? r.user?.name ?? "Tamu"} ·{" "}
-                    {"★".repeat(r.rating)}
-                  </p>
-                  <p className="mt-1 text-xs text-kaktus-muted">
-                    {r.menuName ?? "Reservasi"} ·{" "}
-                    {formatJakartaDate(r.createdAt)}
-                  </p>
-                  <p className="mt-3 text-sm">{r.comment}</p>
-                </div>
-                <ReviewModerationAction id={r.id} published={r.isPublished} />
-              </CardContent>
-            </Card>
-          ))}
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <PageHeading
+            title="Moderasi ulasan"
+            subtitle="Tinjau, publikasikan, atau hapus ulasan spam."
+          />
+          <div className="flex items-center gap-1.5">
+            {reviewTabs.map((tab) => {
+              const active = reviewFilter === tab.value;
+              return (
+                <Link
+                  key={tab.value}
+                  href={tab.href}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    active
+                      ? "bg-kaktus-green-solid text-kaktus-green-ink font-semibold"
+                      : "border border-kaktus-border bg-kaktus-surface text-kaktus-muted hover:text-kaktus-text"
+                  }`}
+                >
+                  {tab.label}
+                </Link>
+              );
+            })}
+          </div>
         </div>
+        {reviews.length === 0 ? (
+          <Card>
+            <CardContent className="p-8 text-center text-sm text-kaktus-muted">
+              Belum ada ulasan pada kategori ini.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-3">
+            {reviews.map((r) => (
+              <Card key={r.id}>
+                <CardContent className="flex flex-wrap items-start justify-between gap-4 p-5">
+                  <div>
+                    <p className="font-semibold">
+                      {r.reviewerName ?? r.user?.name ?? "Tamu"} ·{" "}
+                      {"★".repeat(r.rating)}
+                    </p>
+                    <p className="mt-1 text-xs text-kaktus-muted">
+                      {r.menuName ?? "Reservasi"} ·{" "}
+                      {formatJakartaDate(r.createdAt)}
+                    </p>
+                    <p className="mt-3 text-sm">{r.comment}</p>
+                  </div>
+                  <ReviewModerationAction id={r.id} published={r.isPublished} />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -597,7 +714,7 @@ export async function AdminRecordsPage({
       <div className="space-y-6">
         <PageHeading
           title="Analytics"
-          subtitle={`Ringkasan periode ${a.periodLabel} (${a.period}) serta pola reservasi dan transaksi kasir Kaktus.`}
+          subtitle={`Ringkasan periode ${a.periodLabel} serta pola reservasi dan transaksi kasir Kaktus.`}
         />
         <AnalyticsSummaryCard
           key={a.period}
@@ -609,7 +726,7 @@ export async function AdminRecordsPage({
           summary={a.summary}
           summaryUpdatedAtLabel={
             a.summaryUpdatedAt
-              ? `${formatJakartaDate(a.summaryUpdatedAt)}, ${formatJakartaTime(a.summaryUpdatedAt)} WIB`
+              ? `${formatJakartaDate(a.summaryUpdatedAt)}, ${formatJakartaTime(a.summaryUpdatedAt)}`
               : null
           }
         />
@@ -673,35 +790,63 @@ export async function AdminRecordsPage({
         )}
         {analyticsTab === "worker" && <WorkerPerformancePlaceholder />}
 
-        <DataTable headers={["Tanggal masuk", "Status", "Nilai booking"]}>
-          {a.recentBookings.map((b, i) => (
-            <tr key={`${b.createdAt.toISOString()}-${i}`}>
-              <td className="py-3">{formatJakartaDate(b.createdAt)}</td>
-              <td className="py-3">
-                <StatusBadge status={b.status} />
-              </td>
-              <td className="py-3">{formatRupiah(b.total)}</td>
-            </tr>
-          ))}
-        </DataTable>
+        {analyticsTab === "booking" && (
+          <DataTable
+            headers={[
+              "Kode Booking",
+              "Tamu",
+              "Tanggal masuk",
+              "Status",
+              "Nilai booking",
+            ]}
+            emptyMessage="Belum ada reservasi pada periode ini."
+          >
+            {a.recentBookings.map((b) => (
+              <tr key={b.id}>
+                <td className="py-3 font-mono text-xs font-semibold">
+                  <Link
+                    href={`/admin/reservasi/${b.id}`}
+                    className="text-kaktus-green hover:underline"
+                  >
+                    {b.code}
+                  </Link>
+                </td>
+                <td className="py-3">{b.guestName}</td>
+                <td className="py-3">{formatJakartaDate(b.createdAt)}</td>
+                <td className="py-3">
+                  <StatusBadge status={b.status} />
+                </td>
+                <td className="py-3">{formatRupiah(b.total)}</td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
       </div>
     );
   }
 
   if (section === "pengaturan") {
     const settings = await getAdminSettings();
+    const SETTING_LABELS: Record<string, string> = {
+      hold_duration_minutes: "Durasi Penahanan Slot (Menit)",
+      admin_whatsapp_number: "Nomor WhatsApp Admin",
+      points_multiplier_idr: "Kelipatan Rupiah per 1 Poin",
+      auto_cancel_expired_holds: "Lepas Otomatis Slot Kedaluwarsa",
+    };
     return (
       <div className="space-y-6">
         <PageHeading
           title="Pengaturan operasional"
-          subtitle="Nilai disimpan pada konfigurasi sistem."
+          subtitle="Atur durasi penahanan slot, kontak WhatsApp admin, dan aturan poin member."
         />
         <div className="grid gap-3">
           {settings.map((s) => (
             <Card key={s.key}>
               <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4">
                 <div>
-                  <p className="font-mono text-xs text-kaktus-green">{s.key}</p>
+                  <p className="text-sm font-semibold text-kaktus-text">
+                    {SETTING_LABELS[s.key] ?? s.key}
+                  </p>
                   <p className="mt-1 text-xs text-kaktus-muted">
                     {s.description}
                   </p>
@@ -721,10 +866,7 @@ export async function AdminRecordsPage({
 function PageHeading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <header>
-      <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-        Kaktus Operations
-      </p>
-      <h1 className="mt-2 font-serif text-3xl font-semibold">{title}</h1>
+      <h1 className="font-serif text-3xl font-semibold">{title}</h1>
       <p className="mt-1 text-sm text-kaktus-muted">{subtitle}</p>
     </header>
   );
@@ -742,10 +884,13 @@ function Metric({ label, value }: { label: string; value: string | number }) {
 function DataTable({
   headers,
   children,
+  emptyMessage = "Belum ada data untuk ditampilkan.",
 }: {
   headers: string[];
   children: React.ReactNode;
+  emptyMessage?: string;
 }) {
+  const isEmpty = React.Children.count(children) === 0;
   return (
     <Card>
       <CardContent className="overflow-x-auto p-5">
@@ -759,7 +904,20 @@ function DataTable({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-kaktus-border">{children}</tbody>
+          <tbody className="divide-y divide-kaktus-border">
+            {isEmpty ? (
+              <tr>
+                <td
+                  colSpan={headers.length}
+                  className="py-8 text-center text-xs text-kaktus-muted"
+                >
+                  {emptyMessage}
+                </td>
+              </tr>
+            ) : (
+              children
+            )}
+          </tbody>
         </table>
       </CardContent>
     </Card>

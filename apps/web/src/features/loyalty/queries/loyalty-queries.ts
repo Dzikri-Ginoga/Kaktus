@@ -28,7 +28,11 @@ export async function getMemberLoyaltyProfile(userId: string) {
       orderBy: { pointCost: "asc" },
     }),
     db.voucherRedemption.findMany({
-      where: { userId, status: RedemptionStatus.ACTIVE },
+      where: {
+        userId,
+        status: RedemptionStatus.ACTIVE,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       include: { tier: true },
       orderBy: { createdAt: "desc" },
     }),

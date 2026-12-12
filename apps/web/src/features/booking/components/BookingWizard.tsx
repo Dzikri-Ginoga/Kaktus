@@ -1,9 +1,17 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Check, ImageOff, Loader2, Search } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ImageOff,
+  Loader2,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { BookingCalendar } from "@/features/booking/components/BookingCalendar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,6 +23,10 @@ import {
   getRoomCombinationLabel,
   validateRoomCombination,
 } from "@/lib/room-rules";
+import {
+  getAvailableStartHours,
+  RESERVATION_CLOSE_HOUR,
+} from "@/lib/booking-hours";
 import { formatRupiah } from "@/lib/money";
 import {
   createBookingAction,
@@ -59,6 +71,7 @@ interface BookingWizardProps {
   initialDate: string;
   initialBookedSlots: BookedSlotItem[];
   initialMonthBookedDates?: Record<string, number>;
+  holdDurationMinutes?: number;
   currentUser?: {
     name?: string | null;
     phone?: string | null;
@@ -67,7 +80,6 @@ interface BookingWizardProps {
 }
 
 const DURATIONS = [1, 2, 3, 4];
-const START_HOURS = [9, 11, 14, 16, 19];
 
 function formatLongDate(dateStr: string): string {
   const d = new Date(`${dateStr}T12:00:00+07:00`);
@@ -99,6 +111,7 @@ export function BookingWizard({
   initialDate,
   initialBookedSlots,
   initialMonthBookedDates = {},
+  holdDurationMinutes = 45,
   currentUser,
 }: BookingWizardProps) {
   const router = useRouter();
@@ -121,11 +134,20 @@ export function BookingWizard({
   const [bookedSlots, setBookedSlots] =
     useState<BookedSlotItem[]>(initialBookedSlots);
   const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+  const [slotFetchError, setSlotFetchError] = useState<string | null>(null);
+  const [slotRefreshNonce, setSlotRefreshNonce] = useState(0);
+  const hasUserChangedDateRef = useRef(false);
+
+  const availableStartHours = useMemo(
+    () => getAvailableStartHours(durationHours),
+    [durationHours],
+  );
 
   // Step 2 state
   const [guestName, setGuestName] = useState(currentUser?.name ?? "");
   const [guestPhone, setGuestPhone] = useState(currentUser?.phone ?? "");
   const [guestEmail, setGuestEmail] = useState(currentUser?.email ?? "");
+  const [guestCount, setGuestCount] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState<{
@@ -168,24 +190,40 @@ export function BookingWizard({
     };
   }, [visibleMonth, monthBookedCache]);
 
-  // Fetch booked slots when date changes
+  // Fetch booked slots when date changes or user retries (StrictMode-safe)
   useEffect(() => {
-    if (selectedDate === initialDate) {
-      setBookedSlots(initialBookedSlots);
+    if (!hasUserChangedDateRef.current && slotRefreshNonce === 0) {
       return;
     }
 
     let cancelled = false;
+    setBookedSlots([]);
     setIsLoadingSlots(true);
+    setSlotFetchError(null);
     fetch(`/api/bookings/availability?date=${encodeURIComponent(selectedDate)}`)
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error("Gagal memuat jadwal");
+        return res.json();
+      })
       .then((data) => {
-        if (!cancelled && Array.isArray(data.slots)) {
-          setBookedSlots(data.slots);
+        if (!cancelled) {
+          if (Array.isArray(data.slots)) {
+            setBookedSlots(data.slots);
+          } else {
+            setBookedSlots([]);
+            setSlotFetchError(
+              "Data ketersediaan ruangan tidak valid. Silakan muat ulang.",
+            );
+          }
         }
       })
       .catch(() => {
-        // Fallback diam-diam jika gagal fetch
+        if (!cancelled) {
+          setBookedSlots([]);
+          setSlotFetchError(
+            "Gagal memuat ketersediaan ruangan. Periksa koneksi Anda lalu coba lagi.",
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingSlots(false);
@@ -194,7 +232,7 @@ export function BookingWizard({
     return () => {
       cancelled = true;
     };
-  }, [selectedDate, initialDate, initialBookedSlots]);
+  }, [selectedDate, slotRefreshNonce]);
 
   const slotStartMs = useMemo(() => {
     const h = String(startHour).padStart(2, "0");
@@ -237,7 +275,7 @@ export function BookingWizard({
     if (selectedRoomIds.length === 0 || bookedSlots.length === 0) return busy;
     const selectedSet = new Set(selectedRoomIds);
 
-    for (const hour of START_HOURS) {
+    for (const hour of availableStartHours) {
       const h = String(hour).padStart(2, "0");
       const hStart = new Date(`${selectedDate}T${h}:00:00+07:00`).getTime();
       const hEnd = hStart + durationHours * 60 * 60 * 1000;
@@ -252,7 +290,13 @@ export function BookingWizard({
       }
     }
     return busy;
-  }, [bookedSlots, selectedRoomIds, selectedDate, durationHours]);
+  }, [
+    bookedSlots,
+    selectedRoomIds,
+    selectedDate,
+    durationHours,
+    availableStartHours,
+  ]);
 
   // Otomatis hapus pilihan ruangan jika ternyata bentrok saat ganti jam/tanggal
   useEffect(() => {
@@ -404,6 +448,18 @@ export function BookingWizard({
 
   const handleGoToStep2 = () => {
     setErrorMessage(null);
+    if (isLoadingSlots) {
+      setErrorMessage(
+        "Sedang memuat ketersediaan ruangan. Mohon tunggu sebentar.",
+      );
+      return;
+    }
+    if (slotFetchError) {
+      setErrorMessage(
+        "Muat ulang ketersediaan ruangan terlebih dahulu sebelum melanjutkan.",
+      );
+      return;
+    }
     if (selectedRoomIds.length === 0) {
       setErrorMessage("Pilih minimal 1 ruangan yang tersedia.");
       return;
@@ -414,6 +470,12 @@ export function BookingWizard({
       );
       return;
     }
+    if (guestCount.trim()) {
+      const n = Number(guestCount);
+      if (Number.isInteger(n) && totalCapacity > 0 && n > totalCapacity) {
+        setGuestCount(String(totalCapacity));
+      }
+    }
     setStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -423,11 +485,26 @@ export function BookingWizard({
     setErrorMessage(null);
     setIsSubmitting(true);
 
+    const parsedGuestCount = guestCount.trim() ? Number(guestCount) : undefined;
+    if (
+      parsedGuestCount !== undefined &&
+      (!Number.isInteger(parsedGuestCount) ||
+        parsedGuestCount < 1 ||
+        parsedGuestCount > totalCapacity)
+    ) {
+      setErrorMessage(
+        `Jumlah tamu harus antara 1 hingga ${totalCapacity} orang sesuai kapasitas ruangan.`,
+      );
+      setIsSubmitting(false);
+      return;
+    }
+
     const res = await createBookingAction({
       date: selectedDate,
       startHour,
       durationHours,
       roomIds: selectedRoomIds,
+      guestCount: parsedGuestCount,
       addons: selectedAddonIds.map((id) => ({ addonId: id, quantity: 1 })),
       guestName,
       guestPhone,
@@ -471,7 +548,7 @@ export function BookingWizard({
             02 Data tamu
           </span>
           <span className="text-kaktus-muted">·</span>
-          <span className="opacity-60">03 HOLD</span>
+          <span className="opacity-60">03 Konfirmasi</span>
         </p>
       </div>
 
@@ -501,7 +578,10 @@ export function BookingWizard({
                 minDate={initialDate}
                 bookedDates={monthBookedCache[visibleMonth] ?? {}}
                 isLoadingMonth={isLoadingMonth}
-                onSelectDate={setSelectedDate}
+                onSelectDate={(nextDate) => {
+                  hasUserChangedDateRef.current = true;
+                  setSelectedDate(nextDate);
+                }}
                 onChangeMonth={setVisibleMonth}
               />
 
@@ -513,7 +593,13 @@ export function BookingWizard({
                     <button
                       key={dur}
                       type="button"
-                      onClick={() => setDurationHours(dur)}
+                      onClick={() => {
+                        setDurationHours(dur);
+                        const maxStart = RESERVATION_CLOSE_HOUR - dur;
+                        if (startHour > maxStart) {
+                          setStartHour(maxStart);
+                        }
+                      }}
                       className={cn(
                         "h-10 rounded-[12px] text-xs font-semibold transition-colors",
                         durationHours === dur
@@ -529,9 +615,14 @@ export function BookingWizard({
 
               {/* Slot Waktu */}
               <div className="space-y-2">
-                <Label className="block">Slot waktu (WIB)</Label>
-                <div className="grid grid-cols-2 gap-2">
-                  {START_HOURS.map((hour) => {
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="block">Slot waktu (WIB)</Label>
+                  <span className="text-[11px] text-kaktus-muted">
+                    08.00–21.00 WIB
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {availableStartHours.map((hour) => {
                     const isSelected = startHour === hour;
                     const isBusy = conflictingStartHours.has(hour);
                     return (
@@ -626,6 +717,23 @@ export function BookingWizard({
                 )}
               </div>
 
+              {slotFetchError && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-kaktus-danger/35 bg-kaktus-danger-dark p-3 text-xs text-kaktus-danger">
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    {slotFetchError}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSlotRefreshNonce((n) => n + 1)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-kaktus-danger/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-kaktus-danger/10"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Coba lagi
+                  </button>
+                </div>
+              )}
+
               {roomConfigurations.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-medium text-kaktus-muted">
@@ -683,14 +791,15 @@ export function BookingWizard({
                             : "border-kaktus-border bg-kaktus-surface hover:bg-kaktus-surface-hover",
                       )}
                     >
-                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt flex items-center justify-center">
+                      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt flex items-center justify-center">
                         {thumb ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
+                          <Image
                             src={encodeURI(thumb)}
                             alt={room.name}
-                            loading="lazy"
-                            className="h-full w-full object-cover"
+                            fill
+                            sizes="56px"
+                            unoptimized={!thumb.startsWith("/")}
+                            className="object-cover"
                           />
                         ) : (
                           <ImageOff className="h-4 w-4 text-kaktus-muted/60" />
@@ -836,12 +945,16 @@ export function BookingWizard({
           <Card>
             <CardContent className="p-4 flex items-center gap-3">
               {activeGallery?.images[0] && (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={encodeURI(activeGallery.images[0])}
-                  alt={activeGallery.title}
-                  className="h-14 w-14 shrink-0 rounded-[12px] object-cover border border-kaktus-border"
-                />
+                <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[12px] border border-kaktus-border">
+                  <Image
+                    src={encodeURI(activeGallery.images[0])}
+                    alt={activeGallery.title}
+                    fill
+                    sizes="56px"
+                    unoptimized={!activeGallery.images[0].startsWith("/")}
+                    className="object-cover"
+                  />
+                </div>
               )}
               <div className="min-w-0 space-y-1">
                 <h3 className="font-serif text-base font-semibold text-kaktus-text">
@@ -892,6 +1005,21 @@ export function BookingWizard({
                 value={guestPhone}
                 onChange={(e) => setGuestPhone(e.target.value)}
                 placeholder="0812 3456 7890"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="guestCount">
+                Perkiraan jumlah tamu (maks. {totalCapacity} orang)
+              </Label>
+              <Input
+                id="guestCount"
+                type="number"
+                min={1}
+                max={totalCapacity}
+                value={guestCount}
+                onChange={(e) => setGuestCount(e.target.value)}
+                placeholder={`Contoh: ${Math.min(8, totalCapacity)}`}
               />
             </div>
 
@@ -995,7 +1123,7 @@ export function BookingWizard({
                   Menahan slot...
                 </>
               ) : (
-                "Tahan slot selama 45 menit"
+                `Tahan slot selama ${holdDurationMinutes} menit`
               )}
             </Button>
             <p className="text-center text-xs text-kaktus-muted">

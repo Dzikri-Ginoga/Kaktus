@@ -1,5 +1,12 @@
 import { AdminRecordsPage } from "@/features/admin/components/AdminRecordsPage";
 
-export default function AdminUlasanPage() {
-  return <AdminRecordsPage section="ulasan" />;
+export default async function AdminUlasanPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>;
+}) {
+  const { filter } = await searchParams;
+  const reviewFilter =
+    filter === "published" || filter === "hidden" ? filter : "all";
+  return <AdminRecordsPage section="ulasan" reviewFilter={reviewFilter} />;
 }

@@ -29,6 +29,8 @@ function fixture(status: "APPROVED" | "REJECTED") {
     store: {
       find: async (id: string) => ({
         id,
+        userId: "member-test",
+        tierId: null,
         status: "PENDING",
         predictedBehavior: JSON.stringify({ reason: "model reason", offer }),
       }),
@@ -60,24 +62,46 @@ test("rejects edit values outside server-side limits", async () => {
   assert.equal(f.updates.length, 0);
 });
 
-test("approval and rejection write review audit fields only, never issue voucher", async () => {
-  for (const status of ["APPROVED", "REJECTED"] as const) {
-    const f = fixture(status);
-    const result = await reviewVoucherRecommendation(
-      f.input,
-      "admin-test",
-      f.store,
-    );
-    assert.deepEqual(result, { success: true });
-    assert.equal(f.updates.length, 1);
-    const { data } = f.updates[0];
-    assert.equal(data.status, status);
-    assert.equal(data.reviewedById, "admin-test");
-    assert.ok(data.reviewedAt instanceof Date);
-    assert.equal("redemptionId" in data, false);
-    assert.equal("tierId" in data, false);
-    assert.equal("code" in data, false);
-  }
+test("approval issues voucher to member while rejection writes audit fields only", async () => {
+  const approvedFixture = fixture("APPROVED");
+  const approvedResult = await reviewVoucherRecommendation(
+    approvedFixture.input,
+    "admin-test",
+    approvedFixture.store,
+  );
+  assert.equal(approvedResult.success, true);
+  assert.ok(
+    "issuedVoucherCode" in approvedResult &&
+      typeof approvedResult.issuedVoucherCode === "string" &&
+      approvedResult.issuedVoucherCode.startsWith("KAI-"),
+  );
+  assert.equal(approvedFixture.updates.length, 1);
+  const approvedData = approvedFixture.updates[0].data;
+  assert.equal(approvedData.status, "APPROVED");
+  assert.equal(approvedData.reviewedById, "admin-test");
+  assert.ok(approvedData.reviewedAt instanceof Date);
+  const issuedVoucher = approvedData.issuedVoucher as Record<string, unknown>;
+  assert.ok(issuedVoucher);
+  assert.equal(issuedVoucher.userId, "member-test");
+  assert.equal(issuedVoucher.voucherTitle, "Voucher kopi");
+  assert.equal(issuedVoucher.discountAmount, 10000);
+  assert.equal(issuedVoucher.validityDays, 14);
+  assert.equal(issuedVoucher.code, approvedResult.issuedVoucherCode);
+  assert.ok(issuedVoucher.expiresAt instanceof Date);
+
+  const rejectedFixture = fixture("REJECTED");
+  const rejectedResult = await reviewVoucherRecommendation(
+    rejectedFixture.input,
+    "admin-test",
+    rejectedFixture.store,
+  );
+  assert.deepEqual(rejectedResult, { success: true });
+  assert.equal(rejectedFixture.updates.length, 1);
+  const rejectedData = rejectedFixture.updates[0].data;
+  assert.equal(rejectedData.status, "REJECTED");
+  assert.equal(rejectedData.reviewedById, "admin-test");
+  assert.ok(rejectedData.reviewedAt instanceof Date);
+  assert.equal("issuedVoucher" in rejectedData, false);
 });
 
 test("requires a documented reason when raising recommended discount", async () => {

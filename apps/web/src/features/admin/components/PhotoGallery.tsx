@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -37,13 +38,15 @@ export function PhotoGallery({
       </Button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80">
-          <div className="relative w-full max-w-2xl">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
+          <div className="relative h-[70vh] w-full max-w-2xl overflow-hidden rounded-lg bg-black">
+            <Image
               src={items[current].url}
-              alt={`Photo ${current + 1}`}
-              className="w-full rounded-lg"
+              alt={`Foto ${current + 1}`}
+              fill
+              sizes="(max-width: 767px) 95vw, 672px"
+              unoptimized={!items[current].url.startsWith("/")}
+              className="object-contain"
             />
             <span className="absolute bottom-3 left-3 text-xs text-white bg-black/50 px-2 py-1 rounded">
               {current + 1} / {items.length}
