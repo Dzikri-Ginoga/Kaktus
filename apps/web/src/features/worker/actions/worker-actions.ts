@@ -51,10 +51,28 @@ async function resolveRoomAccess(workerId: string, token: string) {
   return { room, shift: activeRoomShift ?? roomShift ?? null, status, now };
 }
 
-export async function validateRoomTokenAction(token: string) {
+async function isManualTokenAllowed() {
+  const setting = await db.systemSetting.findUnique({
+    where: { key: "worker_allow_manual_token" },
+    select: { value: true },
+  });
+  return setting?.value !== "false";
+}
+
+export async function validateRoomTokenAction(
+  token: string,
+  via: "qr" | "manual" = "qr",
+) {
   const session = await auth();
   if (!session?.user?.id || session.user.role !== Role.WORKER)
     return { success: false as const, error: "Akses worker diperlukan." };
+  if (via === "manual" && !(await isManualTokenAllowed())) {
+    return {
+      success: false as const,
+      error:
+        "Input kode ruangan manual sedang dinonaktifkan oleh admin. Gunakan Scan QR.",
+    };
+  }
   const parsed = z.string().trim().min(8).max(200).safeParse(token);
   if (!parsed.success)
     return {
@@ -74,6 +92,14 @@ export async function createMonitoringReportAction(formData: FormData) {
   const session = await auth();
   if (!session?.user?.id || session.user.role !== Role.WORKER)
     return { success: false as const, error: "Akses worker diperlukan." };
+  const isManualSubmission = formData.get("via") !== "qr";
+  if (isManualSubmission && !(await isManualTokenAllowed())) {
+    return {
+      success: false as const,
+      error:
+        "Input kode ruangan manual sedang dinonaktifkan oleh admin. Gunakan Scan QR.",
+    };
+  }
   const parsed = reportSchema.safeParse({
     roomToken: formData.get("roomToken"),
     cleanlinessStatus: formData.get("cleanlinessStatus"),

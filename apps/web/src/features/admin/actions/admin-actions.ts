@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
+import { hash } from "bcryptjs";
 import {
   BookingEventType,
   BookingStatus,
@@ -791,6 +792,380 @@ export async function resetMonthlyAnalyticsSummaryAction(month: string) {
         error instanceof Error
           ? error.message
           : "Gagal mereset ringkasan bulanan.",
+    };
+  }
+}
+
+function normalizeWorkerPhone(raw: string): string {
+  return raw.trim().replace(/[^0-9+]/g, "");
+}
+
+const createWorkerSchema = z.object({
+  name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(100),
+  phone: z
+    .string()
+    .transform(normalizeWorkerPhone)
+    .pipe(
+      z
+        .string()
+        .min(9, "Nomor HP minimal 9 digit.")
+        .max(20, "Nomor HP maksimal 20 digit."),
+    ),
+  email: z
+    .union([z.literal(""), z.string().trim().email("Format email tidak valid.")])
+    .optional(),
+  password: z
+    .string()
+    .min(8, "Password minimal 8 karakter.")
+    .max(100, "Password maksimal 100 karakter."),
+});
+
+const updateWorkerSchema = z.object({
+  workerId: z.string().trim().min(1, "ID worker tidak valid."),
+  name: z.string().trim().min(2, "Nama minimal 2 karakter.").max(100),
+  phone: z
+    .string()
+    .transform(normalizeWorkerPhone)
+    .pipe(
+      z
+        .string()
+        .min(9, "Nomor HP minimal 9 digit.")
+        .max(20, "Nomor HP maksimal 20 digit."),
+    ),
+  email: z
+    .union([z.literal(""), z.string().trim().email("Format email tidak valid.")])
+    .optional(),
+});
+
+const resetWorkerPasswordSchema = z.object({
+  workerId: z.string().trim().min(1, "ID worker tidak valid."),
+  newPassword: z
+    .string()
+    .min(8, "Password baru minimal 8 karakter.")
+    .max(100, "Password baru maksimal 100 karakter."),
+});
+
+export async function createWorkerAction(input: {
+  name: string;
+  phone: string;
+  email?: string;
+  password: string;
+}) {
+  await requireAdmin();
+  const parsed = createWorkerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Data worker tidak valid.",
+    };
+  }
+
+  const name = parsed.data.name;
+  const phone = parsed.data.phone;
+  const email = parsed.data.email ? parsed.data.email.toLowerCase() : null;
+
+  try {
+    const duplicate = await db.user.findFirst({
+      where: {
+        OR: [
+          { phone },
+          ...(email
+            ? [{ email: { equals: email, mode: "insensitive" as const } }]
+            : []),
+        ],
+      },
+      select: { id: true, phone: true, email: true },
+    });
+    if (duplicate) {
+      if (duplicate.phone === phone) {
+        return {
+          success: false as const,
+          error: "Nomor HP sudah terdaftar pada akun lain.",
+        };
+      }
+      return {
+        success: false as const,
+        error: "Email sudah terdaftar pada akun lain.",
+      };
+    }
+
+    const passwordHash = await hash(parsed.data.password, 10);
+    const created = await db.user.create({
+      data: {
+        name,
+        phone,
+        email,
+        passwordHash,
+        role: Role.WORKER,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        name: true,
+        phone: true,
+        email: true,
+        isActive: true,
+        createdAt: true,
+      },
+    });
+
+    revalidatePath("/admin/worker");
+    revalidatePath("/admin/jadwal");
+    return {
+      success: true as const,
+      worker: {
+        id: created.id,
+        name: created.name,
+        phone: created.phone,
+        email: created.email,
+        isActive: created.isActive,
+        createdAt: created.createdAt.toISOString(),
+        shiftsCount: 0,
+        reportsCount: 0,
+      },
+    };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Gagal membuat worker.",
+    };
+  }
+}
+
+export async function updateWorkerAction(input: {
+  workerId: string;
+  name: string;
+  phone: string;
+  email?: string;
+}) {
+  await requireAdmin();
+  const parsed = updateWorkerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Data worker tidak valid.",
+    };
+  }
+
+  const { workerId, name, phone } = parsed.data;
+  const email = parsed.data.email ? parsed.data.email.toLowerCase() : null;
+
+  try {
+    const existing = await db.user.findFirst({
+      where: { id: workerId, role: Role.WORKER },
+      select: { id: true },
+    });
+    if (!existing) {
+      return {
+        success: false as const,
+        error: "Akun worker tidak ditemukan.",
+      };
+    }
+
+    const duplicate = await db.user.findFirst({
+      where: {
+        id: { not: workerId },
+        OR: [
+          { phone },
+          ...(email
+            ? [{ email: { equals: email, mode: "insensitive" as const } }]
+            : []),
+        ],
+      },
+      select: { id: true, phone: true },
+    });
+    if (duplicate) {
+      return {
+        success: false as const,
+        error:
+          duplicate.phone === phone
+            ? "Nomor HP sudah digunakan oleh akun lain."
+            : "Email sudah digunakan oleh akun lain.",
+      };
+    }
+
+    const updated = await db.user.update({
+      where: { id: workerId },
+      data: { name, phone, email },
+      select: { id: true, name: true, phone: true, email: true },
+    });
+
+    revalidatePath("/admin/worker");
+    revalidatePath("/admin/jadwal");
+    return { success: true as const, worker: updated };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Gagal memperbarui worker.",
+    };
+  }
+}
+
+export async function resetWorkerPasswordAction(input: {
+  workerId: string;
+  newPassword: string;
+}) {
+  await requireAdmin();
+  const parsed = resetWorkerPasswordSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false as const,
+      error: parsed.error.issues[0]?.message ?? "Password baru tidak valid.",
+    };
+  }
+
+  try {
+    const existing = await db.user.findFirst({
+      where: { id: parsed.data.workerId, role: Role.WORKER },
+      select: { id: true },
+    });
+    if (!existing) {
+      return {
+        success: false as const,
+        error: "Akun worker tidak ditemukan.",
+      };
+    }
+
+    const passwordHash = await hash(parsed.data.newPassword, 10);
+    await db.user.update({
+      where: { id: parsed.data.workerId },
+      data: { passwordHash },
+    });
+
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Gagal mereset password worker.",
+    };
+  }
+}
+
+export async function toggleWorkerActiveAction(input: {
+  workerId: string;
+  isActive: boolean;
+}) {
+  await requireAdmin();
+  const parsed = z
+    .object({
+      workerId: z.string().trim().min(1),
+      isActive: z.boolean(),
+    })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { success: false as const, error: "Data status tidak valid." };
+  }
+
+  try {
+    const existing = await db.user.findFirst({
+      where: { id: parsed.data.workerId, role: Role.WORKER },
+      select: { id: true },
+    });
+    if (!existing) {
+      return {
+        success: false as const,
+        error: "Akun worker tidak ditemukan.",
+      };
+    }
+
+    await db.user.update({
+      where: { id: parsed.data.workerId },
+      data: { isActive: parsed.data.isActive },
+    });
+
+    revalidatePath("/admin/worker");
+    revalidatePath("/admin/jadwal");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal mengubah status worker.",
+    };
+  }
+}
+
+export async function deleteWorkerAction(workerId: string) {
+  await requireAdmin();
+  const parsed = z.string().trim().min(1).safeParse(workerId);
+  if (!parsed.success) {
+    return { success: false as const, error: "ID worker tidak valid." };
+  }
+
+  try {
+    const existing = await db.user.findFirst({
+      where: { id: parsed.data, role: Role.WORKER },
+      select: {
+        id: true,
+        _count: { select: { shifts: true, reports: true } },
+      },
+    });
+    if (!existing) {
+      return {
+        success: false as const,
+        error: "Akun worker tidak ditemukan.",
+      };
+    }
+    if (existing._count.shifts > 0 || existing._count.reports > 0) {
+      return {
+        success: false as const,
+        error:
+          "Worker sudah memiliki riwayat shift atau laporan monitoring. Nonaktifkan akun agar data audit tetap terjaga.",
+      };
+    }
+
+    await db.user.delete({ where: { id: parsed.data } });
+    revalidatePath("/admin/worker");
+    revalidatePath("/admin/jadwal");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Gagal menghapus worker.",
+    };
+  }
+}
+
+export async function updateWorkerFeatureSettingAction(input: {
+  allowManualToken: boolean;
+}) {
+  await requireAdmin();
+  const parsed = z
+    .object({ allowManualToken: z.boolean() })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { success: false as const, error: "Pengaturan fitur tidak valid." };
+  }
+
+  try {
+    await db.systemSetting.upsert({
+      where: { key: "worker_allow_manual_token" },
+      create: {
+        key: "worker_allow_manual_token",
+        value: parsed.data.allowManualToken ? "true" : "false",
+        description:
+          "Izinkan worker menginput kode ruangan secara manual tanpa scan QR.",
+      },
+      update: {
+        value: parsed.data.allowManualToken ? "true" : "false",
+      },
+    });
+
+    revalidatePath("/admin/worker");
+    revalidatePath("/admin/pengaturan");
+    revalidatePath("/worker/scan");
+    revalidatePath("/worker/monitoring");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Gagal menyimpan pengaturan fitur worker.",
     };
   }
 }

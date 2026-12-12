@@ -492,6 +492,39 @@ export async function getAdminSettings() {
   return db.systemSetting.findMany({ orderBy: { key: "asc" } });
 }
 
+export async function getAdminWorkers() {
+  return db.user.findMany({
+    where: { role: "WORKER" },
+    select: {
+      id: true,
+      name: true,
+      phone: true,
+      email: true,
+      isActive: true,
+      createdAt: true,
+      _count: {
+        select: {
+          shifts: true,
+          reports: true,
+        },
+      },
+    },
+    orderBy: [{ isActive: "desc" }, { name: "asc" }],
+  });
+}
+
+export type AdminWorkerRow = Awaited<ReturnType<typeof getAdminWorkers>>[number];
+
+export async function getWorkerFeatureSettings() {
+  const setting = await db.systemSetting.findUnique({
+    where: { key: "worker_allow_manual_token" },
+    select: { value: true },
+  });
+  return {
+    allowManualToken: setting?.value !== "false",
+  };
+}
+
 export async function getAdminPosCatalog() {
   const [menuItems, multiplierSetting] = await Promise.all([
     db.menuItem.findMany({

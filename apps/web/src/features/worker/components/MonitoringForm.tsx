@@ -59,10 +59,12 @@ export function MonitoringForm({
   initialToken,
   initialVia,
   initialValidation,
+  allowManualToken = true,
 }: {
   initialToken?: string;
   initialVia?: "qr" | "manual";
   initialValidation?: Validation;
+  allowManualToken?: boolean;
 }) {
   const [token, setToken] = useState(initialToken ?? "");
   const [via, setVia] = useState<"qr" | "manual">(initialVia ?? "manual");
@@ -92,7 +94,7 @@ export function MonitoringForm({
     setStatus("");
     setTokenError("");
     setChecking(true);
-    const response = await validateRoomTokenAction(value);
+    const response = await validateRoomTokenAction(value, source);
     setChecking(false);
     if (!response.success) {
       setToken("");
@@ -168,6 +170,7 @@ export function MonitoringForm({
           </div>
         ) : (
           <QrScanner
+            allowManualToken={allowManualToken}
             onToken={(value, source) => void handleToken(value, source)}
           />
         )}

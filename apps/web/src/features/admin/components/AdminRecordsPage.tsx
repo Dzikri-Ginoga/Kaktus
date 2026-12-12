@@ -17,6 +17,8 @@ import {
   getAdminShiftCountsByDate,
   getAdminShifts,
   getAdminTransactions,
+  getAdminWorkers,
+  getWorkerFeatureSettings,
 } from "@/features/admin/queries/admin-queries";
 import {
   ReviewModerationAction,
@@ -30,6 +32,7 @@ import { BookingPatternsCharts } from "@/features/admin/components/BookingPatter
 import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
 import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
 import { MonitoringMonthPicker } from "@/features/admin/components/MonitoringMonthPicker";
+import { WorkerManagementPanel } from "@/features/admin/components/WorkerManagementPanel";
 
 type AnalyticsTab = "booking" | "fnb" | "worker";
 type RecordPageProps = {
@@ -248,12 +251,40 @@ export async function AdminRecordsPage({
     );
   }
 
-  if (section === "jadwal" || section === "worker") {
-    const isJadwal = section === "jadwal";
+  if (section === "worker") {
+    const [workers, featureSettings] = await Promise.all([
+      getAdminWorkers(),
+      getWorkerFeatureSettings(),
+    ]);
+
+    return (
+      <div className="space-y-6">
+        <PageHeading
+          title="Manajemen Worker"
+          subtitle="Kelola akun worker (CRUD) serta pengaturan fitur portal worker."
+        />
+        <WorkerManagementPanel
+          initialWorkers={workers.map((w) => ({
+            id: w.id,
+            name: w.name,
+            phone: w.phone,
+            email: w.email,
+            isActive: w.isActive,
+            createdAt: w.createdAt.toISOString(),
+            shiftsCount: w._count.shifts,
+            reportsCount: w._count.reports,
+          }))}
+          initialAllowManualToken={featureSettings.allowManualToken}
+        />
+      </div>
+    );
+  }
+
+  if (section === "jadwal") {
     const [shifts, { workers, rooms }, shiftCountsByDate] = await Promise.all([
       getAdminShifts(),
       getAdminResources(),
-      isJadwal ? getAdminShiftCountsByDate() : Promise.resolve({}),
+      getAdminShiftCountsByDate(),
     ]);
     const activeWorkers = workers
       .filter((w) => w.isActive)
@@ -265,26 +296,20 @@ export async function AdminRecordsPage({
     return (
       <div className="space-y-6">
         <PageHeading
-          title={isJadwal ? "Jadwal worker" : "Worker"}
+          title="Jadwal worker"
           subtitle={`${workers.length} akun worker · jadwal 30 hari ke depan`}
         />
-        {isJadwal && (
-          <Card>
-            <CardContent className="p-5">
-              <ShiftCalendar
-                workers={activeWorkers}
-                rooms={activeRooms}
-                shiftCountsByDate={shiftCountsByDate}
-              />
-            </CardContent>
-          </Card>
-        )}
+        <Card>
+          <CardContent className="p-5">
+            <ShiftCalendar
+              workers={activeWorkers}
+              rooms={activeRooms}
+              shiftCountsByDate={shiftCountsByDate}
+            />
+          </CardContent>
+        </Card>
         <DataTable
-          headers={
-            isJadwal
-              ? ["Worker", "Ruangan", "Shift", "Waktu", "Laporan", "Aksi"]
-              : ["Worker", "Ruangan", "Shift", "Waktu", "Laporan"]
-          }
+          headers={["Worker", "Ruangan", "Shift", "Waktu", "Laporan", "Aksi"]}
         >
           {shifts.map((s) => (
             <tr key={s.id}>
@@ -296,14 +321,12 @@ export async function AdminRecordsPage({
                 {formatJakartaTime(s.startsAt)}–{formatJakartaTime(s.endsAt)}
               </td>
               <td className="py-3">{s.reports.length}</td>
-              {isJadwal && (
-                <td className="py-3">
-                  <ShiftDeleteAction
-                    shiftId={s.id}
-                    hasReports={s.reports.length > 0}
-                  />
-                </td>
-              )}
+              <td className="py-3">
+                <ShiftDeleteAction
+                  shiftId={s.id}
+                  hasReports={s.reports.length > 0}
+                />
+              </td>
             </tr>
           ))}
         </DataTable>
