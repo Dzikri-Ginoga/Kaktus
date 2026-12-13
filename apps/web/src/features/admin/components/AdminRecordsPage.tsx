@@ -14,6 +14,7 @@ import {
   getAdminAnalytics,
   getAdminBookingPatterns,
   getAdminFnbPatterns,
+  getWorkerPerformanceSnapshot,
   getAdminMembers,
   getAdminMonitoringReports,
   getAdminResources,
@@ -39,7 +40,7 @@ import { ShiftEditButton } from "@/features/admin/components/ShiftEditButton";
 import { RoomAndAddonCrudPanel } from "@/features/admin/components/RoomAndAddonCrudPanel";
 import { BookingPatternsCharts } from "@/features/admin/components/BookingPatternsCharts";
 import { FnbPatternsCharts } from "@/features/admin/components/FnbPatternsCharts";
-import { WorkerPerformancePlaceholder } from "@/features/admin/components/WorkerPerformancePlaceholder";
+import { WorkerPerformanceDashboard } from "@/features/admin/components/WorkerPerformanceDashboard";
 import { MonitoringMonthPicker } from "@/features/admin/components/MonitoringMonthPicker";
 import { WorkerManagementPanel } from "@/features/admin/components/WorkerManagementPanel";
 
@@ -690,15 +691,19 @@ export async function AdminRecordsPage({
   }
 
   if (section === "analytics") {
-    const [a, bookingPatterns, fnbPatterns] = await Promise.all([
-      getAdminAnalytics(analyticsMonth),
-      analyticsTab === "booking"
-        ? getAdminBookingPatterns(analyticsRangeDays)
-        : Promise.resolve(null),
-      analyticsTab === "fnb"
-        ? getAdminFnbPatterns(analyticsRangeDays)
-        : Promise.resolve(null),
-    ]);
+    const [a, bookingPatterns, fnbPatterns, workerPerformance] =
+      await Promise.all([
+        getAdminAnalytics(analyticsMonth),
+        analyticsTab === "booking"
+          ? getAdminBookingPatterns(analyticsRangeDays)
+          : Promise.resolve(null),
+        analyticsTab === "fnb"
+          ? getAdminFnbPatterns(analyticsRangeDays)
+          : Promise.resolve(null),
+        analyticsTab === "worker"
+          ? getWorkerPerformanceSnapshot()
+          : Promise.resolve(null),
+      ]);
 
     const tabs: Array<{ id: AnalyticsTab; label: string }> = [
       { id: "booking", label: "Pola Reservasi" },
@@ -791,7 +796,9 @@ export async function AdminRecordsPage({
         {analyticsTab === "fnb" && fnbPatterns && (
           <FnbPatternsCharts data={fnbPatterns} />
         )}
-        {analyticsTab === "worker" && <WorkerPerformancePlaceholder />}
+        {analyticsTab === "worker" && workerPerformance && (
+          <WorkerPerformanceDashboard snapshot={workerPerformance} />
+        )}
 
         {analyticsTab === "booking" && (
           <DataTable

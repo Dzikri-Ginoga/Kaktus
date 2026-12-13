@@ -87,6 +87,24 @@ async function main() {
       value: "true",
       description: "Pelepasan otomatis slot ruangan saat masa hold berakhir",
     },
+    {
+      key: "monitoring_interval_minutes",
+      value: "60",
+      description:
+        "Interval pengecekan ruangan per slot dalam menit (default 60 menit)",
+    },
+    {
+      key: "monitoring_tolerance_minutes",
+      value: "10",
+      description:
+        "Batas toleransi keterlambatan pengecekan ruangan dari jadwal slot dalam menit (default ±10 menit)",
+    },
+    {
+      key: "monitoring_shift_grace_minutes",
+      value: "15",
+      description:
+        "Batas toleransi jendela shift sebelum dianggap di luar jam shift dalam menit (default 15 menit)",
+    },
   ];
 
   for (const s of settings) {
