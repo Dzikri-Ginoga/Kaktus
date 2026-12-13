@@ -51,6 +51,15 @@ function getMeetingRoomImages(categoryFolder: string): string[] {
 const prisma = new PrismaClient();
 
 async function main() {
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.FORCE_SEED_PRODUCTION
+  ) {
+    throw new Error(
+      "Seed script blocked in production. Use FORCE_SEED_PRODUCTION=true only if you understand the risks.",
+    );
+  }
+
   console.log("🌱 Starting idempotent master seed for Kaktus Coffee Place...");
 
   // ---------------------------------------------------------------------------
