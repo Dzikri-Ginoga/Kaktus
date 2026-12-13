@@ -412,6 +412,14 @@ test("Cron snapshot: idempoten dan tidak menimpa dataJson terakhir saat terjadi 
     lastStatus: string;
     lastError: string | null;
   } | null = null;
+  const getStoredRow = () =>
+    storedRow as {
+      dataJson: unknown;
+      computedAt: Date | null;
+      lastAttemptAt: Date | null;
+      lastStatus: string;
+      lastError: string | null;
+    } | null;
   let shouldFail = false;
 
   const mockDb = {
@@ -483,26 +491,26 @@ test("Cron snapshot: idempoten dan tidak menimpa dataJson terakhir saat terjadi 
   const t1 = wibDate("2026-12-02T10:00:00");
   const r1 = await refreshWorkerPerformanceSnapshot(mockDb, t1);
   assert.equal(r1.ok, true);
-  assert.equal(storedRow?.lastStatus, "OK");
-  const savedDataJson = storedRow?.dataJson;
-  const savedComputedAt = storedRow?.computedAt;
+  assert.equal(getStoredRow()?.lastStatus, "OK");
+  const savedDataJson = getStoredRow()?.dataJson;
+  const savedComputedAt = getStoredRow()?.computedAt;
   assert.ok(savedDataJson);
 
   // Jalankan ulang (idempoten)
   const r2 = await refreshWorkerPerformanceSnapshot(mockDb, t1);
   assert.equal(r2.ok, true);
   assert.deepEqual(r2.summary, r1.summary);
-  const savedAfterR2 = storedRow?.dataJson;
+  const savedAfterR2 = getStoredRow()?.dataJson;
 
   // Simulasi gagal pada jam berikutnya -> dataJson & computedAt lama tetap utuh
   shouldFail = true;
   const t2 = wibDate("2026-12-02T11:00:00");
   const r3 = await refreshWorkerPerformanceSnapshot(mockDb, t2);
   assert.equal(r3.ok, false);
-  assert.equal(storedRow?.lastStatus, "FAILED");
-  assert.equal(storedRow?.lastError, "Koneksi DB terputus");
-  assert.equal(storedRow?.dataJson, savedAfterR2);
-  assert.equal(storedRow?.computedAt, savedComputedAt);
+  assert.equal(getStoredRow()?.lastStatus, "FAILED");
+  assert.equal(getStoredRow()?.lastError, "Koneksi DB terputus");
+  assert.equal(getStoredRow()?.dataJson, savedAfterR2);
+  assert.equal(getStoredRow()?.computedAt, savedComputedAt);
 });
 
 test("EDA 3: jam seri paling sering terlewat disebut semua dengan format 08.00 dan label [DEMO] terdeteksi", () => {
