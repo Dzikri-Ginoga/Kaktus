@@ -3,6 +3,8 @@
 import { AuthError } from "next-auth";
 import { signIn, signOut, auth } from "@/lib/auth";
 import { Role } from "@prisma/client";
+import { getClientIp } from "@/lib/client-ip";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   authenticateWithRole,
   GENERIC_LOGIN_ERROR,
@@ -16,9 +18,37 @@ export async function loginAction(input: {
   password: string;
   expectedRole?: Role;
 }): Promise<LoginResult> {
+  const clientIp = await getClientIp();
+
+  const rateLimitIp = await checkRateLimit(clientIp, {
+    action: "login:ip",
+    windowMs: 15 * 60 * 1000,
+    maxAttempts: 20,
+  });
+  if (!rateLimitIp.allowed) {
+    return {
+      success: false,
+      error:
+        "Terlalu banyak percobaan login dari IP ini. Silakan coba lagi nanti.",
+    };
+  }
+
+  const identifier = input.identifier.trim();
+  const rateLimitIdentity = await checkRateLimit(identifier, {
+    action: "login:identity",
+    windowMs: 15 * 60 * 1000,
+    maxAttempts: 5,
+  });
+  if (!rateLimitIdentity.allowed) {
+    return {
+      success: false,
+      error: "Terlalu banyak percobaan login. Silakan coba lagi nanti.",
+    };
+  }
+
   try {
     return await authenticateWithRole({
-      identifier: input.identifier,
+      identifier,
       password: input.password,
       expectedRole: input.expectedRole,
       signInFn: async (identifier, password) => {

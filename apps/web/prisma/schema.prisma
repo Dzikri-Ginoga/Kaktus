@@ -612,3 +612,12 @@ model MonitoringStatusOption {
 
   @@index([category])
 }
+
+model RateLimitCounter {
+  key          String   @id
+  count        Int      @default(0)
+  windowStart  DateTime @db.Timestamptz(3)
+  expiresAt    DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}

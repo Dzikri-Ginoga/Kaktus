@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { expireDueHolds } from "@/features/booking/services/hold-expiry";
+import { cleanupExpiredRateLimits } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -53,8 +54,9 @@ async function handle(request: Request) {
   }
 
   const expired = await expireDueHolds();
+  const cleanedRateLimits = await cleanupExpiredRateLimits();
   return NextResponse.json(
-    { ok: true, expired },
+    { ok: true, expired, cleanedRateLimits },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

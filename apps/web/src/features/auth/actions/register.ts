@@ -4,6 +4,8 @@ import { hash } from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { Role } from "@prisma/client";
+import { getClientIp } from "@/lib/client-ip";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Nama minimal 2 karakter").max(100),
@@ -26,6 +28,19 @@ export async function registerAction(input: {
   email?: string;
   password: string;
 }): Promise<RegisterResult> {
+  const clientIp = await getClientIp();
+  const rateLimitIp = await checkRateLimit(clientIp, {
+    action: "register:ip",
+    windowMs: 60 * 60 * 1000,
+    maxAttempts: 5,
+  });
+  if (!rateLimitIp.allowed) {
+    return {
+      success: false,
+      error: "Terlalu banyak percobaan pendaftaran. Silakan coba lagi nanti.",
+    };
+  }
+
   const parsed = registerSchema.safeParse(input);
   if (!parsed.success) {
     return {
