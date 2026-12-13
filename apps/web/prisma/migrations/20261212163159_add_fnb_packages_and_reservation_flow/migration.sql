@@ -20,7 +20,7 @@ ALTER TYPE "PointReason" ADD VALUE 'BOOKING_CONFIRMED';
 ALTER TABLE "VoucherRecommendation" DROP CONSTRAINT "VoucherRecommendation_tierId_fkey";
 
 -- DropIndex
-DROP INDEX "VoucherRecommendation_saleId_idx";
+DROP INDEX IF EXISTS "VoucherRecommendation_saleId_idx";
 
 -- AlterTable
 ALTER TABLE "Booking" ADD COLUMN     "fnbServiceMode" "FnbServiceMode" NOT NULL DEFAULT 'NONE',
