@@ -28,7 +28,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "@auth/core": "^0.37.4",
+    "@auth/core": "^0.41.3",
     "@prisma/client": "^6.4.1",
     "@supabase/supabase-js": "^2.120.0",
     "bcryptjs": "^2.4.3",
@@ -36,8 +36,8 @@
     "clsx": "^2.1.1",
     "googleapis": "^190.0.0",
     "lucide-react": "^0.475.0",
-    "next": "15.2.0",
-    "next-auth": "5.0.0-beta.25",
+    "next": "15.5.29",
+    "next-auth": "5.0.0-beta.32",
     "qr-scanner": "^1.4.2",
     "qrcode": "^1.5.3",
     "react": "^19.0.0",
@@ -57,7 +57,7 @@
     "autoprefixer": "^10.7.0",
     "eslint": "^9.20.1",
     "eslint-config-next": "15.2.0",
-    "postcss": "^8.5.2",
+    "postcss": "^8.5.35",
     "prisma": "^6.4.1",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.19.3",
