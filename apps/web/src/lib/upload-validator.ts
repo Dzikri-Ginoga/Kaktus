@@ -6,14 +6,6 @@ export const ALLOWED_IMAGE_TYPES = new Set([
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
-export const ALLOWED_IMAGE_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
-
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-
 export function validateUploadedImageFile(
   file: unknown,
 ): { valid: true; mimeType: string } | { valid: false; error: string } {
