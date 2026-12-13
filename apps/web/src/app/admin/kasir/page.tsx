@@ -33,10 +33,7 @@ export default async function AdminKasirPage({
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-          Kasir
-        </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold">
+        <h1 className="font-serif text-3xl font-semibold">
           Catat Transaksi F&amp;B
         </h1>
         <p className="mt-1 text-sm text-kaktus-muted">
@@ -83,7 +80,7 @@ export default async function AdminKasirPage({
                       {formatJakartaTime(sale.createdAt)}
                     </span>
                     {sale.voidReason && (
-                      <p className="font-sans text-[11px] text-kaktus-danger">
+                      <p className="font-sans text-xs text-kaktus-danger">
                         Alasan: {sale.voidReason}
                       </p>
                     )}

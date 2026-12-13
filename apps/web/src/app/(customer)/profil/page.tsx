@@ -36,7 +36,7 @@ export default async function ProfilPage() {
 
   if (!session?.user?.id) {
     return (
-      <div className="min-h-screen bg-kaktus-bg">
+      <div className="min-h-[100dvh]">
         <AppHeader rightLabel="Beranda" rightHref="/" />
         <div className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
           <div className="space-y-1.5">
@@ -51,7 +51,7 @@ export default async function ProfilPage() {
 
           <Card>
             <CardContent className="p-5 space-y-3 text-center">
-              <User className="h-8 w-8 text-kaktus-green mx-auto" />
+              <User className="h-8 w-8 text-kaktus-muted mx-auto" />
               <h2 className="font-serif text-base font-semibold text-kaktus-text">
                 Anda belum masuk
               </h2>
@@ -79,12 +79,12 @@ export default async function ProfilPage() {
   const profile = await getMemberLoyaltyProfile(session.user.id);
   if (!profile) {
     return (
-      <div className="min-h-screen bg-kaktus-bg">
+      <div className="min-h-[100dvh]">
         <AppHeader rightLabel="Beranda" rightHref="/" />
         <div className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
           <Card>
             <CardContent className="p-5 space-y-3 text-center">
-              <User className="h-8 w-8 text-kaktus-green mx-auto" />
+              <User className="h-8 w-8 text-kaktus-muted mx-auto" />
               <h1 className="font-serif text-lg font-semibold text-kaktus-text">
                 Profil tidak dapat dimuat
               </h1>
@@ -112,16 +112,16 @@ export default async function ProfilPage() {
   const { user, pointsBalance, ledger, tiers, activeRedemptions } = profile;
 
   return (
-    <div className="min-h-screen bg-kaktus-bg">
+    <div className="min-h-[100dvh]">
       <AppHeader rightLabel={user.name} rightHref="/profil" />
 
-      <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 xl:px-12 xl:gap-8">
+      <div className="mx-auto w-full max-w-[1200px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 xl:gap-8">
         <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
           Profil member
         </h1>
 
         {/* Member Card */}
-        <Card className="bg-gradient-to-br from-[#16291d] via-[#141b16] to-[#181818] border-kaktus-green/30">
+        <Card className="bg-kaktus-surface border-kaktus-border">
           <CardContent className="p-5 space-y-4">
             <div className="flex items-start justify-between">
               <div className="space-y-0.5">
@@ -130,7 +130,7 @@ export default async function ProfilPage() {
                 </p>
                 <p className="text-xs text-kaktus-muted">{user.phone}</p>
                 {user.email && (
-                  <p className="text-[11px] text-kaktus-muted">{user.email}</p>
+                  <p className="text-xs text-kaktus-muted">{user.email}</p>
                 )}
               </div>
               <Badge variant="success">
@@ -141,7 +141,7 @@ export default async function ProfilPage() {
 
             <div className="pt-3 border-t border-kaktus-border/60 flex items-baseline justify-between">
               <span className="text-xs text-kaktus-muted">Saldo Poin</span>
-              <span className="font-serif text-3xl font-semibold text-kaktus-green">
+              <span className="font-sans text-3xl font-semibold tabular-nums text-kaktus-green">
                 {pointsBalance}{" "}
                 <span className="text-xs font-sans font-normal text-kaktus-muted">
                   poin
@@ -162,21 +162,21 @@ export default async function ProfilPage() {
                 <Card key={v.id}>
                   <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <Ticket className="mt-0.5 h-4 w-4 text-kaktus-green shrink-0" />
+                      <Ticket className="mt-0.5 h-4 w-4 text-kaktus-muted shrink-0" />
                       <div className="min-w-0 space-y-0.5">
                         <p className="text-xs font-semibold text-kaktus-text">
                           {v.tier.name}
                         </p>
-                        <p className="text-[11px] font-mono text-kaktus-green">
+                        <p className="text-xs font-mono text-kaktus-green">
                           {v.code}
                         </p>
-                        <p className="text-[11px] text-kaktus-muted">
+                        <p className="text-xs text-kaktus-muted">
                           {v.tier.value > 0
                             ? `Potongan ${formatRupiah(v.tier.value)}`
                             : "Promo khusus · tunjukkan kode ini ke kasir atau admin"}
                         </p>
                         {v.expiresAt && (
-                          <p className="text-[11px] text-kaktus-muted">
+                          <p className="text-xs text-kaktus-muted">
                             Berlaku hingga {formatJakartaDate(v.expiresAt)}
                           </p>
                         )}
@@ -204,14 +204,16 @@ export default async function ProfilPage() {
                 <CardContent className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
-                      <h3 className="font-serif text-base font-semibold text-kaktus-text">
+                      <h3 className="font-sans text-base font-semibold tabular-nums text-kaktus-text">
                         {tier.name}
                       </h3>
                       <p className="text-xs text-kaktus-muted">
                         Potongan biaya ruangan {formatRupiah(tier.value)}
                       </p>
                     </div>
-                    <Badge variant="muted">{tier.pointCost} poin</Badge>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-kaktus-muted">
+                      {tier.pointCost} poin
+                    </span>
                   </div>
 
                   <RedeemVoucherButton

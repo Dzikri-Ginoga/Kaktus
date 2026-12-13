@@ -17,9 +17,9 @@ export default async function RiwayatPage() {
 
   if (!session?.user?.id) {
     return (
-      <div className="min-h-screen bg-kaktus-bg">
+      <div className="min-h-[100dvh]">
         <AppHeader />
-        <div className="px-6 pt-6 pb-8 space-y-5">
+        <div className="mx-auto w-full max-w-[640px] px-6 pt-6 pb-8 space-y-5 md:px-8 md:pt-10 md:pb-12">
           <div className="space-y-1.5">
             <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
               Riwayat
@@ -41,7 +41,7 @@ export default async function RiwayatPage() {
               </p>
               <div className="space-y-2 pt-2">
                 <Link href="/login" className="block">
-                  <Button className="w-full">Login / Register</Button>
+                  <Button className="w-full">Masuk Akun</Button>
                 </Link>
                 <Link href="/reservasi/cek" className="block">
                   <Button variant="secondary" className="w-full">
@@ -60,13 +60,13 @@ export default async function RiwayatPage() {
   const bookings = await getCustomerBookings(session.user.id);
 
   return (
-    <div className="min-h-screen bg-kaktus-bg">
+    <div className="min-h-[100dvh]">
       <AppHeader
         rightLabel={session.user.name ?? "Profil"}
         rightHref="/profil"
       />
 
-      <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-6 md:pb-10 xl:px-12 xl:gap-8">
+      <div className="mx-auto w-full max-w-[1200px] px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-6 md:pb-10 xl:gap-8">
         <div className="flex items-center justify-between">
           <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
             Riwayat
@@ -103,7 +103,7 @@ export default async function RiwayatPage() {
                   <Card className="hover:bg-kaktus-surface-hover transition-colors">
                     <CardContent className="p-4 space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="font-serif text-base font-semibold text-kaktus-text">
+                        <span className="font-mono text-base font-semibold text-kaktus-text">
                           {b.code}
                         </span>
                         <StatusBadge status={b.status} />
@@ -118,7 +118,7 @@ export default async function RiwayatPage() {
                       </div>
                       <div className="flex items-center justify-between pt-2 border-t border-kaktus-border/60 text-xs">
                         <span className="text-kaktus-muted">Total</span>
-                        <span className="font-bold text-kaktus-green">
+                        <span className="font-semibold tabular-nums text-kaktus-green">
                           {formatRupiah(b.total)}
                         </span>
                       </div>

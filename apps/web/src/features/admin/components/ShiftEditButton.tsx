@@ -116,7 +116,7 @@ export function ShiftEditButton({ shift, workers, rooms }: ShiftEditProps) {
             </div>
 
             {shift.hasReports && (
-              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+              <p className="rounded-lg border border-kaktus-amber/40 bg-kaktus-amber-dark/60 p-2.5 text-xs text-kaktus-amber">
                 Shift ini sudah memiliki laporan monitoring. Worker, ruangan,
                 dan jam tidak dapat diubah (hanya nama shift & catatan).
               </p>

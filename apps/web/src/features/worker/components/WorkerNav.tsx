@@ -39,7 +39,7 @@ export function WorkerNavDesktop() {
                 : "text-kaktus-muted hover:bg-kaktus-surface hover:text-kaktus-text",
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-4 w-4" strokeWidth={1.75} />
             {item.label}
           </Link>
         );
@@ -70,7 +70,7 @@ export function WorkerNavMobile() {
                 : "text-kaktus-muted hover:text-kaktus-text",
             )}
           >
-            <Icon className="h-4 w-4" strokeWidth={active ? 2.25 : 1.75} />
+            <Icon className="h-4 w-4" strokeWidth={1.75} />
             <span>{item.label}</span>
           </Link>
         );

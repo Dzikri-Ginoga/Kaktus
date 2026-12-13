@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Clock, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { Clock, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -72,8 +72,8 @@ export function AnalyticsSummaryCard({
           <CardTitle>Ringkasan bulanan {periodLabel}</CardTitle>
           <div className="flex flex-wrap items-center gap-2 text-xs text-kaktus-muted">
             {hasSummary && summaryUpdatedAtLabel && !isGenerating && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-kaktus-border bg-kaktus-surface px-2.5 py-0.5 text-[11px] font-medium text-kaktus-text">
-                <Clock className="h-3 w-3 text-kaktus-green" />
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-kaktus-muted">
+                <Clock className="h-3 w-3" />
                 Terakhir diperbarui: {summaryUpdatedAtLabel}
               </span>
             )}
@@ -105,16 +105,14 @@ export function AnalyticsSummaryCard({
             disabled={isBusy}
             onClick={handleGenerate}
           >
-            {isGenerating ? (
+            {isGenerating && (
               <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
             )}
             {isGenerating
               ? "Menganalisis..."
               : hasSummary
-                ? "Perbarui Ringkasan AI"
-                : "Generate Ringkasan AI"}
+                ? "Perbarui ringkasan"
+                : "Buat ringkasan"}
           </Button>
         </div>
       </CardHeader>
@@ -143,9 +141,7 @@ export function AnalyticsSummaryCard({
         ) : (
           <p className="text-sm text-kaktus-muted">
             Ringkasan belum tersedia. Klik{" "}
-            <span className="font-medium text-kaktus-text">
-              Generate Ringkasan AI
-            </span>{" "}
+            <span className="font-medium text-kaktus-text">Buat ringkasan</span>{" "}
             untuk membuat ringkasan periode ini.
           </p>
         )}

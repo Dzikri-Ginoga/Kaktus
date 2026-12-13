@@ -56,7 +56,7 @@ export default async function AdminDashboardPage() {
         </div>
         <Link
           href="/admin/reservasi"
-          className="inline-flex h-11 items-center gap-2 rounded-xl bg-kaktus-green-solid px-4 text-sm font-semibold text-kaktus-green-ink"
+          className="inline-flex h-11 items-center gap-2 rounded-xl bg-kaktus-green-solid px-4 text-sm font-semibold text-kaktus-green-ink transition-colors hover:bg-kaktus-green-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-kaktus-bg"
         >
           Kelola reservasi
           <ArrowRight className="h-4 w-4" />
@@ -69,12 +69,15 @@ export default async function AdminDashboardPage() {
             <CardContent className="flex items-center justify-between p-5">
               <div>
                 <p className="text-xs text-kaktus-muted">{label}</p>
-                <p className="mt-2 text-2xl font-semibold">{value}</p>
+                <p className="mt-2 text-2xl font-semibold tabular-nums">
+                  {value}
+                </p>
                 <p className="mt-1 text-xs text-kaktus-muted">{hint}</p>
               </div>
-              <span className="rounded-xl bg-kaktus-surface-hover p-3 text-kaktus-green">
-                <Icon className="h-5 w-5" />
-              </span>
+              <Icon
+                className="h-5 w-5 shrink-0 text-kaktus-muted"
+                aria-hidden="true"
+              />
             </CardContent>
           </Card>
         ))}
@@ -91,7 +94,7 @@ export default async function AdminDashboardPage() {
             </div>
             <Link
               href="/admin/denah"
-              className="text-xs font-semibold text-kaktus-green"
+              className="rounded-sm text-xs font-semibold text-kaktus-green hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               Buka denah
             </Link>
@@ -102,7 +105,7 @@ export default async function AdminDashboardPage() {
               return (
                 <div
                   key={room.id}
-                  className="rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-4"
+                  className="rounded-sm border border-kaktus-border bg-kaktus-surface-alt p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -116,9 +119,9 @@ export default async function AdminDashboardPage() {
                       label={
                         active
                           ? active.booking.status === "HOLD"
-                            ? "HOLD"
-                            : "TERISI"
-                          : "TERSEDIA"
+                            ? "Menunggu pembayaran"
+                            : "Terisi"
+                          : "Tersedia"
                       }
                     />
                   </div>
@@ -150,7 +153,7 @@ export default async function AdminDashboardPage() {
               <Link
                 key={booking.id}
                 href={`/admin/reservasi/${booking.id}`}
-                className="flex gap-3 rounded-xl border border-kaktus-amber/20 bg-kaktus-amber-dark/30 p-3 transition-colors hover:border-kaktus-amber/50 hover:bg-kaktus-amber-dark/50"
+                className="flex gap-3 rounded-sm border border-kaktus-amber/20 bg-kaktus-amber-dark/30 p-3 transition-colors hover:border-kaktus-amber/50 hover:bg-kaktus-amber-dark/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-amber" />
                 <div className="min-w-0 flex-1">
@@ -168,7 +171,7 @@ export default async function AdminDashboardPage() {
               </Link>
             ))}
             {data.overdueReports > 0 && (
-              <div className="flex gap-3 rounded-xl border border-kaktus-danger/20 bg-kaktus-danger-dark/30 p-3">
+              <div className="flex gap-3 rounded-sm border border-kaktus-danger/20 bg-kaktus-danger-dark/30 p-3">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-danger" />
                 <div>
                   <p className="text-sm font-medium">
@@ -176,7 +179,7 @@ export default async function AdminDashboardPage() {
                   </p>
                   <Link
                     href="/admin/monitoring"
-                    className="text-xs text-kaktus-green"
+                    className="rounded-sm text-xs text-kaktus-green hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     Periksa laporan
                   </Link>
@@ -184,7 +187,7 @@ export default async function AdminDashboardPage() {
               </div>
             )}
             {!data.urgentHolds.length && !data.overdueReports && (
-              <p className="rounded-xl border border-kaktus-border p-4 text-sm text-kaktus-muted">
+              <p className="rounded-sm border border-kaktus-border p-4 text-sm text-kaktus-muted">
                 Tidak ada alert saat ini.
               </p>
             )}
@@ -202,7 +205,7 @@ export default async function AdminDashboardPage() {
           </div>
           <Link
             href="/admin/reservasi"
-            className="text-xs font-semibold text-kaktus-green"
+            className="rounded-sm text-xs font-semibold text-kaktus-green hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Lihat semua
           </Link>
@@ -214,18 +217,21 @@ export default async function AdminDashboardPage() {
                 <th className="pb-3 font-medium">Booking</th>
                 <th className="pb-3 font-medium">Tamu / Ruangan</th>
                 <th className="pb-3 font-medium">Jadwal</th>
-                <th className="pb-3 font-medium">Total</th>
+                <th className="pb-3 text-right font-medium">Total</th>
                 <th className="pb-3 font-medium">Status</th>
                 <th className="pb-3 text-right font-medium">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-kaktus-border">
               {data.recentBookings.map((booking) => (
-                <tr key={booking.id}>
+                <tr
+                  key={booking.id}
+                  className="transition-colors hover:bg-kaktus-surface-hover/50"
+                >
                   <td className="py-3">
                     <Link
                       href={`/admin/reservasi/${booking.id}`}
-                      className="font-semibold text-kaktus-text hover:text-kaktus-green hover:underline"
+                      className="rounded-sm font-mono font-semibold text-kaktus-text hover:text-kaktus-green hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       {booking.code}
                     </Link>
@@ -244,18 +250,20 @@ export default async function AdminDashboardPage() {
                     <p className="text-kaktus-text">
                       {formatJakartaDate(booking.startsAt)}
                     </p>
-                    <p className="text-kaktus-muted">
+                    <p className="text-kaktus-muted tabular-nums">
                       {formatJakartaTime(booking.startsAt)} –{" "}
                       {formatJakartaTime(booking.endsAt)}
                     </p>
                   </td>
-                  <td className="py-3">{formatRupiah(booking.total)}</td>
+                  <td className="py-3 text-right tabular-nums">
+                    {formatRupiah(booking.total)}
+                  </td>
                   <td className="py-3">
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge status={booking.status} />
                       {booking.status === "HOLD" && booking.hasPaid && (
-                        <span className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                          Ada Pembayaran · Konfirmasi/Refund
+                        <span className="rounded-sm border border-kaktus-amber/40 bg-kaktus-amber-dark px-2 py-0.5 text-xs font-medium text-kaktus-amber">
+                          Ada pembayaran · Konfirmasi/Refund
                         </span>
                       )}
                     </div>

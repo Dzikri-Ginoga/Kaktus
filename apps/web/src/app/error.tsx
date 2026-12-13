@@ -11,7 +11,7 @@ export default function GlobalError({
 }) {
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-6">
-      <div className="w-full max-w-[390px] space-y-4 rounded-2xl border border-kaktus-danger/30 bg-kaktus-danger-dark p-5 text-center">
+      <div className="w-full max-w-sm space-y-4 rounded-2xl border border-kaktus-danger/30 bg-kaktus-danger-dark p-5 text-center">
         <AlertTriangle className="mx-auto h-8 w-8 text-kaktus-danger" />
         <div>
           <h2 className="font-serif text-lg font-semibold text-kaktus-text">

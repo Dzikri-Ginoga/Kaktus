@@ -226,7 +226,7 @@ export function MenuAndFnbCrudPanel({
         <div
           className={`rounded-xl border p-3 text-xs ${
             feedback.type === "ok"
-              ? "border-kaktus-green/40 bg-[#132219] text-kaktus-green"
+              ? "border-kaktus-green/40 bg-kaktus-green-tint text-kaktus-green"
               : "border-kaktus-danger/40 bg-kaktus-danger-dark text-kaktus-danger"
           }`}
         >
@@ -306,7 +306,7 @@ export function MenuAndFnbCrudPanel({
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-kaktus-muted" />
                 <Input
                   type="search"
-                  placeholder="Cari nama atau kategori menu..."
+                  placeholder="Cari menu atau kategori"
                   value={menuSearch}
                   onChange={(e) => setMenuSearch(e.target.value)}
                   className="h-10 pl-9 text-xs"

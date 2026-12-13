@@ -23,14 +23,14 @@ const NAV_ITEMS = [
 
 export function AppHeader({
   brandLabel = "KAKTUS COFFEE",
-  rightLabel = "Login / Register",
+  rightLabel = "Masuk",
   rightHref = "/login",
 }: AppHeaderProps) {
   const pathname = usePathname();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-kaktus-border/60 bg-kaktus-bg/95 px-6 py-4 backdrop-blur md:px-4 md:py-3 xl:px-12 xl:py-4">
-      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 md:gap-3 xl:gap-6">
+    <header className="sticky top-0 z-40 border-b border-kaktus-border/60 bg-kaktus-bg/95 px-6 py-3 backdrop-blur md:px-8">
+      <div className="mx-auto grid w-full max-w-[1200px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 md:gap-3 xl:gap-6">
         <Link
           href="/"
           aria-label={brandLabel}
@@ -54,7 +54,7 @@ export function AppHeader({
                 href={item.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-10 items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-medium transition-colors md:gap-1 md:px-2 md:text-[11px] xl:gap-2 xl:rounded-xl xl:px-3 xl:text-xs",
+                  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-medium transition-colors md:px-2.5 xl:gap-2 xl:rounded-xl xl:px-3",
                   isActive
                     ? "bg-kaktus-green-dark text-kaktus-green"
                     : "text-kaktus-muted hover:bg-kaktus-surface hover:text-kaktus-text",
@@ -70,7 +70,7 @@ export function AppHeader({
           <Link
             href={rightHref}
             title={rightLabel}
-            className="ml-auto max-w-[112px] truncate text-right text-xs font-semibold text-kaktus-green hover:underline md:max-w-[132px] xl:max-w-[220px]"
+            className="ml-auto inline-flex h-9 max-w-[140px] items-center justify-center truncate rounded-lg border border-kaktus-border bg-kaktus-surface px-3 text-xs font-medium text-kaktus-text transition-colors hover:bg-kaktus-surface-hover md:max-w-[168px] xl:max-w-[220px]"
           >
             {rightLabel}
           </Link>

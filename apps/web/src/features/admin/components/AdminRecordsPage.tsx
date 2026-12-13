@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Search } from "lucide-react";
+import { Search, Star } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -98,9 +98,9 @@ export async function AdminRecordsPage({
                   </p>
                 </div>
                 <span
-                  className={`rounded-lg px-2 py-1 text-[11px] ${room.bookingRooms.length ? "bg-kaktus-amber-dark text-kaktus-amber" : "bg-kaktus-green-dark text-kaktus-green"}`}
+                  className={`rounded-sm px-2 py-1 text-xs font-medium ${room.bookingRooms.length ? "bg-kaktus-amber-dark text-kaktus-amber" : "bg-kaktus-green-dark text-kaktus-green"}`}
                 >
-                  {room.bookingRooms.length ? "TERISI" : "TERSEDIA"}
+                  {room.bookingRooms.length ? "Terisi" : "Tersedia"}
                 </span>
               </CardHeader>
               <CardContent>
@@ -453,7 +453,7 @@ export async function AdminRecordsPage({
                 <p>AC: {r.acStatus}</p>
                 <p>Tanaman: {r.plantsStatus}</p>
                 {r.notes && (
-                  <p className="mt-1 max-w-[220px] text-[11px] italic text-kaktus-muted">
+                  <p className="mt-1 max-w-[220px] text-xs text-kaktus-muted">
                     Catatan: {r.notes}
                   </p>
                 )}
@@ -666,9 +666,12 @@ export async function AdminRecordsPage({
               <Card key={r.id}>
                 <CardContent className="flex flex-wrap items-start justify-between gap-4 p-5">
                   <div>
-                    <p className="font-semibold">
-                      {r.reviewerName ?? r.user?.name ?? "Tamu"} ·{" "}
-                      {"★".repeat(r.rating)}
+                    <p className="flex items-center gap-2 font-semibold">
+                      <span>{r.reviewerName ?? r.user?.name ?? "Tamu"}</span>
+                      <span className="inline-flex items-center gap-1 text-xs tabular-nums text-kaktus-amber">
+                        <Star className="h-3.5 w-3.5 fill-kaktus-amber" />
+                        {r.rating}/5
+                      </span>
                     </p>
                     <p className="mt-1 text-xs text-kaktus-muted">
                       {r.menuName ?? "Reservasi"} ·{" "}

@@ -17,13 +17,13 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
     await Promise.all([searchParams, auth(), getMenuCatalog()]);
 
   return (
-    <div className="min-h-screen bg-kaktus-bg">
+    <div className="min-h-[100dvh]">
       <AppHeader
-        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightLabel={session?.user?.name ?? "Masuk"}
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
-      <div className="mx-auto w-full max-w-[1440px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0 xl:px-12 xl:gap-8">
+      <div className="mx-auto w-full max-w-[1200px] px-6 pt-4 pb-8 space-y-6 md:px-8 md:pt-6 md:pb-10 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0 xl:gap-8">
         <MenuCatalogClient
           menuItems={menuItems}
           initialCategory={requestedCategory}
@@ -40,7 +40,7 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
                 <Card key={rev.id}>
                   <CardContent className="p-4 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold text-kaktus-green">
+                      <span className="text-xs font-semibold text-kaktus-text">
                         {rev.user?.name ?? rev.reviewerName ?? "Tamu Kaktus"}
                       </span>
                       <div className="flex items-center gap-0.5 text-kaktus-amber">
@@ -53,7 +53,7 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
                       {rev.comment}
                     </p>
                     {rev.menuName && (
-                      <p className="text-[10px] text-kaktus-muted">
+                      <p className="text-xs text-kaktus-muted">
                         {rev.menuName}
                       </p>
                     )}

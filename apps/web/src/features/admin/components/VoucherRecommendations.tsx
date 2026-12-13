@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Sparkles } from "lucide-react";
+import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -233,10 +233,7 @@ export function VoucherRecommendations({
     <div className="space-y-6">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-kaktus-green">
-            AI · POS
-          </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-kaktus-text">
+          <h1 className="font-serif text-3xl font-semibold text-kaktus-text">
             Rekomendasi Voucher
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-kaktus-muted">
@@ -245,7 +242,6 @@ export function VoucherRecommendations({
           </p>
         </div>
         <Button onClick={runPrediction} disabled={busy}>
-          <Sparkles className="h-4 w-4" />
           {busy ? "Memproses…" : "Jalankan prediksi"}
         </Button>
       </header>
@@ -274,7 +270,7 @@ export function VoucherRecommendations({
           <Card key={metric.label}>
             <CardContent className="p-4">
               <p className="text-xs text-kaktus-muted">{metric.label}</p>
-              <p className="mt-2 font-serif text-3xl font-semibold text-kaktus-text">
+              <p className="mt-2 font-sans text-3xl font-semibold tabular-nums text-kaktus-text">
                 {metric.value}
               </p>
             </CardContent>
@@ -452,7 +448,7 @@ export function VoucherRecommendations({
                       {(manual ||
                         behavior.rawModelLabel ||
                         behavior.modelSegment) && (
-                        <p className="text-[11px] text-kaktus-muted">
+                        <p className="text-xs text-kaktus-muted">
                           Label model:{" "}
                           {behavior.rawModelLabel ??
                             behavior.modelSegment ??
@@ -463,7 +459,7 @@ export function VoucherRecommendations({
                         Sumber segmen: {source}
                       </p>
                       <p
-                        className={`text-xs ${row.confidence < 0.6 ? "font-semibold text-red-700" : "text-kaktus-muted"}`}
+                        className={`text-xs ${row.confidence < 0.6 ? "font-semibold text-kaktus-danger" : "text-kaktus-muted"}`}
                       >
                         {row.confidence < 0.6
                           ? "Keyakinan model rendah: "

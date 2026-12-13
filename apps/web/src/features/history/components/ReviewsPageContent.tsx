@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Star, X } from "lucide-react";
+import { BackButton } from "@/components/shared/BackButton";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,7 @@ export function ReviewsPageContent({
   ratingCount,
   counts,
 }: Props) {
+  const router = useRouter();
   const [category, setCategory] = useState("semua");
   const [sort, setSort] = useState("terbaru");
   const [visible, setVisible] = useState(9);
@@ -105,15 +108,12 @@ export function ReviewsPageContent({
   }
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-[1200px] space-y-7 px-5 py-8 md:px-8">
-      <header className="space-y-2">
-        <Link
-          href="/"
-          className="text-sm font-semibold text-kaktus-green hover:underline"
-        >
-          {" "}
-          Beranda
-        </Link>
+    <div className="mx-auto w-full max-w-[1200px] space-y-7 px-5 py-8 md:px-8">
+      <header className="space-y-3">
+        <BackButton
+          label="Kembali ke Beranda"
+          onClick={() => router.push("/")}
+        />
         <h1 className="font-serif text-3xl font-semibold text-kaktus-text md:text-4xl">
           Ulasan pelanggan
         </h1>
@@ -124,7 +124,7 @@ export function ReviewsPageContent({
       <section className="grid gap-5 rounded-2xl border border-kaktus-border bg-kaktus-surface/70 p-5 md:grid-cols-[220px_1fr]">
         <div>
           <p className="font-serif text-4xl font-semibold text-kaktus-text">
-            {ratingCount ? ratingAverage.toFixed(1).replace(".", ",") : "—"}
+            {ratingCount ? ratingAverage.toFixed(1).replace(".", ",") : "-"}
             <span className="text-lg text-kaktus-muted"> / 5</span>
           </p>
           <div
@@ -188,10 +188,10 @@ export function ReviewsPageContent({
                   setVisible(9);
                 }}
                 className={cn(
-                  "rounded-full border px-4 py-2 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kaktus-green",
+                  "rounded-full border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kaktus-green",
                   category === value
-                    ? "border-kaktus-green bg-kaktus-green text-kaktus-green-ink"
-                    : "border-kaktus-border text-kaktus-muted hover:text-kaktus-text",
+                    ? "border-kaktus-green bg-kaktus-green-active text-kaktus-text"
+                    : "border-kaktus-border bg-kaktus-surface text-kaktus-muted hover:text-kaktus-text hover:bg-kaktus-surface-hover",
                 )}
               >
                 {label}
@@ -424,15 +424,6 @@ export function ReviewsPageContent({
                   autoComplete="off"
                 />
               </div>
-              <div className="absolute -left-[10000px]" aria-hidden="true">
-                <label htmlFor="review-website">Jangan isi</label>
-                <input
-                  id="review-website"
-                  name="website"
-                  tabIndex={-1}
-                  autoComplete="off"
-                />
-              </div>
               {message && (
                 <p
                   role="status"
@@ -449,6 +440,6 @@ export function ReviewsPageContent({
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
 }

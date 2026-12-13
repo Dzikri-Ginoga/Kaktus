@@ -1,3 +1,4 @@
+import { useId } from "react";
 import Image from "next/image";
 import { Coffee } from "lucide-react";
 
@@ -154,6 +155,8 @@ function DrinkIllustration({
   style: { color: string; accent: string; garnish: string };
 }) {
   const id = productSlug(name);
+  const uid = useId().replace(/:/g, "");
+  const defId = `${id}-${uid}`;
   const milkBase = [
     "kopi-susu-kaktus",
     "opuntia",
@@ -183,28 +186,28 @@ function DrinkIllustration({
       className="h-full w-full"
     >
       <defs>
-        <linearGradient id={`bg-${id}`} x1="0" x2="1" y1="0" y2="1">
-          <stop stopColor="#f5f1df" />
-          <stop offset=".55" stopColor="#e8edda" />
-          <stop offset="1" stopColor="#cfdcba" />
+        <linearGradient id={`bg-${defId}`} x1="0" x2="1" y1="0" y2="1">
+          <stop stopColor="#16291d" />
+          <stop offset=".55" stopColor="#111a14" />
+          <stop offset="1" stopColor="#0d0d0d" />
         </linearGradient>
-        <linearGradient id={`liquid-${id}`} x1="0" x2="1" y1="0" y2=".25">
+        <linearGradient id={`liquid-${defId}`} x1="0" x2="1" y1="0" y2=".25">
           <stop stopColor={style.accent} />
           <stop offset=".25" stopColor={style.color} />
           <stop offset=".78" stopColor={style.color} />
           <stop offset="1" stopColor={style.accent} />
         </linearGradient>
-        <linearGradient id={`glass-${id}`} x1="0" x2="1" y1="0" y2="0">
+        <linearGradient id={`glass-${defId}`} x1="0" x2="1" y1="0" y2="0">
           <stop stopColor="#fff" stopOpacity=".76" />
           <stop offset=".12" stopColor="#fff" stopOpacity=".08" />
           <stop offset=".78" stopColor="#fff" stopOpacity=".04" />
           <stop offset="1" stopColor="#fff" stopOpacity=".72" />
         </linearGradient>
-        <clipPath id={`cup-${id}`}>
+        <clipPath id={`cup-${defId}`}>
           <path d="M43 36h74l-10 96q-1 8-10 8H63q-9 0-10-8z" />
         </clipPath>
         <filter
-          id={`shadow-${id}`}
+          id={`shadow-${defId}`}
           x="-50%"
           y="-50%"
           width="200%"
@@ -213,33 +216,33 @@ function DrinkIllustration({
           <feGaussianBlur stdDeviation="4" />
         </filter>
       </defs>
-      <rect width="160" height="160" rx="18" fill={`url(#bg-${id})`} />
+      <rect width="160" height="160" rx="18" fill={`url(#bg-${defId})`} />
       <path
         d="M0 48q20-25 42 0t42 0 42 0 34-7v-41H0z"
-        fill="#496b48"
-        opacity=".1"
+        fill="#79db8d"
+        opacity=".08"
       />
       <path
         d="M0 128q20-19 42 0t42 0 42 0 34-7v39H0z"
-        fill="#456848"
-        opacity=".1"
+        fill="#79db8d"
+        opacity=".06"
       />
       <ellipse
         cx="80"
         cy="145"
         rx="42"
         ry="6"
-        fill="#263d2b"
-        opacity=".25"
-        filter={`url(#shadow-${id})`}
+        fill="#000000"
+        opacity=".45"
+        filter={`url(#shadow-${defId})`}
       />
-      <g clipPath={`url(#cup-${id})`}>
+      <g clipPath={`url(#cup-${defId})`}>
         <rect
           x="42"
           y="35"
           width="76"
           height="104"
-          fill={`url(#liquid-${id})`}
+          fill={`url(#liquid-${defId})`}
         />
         {milkBase && (
           <>
@@ -290,7 +293,7 @@ function DrinkIllustration({
       </g>
       <path
         d="M43 36h74l-10 96q-1 8-10 8H63q-9 0-10-8z"
-        fill={`url(#glass-${id})`}
+        fill={`url(#glass-${defId})`}
         stroke="#fff"
         strokeOpacity=".92"
         strokeWidth="2.4"
@@ -403,6 +406,23 @@ function DrinkIllustration({
   );
 }
 
+function normalizeImageSrc(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (
+    !trimmed.startsWith("/") &&
+    !trimmed.startsWith("http://") &&
+    !trimmed.startsWith("https://")
+  ) {
+    return null;
+  }
+  try {
+    return encodeURI(decodeURI(trimmed));
+  } catch {
+    return encodeURI(trimmed);
+  }
+}
+
 export function MenuItemArtwork({
   id,
   name,
@@ -419,8 +439,10 @@ export function MenuItemArtwork({
   const slug = productSlug(name);
   const poster = FOOD_ASSETS[slug];
   const src =
-    imageUrl ??
-    (poster ? `/images/menu/makan/Screenshot 2026-12-03 ${poster}.png` : null);
+    normalizeImageSrc(imageUrl) ??
+    (poster
+      ? encodeURI(`/images/menu/makan/Screenshot 2026-12-03 ${poster}.png`)
+      : null);
   const drinkSlug = slug.replace(/-(reguler|large)$/, "");
   const drinkStyle =
     DRINK_STYLES[drinkSlug] ??
@@ -428,7 +450,7 @@ export function MenuItemArtwork({
       ? DRINK_STYLES["kaktus-creamy-latte"]
       : undefined);
 
-  if (drinkStyle && src) {
+  if (src) {
     return (
       <Image src={src} alt={name} fill sizes={sizes} className="object-cover" />
     );

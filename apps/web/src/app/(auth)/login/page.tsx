@@ -62,8 +62,7 @@ export default function LoginPage() {
           Masuk akun
         </h1>
         <p className="text-xs text-kaktus-muted leading-relaxed">
-          Kelola reservasi, kumpulkan poin, atau akses operasional Kaktus
-          Coffee.
+          Kelola reservasi, kumpulkan poin, atau akses operasional Kaktus Coffee
         </p>
       </div>
 

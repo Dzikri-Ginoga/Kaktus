@@ -10,10 +10,7 @@ export default async function WorkerSchedulePage() {
   return (
     <div className="space-y-5">
       <header>
-        <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-          Jadwal & riwayat
-        </p>
-        <h1 className="mt-2 font-serif text-2xl font-semibold">Tugas worker</h1>
+        <h1 className="font-serif text-2xl font-semibold">Tugas worker</h1>
       </header>
       <Card>
         <CardHeader>

@@ -24,10 +24,10 @@ import {
 import type { BookingPatternsData } from "@/features/admin/queries/admin-queries";
 
 const STATUS_COLORS: Record<string, string> = {
-  HOLD: "#f9a825",
+  HOLD: "#e9bd68",
   CONFIRMED: "#1f9d55",
-  COMPLETED: "#3b82f6",
-  CANCELLED: "#ef4444",
+  COMPLETED: "#6ed7c6",
+  CANCELLED: "#f5a29a",
   EXPIRED: "#737373",
 };
 
@@ -77,7 +77,7 @@ export function BookingPatternsCharts({ data }: { data: BookingPatternsData }) {
                 <p className="text-xs text-kaktus-muted">
                   Total & Booking Aktif
                 </p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {data.totalBookings}
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -88,7 +88,7 @@ export function BookingPatternsCharts({ data }: { data: BookingPatternsData }) {
             <Card>
               <CardContent className="p-5">
                 <p className="text-xs text-kaktus-muted">Jam & Hari Tersibuk</p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {data.peakHourLabel}
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -99,7 +99,7 @@ export function BookingPatternsCharts({ data }: { data: BookingPatternsData }) {
             <Card>
               <CardContent className="p-5">
                 <p className="text-xs text-kaktus-muted">Rata-rata Durasi</p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {data.avgDurationHours} jam
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -112,7 +112,7 @@ export function BookingPatternsCharts({ data }: { data: BookingPatternsData }) {
                 <p className="text-xs text-kaktus-muted">
                   Rasio Batal & Hangus
                 </p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {cancelExpireTotal}%
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -182,14 +182,14 @@ export function BookingPatternsCharts({ data }: { data: BookingPatternsData }) {
                       dataKey="weekday"
                       name="Hari Kerja"
                       stackId="a"
-                      fill="#1f9d55"
+                      fill="#3a3a38"
                       radius={[0, 0, 0, 0]}
                     />
                     <Bar
                       dataKey="weekend"
                       name="Akhir Pekan"
                       stackId="a"
-                      fill="#79db8d"
+                      fill="#1f9d55"
                       radius={[4, 4, 0, 0]}
                     />
                   </BarChart>
@@ -270,7 +270,7 @@ export function BookingPatternsCharts({ data }: { data: BookingPatternsData }) {
                       dataKey="MEETING_PLUS"
                       name="Paket Meeting Plus"
                       stackId="pkg"
-                      fill="#3b82f6"
+                      fill="#6ed7c6"
                     />
                     <Bar
                       dataKey="CUSTOM"

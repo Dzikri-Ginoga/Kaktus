@@ -63,9 +63,9 @@ export default async function ReviewsPage() {
       : null;
 
   return (
-    <div className="min-h-screen bg-kaktus-bg">
+    <div className="min-h-[100dvh]">
       <AppHeader
-        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightLabel={session?.user?.name ?? "Masuk"}
         rightHref={session?.user ? "/profil" : "/login"}
       />
       {jsonLd && (

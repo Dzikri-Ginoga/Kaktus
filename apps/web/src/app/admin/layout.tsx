@@ -14,7 +14,7 @@ export default async function AdminLayout({
   if (session.user.role !== Role.ADMIN) redirect("/");
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-kaktus-bg text-kaktus-text lg:pl-[228px]">
+    <div className="min-h-screen overflow-x-hidden bg-kaktus-bg text-kaktus-text lg:pl-[248px]">
       <AdminSidebar />
       <div className="mx-auto flex min-h-screen max-w-[1440px] min-w-0 flex-col">
         <AdminMobileNav />

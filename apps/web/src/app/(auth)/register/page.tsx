@@ -53,7 +53,7 @@ export default function RegisterPage() {
           Daftar member
         </h1>
         <p className="text-xs text-kaktus-muted leading-relaxed">
-          Gabung komunitas Kaktus Coffee dan dapatkan poin di setiap reservasi.
+          Gabung komunitas Kaktus Coffee dan dapatkan poin di setiap reservasi
         </p>
       </div>
 

@@ -630,7 +630,7 @@ export function AdminBookingDetailClient({
           href={waCustomerLink}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-kaktus-green-solid px-4 text-xs font-semibold text-kaktus-green-ink hover:bg-[#1a8748]"
+          className="inline-flex h-10 items-center gap-2 rounded-xl bg-kaktus-green-solid px-4 text-xs font-semibold text-kaktus-green-ink transition-colors hover:bg-kaktus-green-hover"
         >
           <MessageCircle className="h-4 w-4" />
           Kirim Rincian Terbaru via WhatsApp
@@ -638,7 +638,7 @@ export function AdminBookingDetailClient({
       </div>
 
       {isHold && hasPaid && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
+        <div className="rounded-xl border border-kaktus-amber/40 bg-kaktus-amber-dark/60 p-3 text-xs text-kaktus-amber">
           Booking HOLD ini sudah memiliki pembayaran tercatat. HOLD tidak akan
           kedaluwarsa otomatis — silakan segera{" "}
           <span className="font-semibold">Konfirmasi</span> (jika sudah lunas)
@@ -650,7 +650,7 @@ export function AdminBookingDetailClient({
         <div
           className={`rounded-xl border p-3 text-xs ${
             feedback.type === "ok"
-              ? "border-kaktus-green/40 bg-[#132219] text-kaktus-green"
+              ? "border-kaktus-green/40 bg-kaktus-green-tint text-kaktus-green"
               : "border-kaktus-danger/40 bg-kaktus-danger-dark text-kaktus-danger"
           }`}
         >
@@ -722,7 +722,7 @@ export function AdminBookingDetailClient({
                 </div>
               )}
               {balance.status === "OVERPAID" && (
-                <div className="flex justify-between text-amber-400 font-semibold">
+                <div className="flex justify-between text-kaktus-amber font-semibold">
                   <span>Kelebihan Bayar (dicatat):</span>
                   <span>{formatRupiah(balance.overpaidAmount)}</span>
                 </div>
@@ -929,8 +929,8 @@ export function AdminBookingDetailClient({
             </div>
 
             {revTargetId && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-3 space-y-2.5">
-                <p className="text-xs font-semibold text-amber-200">
+              <div className="rounded-xl border border-kaktus-amber/40 bg-kaktus-amber-dark/40 p-3 space-y-2.5">
+                <p className="text-xs font-semibold text-kaktus-amber">
                   Buat Entri Pembalik Pembayaran
                 </p>
                 <div className="grid gap-2 md:grid-cols-3">
@@ -1043,7 +1043,7 @@ export function AdminBookingDetailClient({
                         onClick={() => toggleRoom(room.id)}
                         className={`rounded-xl border px-3 py-2 text-xs transition-colors ${
                           active
-                            ? "border-kaktus-green bg-[#132219] text-kaktus-green font-semibold"
+                            ? "border-kaktus-green bg-kaktus-green-tint text-kaktus-green font-semibold"
                             : "border-kaktus-border bg-kaktus-surface-alt text-kaktus-text hover:bg-kaktus-surface-hover"
                         }`}
                       >
@@ -1382,7 +1382,7 @@ export function AdminBookingDetailClient({
                 {useManualTotal && (
                   <div className="space-y-2 border-t border-kaktus-border pt-2.5">
                     {manualItemsChanged && (
-                      <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200">
+                      <p className="rounded-sm border border-kaktus-amber/40 bg-kaktus-amber-dark/60 p-2 text-kaktus-amber">
                         Item atau jadwal berubah setelah total manual diatur.
                         Periksa kembali nominal manual atau klik &ldquo;Kembali
                         ke Hitungan Otomatis&rdquo;.
