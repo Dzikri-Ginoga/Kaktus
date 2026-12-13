@@ -10,6 +10,7 @@ import { haversineDistanceMeters, isValidCoordinates } from "@/lib/geo";
 import { getWorkerFeatureSettings } from "@/features/admin/queries/admin-queries";
 import { uploadMonitoringPhotoBuffer } from "@/lib/supabase-storage";
 import { resolveShiftValidation } from "@/features/worker/shift-validation";
+import { validateUploadedImageFile } from "@/lib/upload-validator";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -182,16 +183,9 @@ export async function createMonitoringReportAction(formData: FormData) {
       error: "Foto kondisi ruangan setelah monitoring wajib diunggah.",
     };
   }
-  if (afterPhoto.size > 5 * 1024 * 1024) {
-    return { success: false as const, error: "Foto maksimal 5 MB." };
-  }
-  if (
-    !new Set(["image/jpeg", "image/png", "image/webp"]).has(afterPhoto.type)
-  ) {
-    return {
-      success: false as const,
-      error: "Format foto harus JPEG, PNG, atau WEBP.",
-    };
+  const uploadValidation = validateUploadedImageFile(afterPhoto);
+  if (!uploadValidation.valid) {
+    return { success: false as const, error: uploadValidation.error };
   }
 
   // Read photo bytes once: used for SHA-256 dedup, Supabase upload, and AI CV without redundant downloads.

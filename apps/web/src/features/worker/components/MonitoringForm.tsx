@@ -229,7 +229,10 @@ export function MonitoringForm({
     startTransition(async () => {
       const response = await createMonitoringReportAction(data);
       if (!response.success) {
-        setResult({ ok: false, text: response.error });
+        setResult({
+          ok: false,
+          text: response.error ?? "Gagal mengirim laporan.",
+        });
         return;
       }
       setResult({
