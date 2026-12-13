@@ -102,7 +102,7 @@ Keluaran: tabel fitur per transaksi di `notebooks/outputs/transaction_features.c
 - [x] Skema database dan data dummy (dewa)
 - [x] `01_eda_rooms_packages.ipynb`
 - [x] `02_eda_booking_patterns.ipynb`
-- [ ] `03_eda_room_monitoring.ipynb`
+- [x] `03_eda_room_monitoring.ipynb`
 - [x] `04_data_understanding_transaction_patterns.ipynb`
 
 ### Prioritas 1: Blocker
