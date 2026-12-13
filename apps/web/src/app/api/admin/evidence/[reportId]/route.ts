@@ -22,8 +22,9 @@ export async function GET(
       afterPhotoUrl: true,
     },
   });
+  if (!report) return new Response("Not found", { status: 404 });
   const photoReference =
-    report?.[field as "photoUrl" | "beforePhotoUrl" | "afterPhotoUrl"];
+    report[field as "photoUrl" | "beforePhotoUrl" | "afterPhotoUrl"];
   if (!photoReference) return new Response("Not found", { status: 404 });
   try {
     const file = await readMonitoringPhoto(photoReference);
