@@ -1,3 +1,5 @@
+# Docker Compose configuration for local development only.
+# Database port is bound to localhost (127.0.0.1) to prevent external access.
 services:
   postgres:
     image: postgres:16-alpine
@@ -8,7 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kaktus_secret_123}
       POSTGRES_DB: ${POSTGRES_DB:-kaktus_coffee_db}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
