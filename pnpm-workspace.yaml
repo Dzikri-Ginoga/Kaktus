@@ -1,5 +1,8 @@
 packages:
   - "apps/*"
+overrides:
+  postcss: 8.5.35
+  zod: 4.6.6
 allowBuilds:
   '@prisma/client': true
   '@prisma/engines': true
