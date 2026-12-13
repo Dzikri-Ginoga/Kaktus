@@ -5,6 +5,7 @@ import { signIn, signOut, auth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import { getClientIp } from "@/lib/client-ip";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { normalizePhoneForRateLimit } from "@/lib/phone";
 import {
   authenticateWithRole,
   GENERIC_LOGIN_ERROR,
@@ -34,11 +35,16 @@ export async function loginAction(input: {
   }
 
   const identifier = input.identifier.trim();
-  const rateLimitIdentity = await checkRateLimit(identifier, {
-    action: "login:identity",
-    windowMs: 15 * 60 * 1000,
-    maxAttempts: 5,
-  });
+  const rateLimitIdentity = await checkRateLimit(
+    identifier.includes("@")
+      ? identifier.toLowerCase()
+      : normalizePhoneForRateLimit(identifier),
+    {
+      action: "login:identity",
+      windowMs: 15 * 60 * 1000,
+      maxAttempts: 5,
+    },
+  );
   if (!rateLimitIdentity.allowed) {
     return {
       success: false,

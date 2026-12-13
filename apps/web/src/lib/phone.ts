@@ -11,6 +11,15 @@ export function sanitizePhoneInput(rawPhone: string): string {
  * Generates normalized candidate representations of a phone number for DB lookup.
  * Example: "+62 812-3456-789" -> ["+628123456789", "628123456789", "08123456789"]
  */
+export function normalizePhoneForRateLimit(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, "");
+  if (digits.startsWith("0") && digits.length > 1)
+    return `62${digits.slice(1)}`;
+  if (digits.startsWith("62") && digits.length > 2) return digits;
+  if (digits.startsWith("8") && digits.length >= 8) return `62${digits}`;
+  return digits;
+}
+
 export function getPhoneLookupCandidates(rawPhone: string): string[] {
   const trimmed = rawPhone.trim();
   if (!trimmed) return [];

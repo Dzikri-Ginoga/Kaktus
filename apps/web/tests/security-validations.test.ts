@@ -6,6 +6,7 @@ import {
   cleanupExpiredRateLimits,
 } from "../src/lib/rate-limit";
 import { validateUploadedImageFile } from "../src/lib/upload-validator";
+import { normalizePhoneForRateLimit } from "../src/lib/phone";
 
 before(async () => {
   await db.$executeRawUnsafe(`
@@ -75,6 +76,24 @@ test("rate limit: tracks IP and identity counters independently", async () => {
   assert.equal(
     (await checkRateLimit("user@example.com", idConfig)).allowed,
     true,
+  );
+});
+
+test("rate limit: phone format variants resolve to one identity", async () => {
+  const formats = ["08123456789", "628123456789", "+62 812-3456-789"];
+  assert.deepEqual(formats.map(normalizePhoneForRateLimit), [
+    "628123456789",
+    "628123456789",
+    "628123456789",
+  ]);
+
+  const config = { action: "login:identity", windowMs: WINDOW, maxAttempts: 2 };
+  await checkRateLimit(normalizePhoneForRateLimit(formats[0]), config);
+  await checkRateLimit(normalizePhoneForRateLimit(formats[1]), config);
+  assert.equal(
+    (await checkRateLimit(normalizePhoneForRateLimit(formats[2]), config))
+      .allowed,
+    false,
   );
 });
 
