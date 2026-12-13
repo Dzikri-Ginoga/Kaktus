@@ -33,13 +33,19 @@ Folder ini dikhususkan untuk tim **Data Science Specialist** guna melakukan anal
 
 ### `03_eda_room_monitoring.ipynb`
 
-Sumber: laporan scan QR dan jadwal staf. Hasilnya dipakai AE untuk modul validasi staf.
+Sumber: laporan monitoring (scan QR), jadwal shift pekerja, dan data ruangan/lokasi. Notebook ini tidak dipakai untuk pelatihan model; tujuannya menganalisis kepatuhan monitoring dan menyiapkan definisi serta metrik yang dapat ditampilkan admin pada dashboard Performa Pekerja. Notebook hanya menyajikan data pelaksanaan tugas (siapa, di mana, kapan, tepat waktu atau tidak) dan tidak memberi skor atau peringkat individu.
 
-| #   | Pertanyaan                                                                                                       | Tujuan                                 |
-| --- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| 9   | Seperti apa distribusi selisih waktu scan terhadap jadwal (tepat waktu, terlambat, terlalu awal, tidak scan)?    | Ambang kategori valid dan tidak sesuai |
-| 10  | Siapa saja staf dan bagaimana jadwal tugasnya per ruangan, dan apakah ada scan oleh staf yang tidak dijadwalkan? | Tabel referensi pencocokan jadwal      |
-| 11  | Berapa proporsi laporan dengan data tidak lengkap (foto kosong, kondisi kosong, QR tidak dikenal)?               | Aturan penolakan input                 |
+Acuan jadwal dari salinan form kertas: interval patroli 15 menit (form Server Operational Travel Path) atau 1 jam (form Checklist Travel Path Server); jam operasional 08.00-22.00.
+
+| #   | Pertanyaan                                                                                                       | Tujuan                                           |
+| --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 9   | Seperti apa distribusi selisih waktu scan terhadap jadwal (tepat waktu, terlambat, terlalu awal, tidak scan)?    | Ambang kategori valid dan tidak sesuai           |
+| 10  | Siapa saja staf dan bagaimana jadwal tugasnya per ruangan, dan apakah ada scan oleh staf yang tidak dijadwalkan? | Tabel referensi pencocokan jadwal                |
+| 11  | Berapa proporsi laporan dengan data tidak lengkap (foto kosong, kondisi kosong, QR tidak dikenal)?               | Aturan penolakan input                           |
+| 19  | Siapa yang melakukan monitoring di tiap lokasi, shift, dan jam, dan berapa banyak laporan per pekerja?           | Tampilan "siapa mengerjakan apa" untuk admin     |
+| 20  | Berapa rasio tepat waktu, terlambat, terlalu awal, dan slot terlewat per pekerja?                                | Fakta kepatuhan jadwal, tanpa skor tunggal       |
+| 21  | Lokasi dan jam mana yang paling sering terlewat atau terlambat dicek?                                            | Mendeteksi titik lemah operasional               |
+| 22  | Bagaimana tren kepatuhan per hari dan minggu, dan metrik apa yang layak ditampilkan sebagai ringkasan admin?     | Dasar kartu ringkasan dashboard Performa Pekerja |
 
 ### `04_data_understanding_transaction_patterns.ipynb`
 
@@ -83,11 +89,11 @@ Keluaran: tabel fitur per transaksi di `notebooks/outputs/transaction_features.c
 
 ### Pertanyaan non-notebook
 
-| #   | Pertanyaan                               | Status                                                                                                    |
-| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 7   | Form kertas kontrol ruangan              | Belum                                                                                                     |
-| 8   | Frekuensi monitoring dan jam operasional | Belum                                                                                                     |
-| 18  | (ke AE) Target klasifikasi               | Terjawab: clustering transaksi dulu, lalu segmen menjadi label klasifikasi. Level analisis: per transaksi |
+| #   | Pertanyaan                               | Status                                                                                                                                                                            |
+| :-- | :--------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7   | Form kertas kontrol ruangan              | Terjawab: dua form (_Server Operational Travel Path_ dan _Checklist Travel Path Server_); berisi centang per lokasi dan jam, catatan shift, nama server; tanpa kolom kondisi/foto |
+| 8   | Frekuensi monitoring dan jam operasional | Terjawab: tiap 15 menit (form 1, 10.00–22.00) atau tiap 1 jam (form 2, 08.00–22.00); form acuan sistem perlu dikonfirmasi                                                         |
+| 18  | (ke AE) Target klasifikasi               | Terjawab: _clustering_ transaksi dulu, lalu segmen menjadi label klasifikasi. Level analisis: per transaksi                                                                       |
 
 ## To-Do List Data Science
 
@@ -96,8 +102,8 @@ Keluaran: tabel fitur per transaksi di `notebooks/outputs/transaction_features.c
 - [x] Skema database dan data dummy (dewa)
 - [x] `01_eda_rooms_packages.ipynb`
 - [x] `02_eda_booking_patterns.ipynb`
-- [ ] `03_eda_room_monitoring.ipynb`
-- [ ] `04_data_understanding_transaction_patterns.ipynb`
+- [x] `03_eda_room_monitoring.ipynb`
+- [x] `04_data_understanding_transaction_patterns.ipynb`
 
 ### Prioritas 1: Blocker
 
