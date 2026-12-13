@@ -11,6 +11,10 @@ import { Input, Label } from "@/components/ui/input";
 import { BackButton } from "@/components/shared/BackButton";
 import { PriceBreakdown } from "@/components/shared/PriceBreakdown";
 import { RoomImageGallery } from "@/components/shared/RoomImageGallery";
+import {
+  getRoomCombinationLabel,
+  validateRoomCombination,
+} from "@/lib/room-rules";
 import { formatRupiah } from "@/lib/money";
 import {
   createBookingAction,
@@ -260,6 +264,13 @@ export function BookingWizard({
     [rooms, selectedRoomIds],
   );
 
+  const roomCombinationCheck = useMemo(() => {
+    if (selectedRooms.length === 0) {
+      return { valid: true as const };
+    }
+    return validateRoomCombination(selectedRooms.map((r) => r.slug));
+  }, [selectedRooms]);
+
   const selectedAddons = useMemo(
     () => addons.filter((a) => selectedAddonIds.includes(a.id)),
     [addons, selectedAddonIds],
@@ -353,11 +364,34 @@ export function BookingWizard({
 
   const toggleRoom = (roomId: string) => {
     if (roomConflictMap.has(roomId)) return;
-    setSelectedRoomIds((prev) =>
-      prev.includes(roomId)
-        ? prev.filter((id) => id !== roomId)
-        : [...prev, roomId],
-    );
+    setErrorMessage(null);
+
+    const clickedRoom = rooms.find((r) => r.id === roomId);
+    if (!clickedRoom) return;
+
+    if (selectedRoomIds.includes(roomId)) {
+      setSelectedRoomIds((prev) => prev.filter((id) => id !== roomId));
+      return;
+    }
+
+    // Jika memilih GKR atau sebelumnya GKR terpilih, otomatis ganti pilihan ke ruangan tersebut
+    const hasGkrSelected = selectedRooms.some((r) => r.slug === "gkr");
+    if (clickedRoom.slug === "gkr" || hasGkrSelected) {
+      setSelectedRoomIds([roomId]);
+      return;
+    }
+
+    const nextIds = [...selectedRoomIds, roomId];
+    const nextSlugs = rooms
+      .filter((r) => nextIds.includes(r.id))
+      .map((r) => r.slug);
+    const check = validateRoomCombination(nextSlugs);
+    if (!check.valid) {
+      setErrorMessage(check.error ?? "Kombinasi ruangan tidak valid.");
+      return;
+    }
+
+    setSelectedRoomIds(nextIds);
   };
 
   const toggleAddon = (addonId: string) => {
@@ -372,6 +406,12 @@ export function BookingWizard({
     setErrorMessage(null);
     if (selectedRoomIds.length === 0) {
       setErrorMessage("Pilih minimal 1 ruangan yang tersedia.");
+      return;
+    }
+    if (!roomCombinationCheck.valid) {
+      setErrorMessage(
+        roomCombinationCheck.error ?? "Kombinasi ruangan tidak valid.",
+      );
       return;
     }
     setStep(2);
@@ -746,11 +786,31 @@ export function BookingWizard({
           </Card>
 
           <div className="space-y-2.5">
+            {selectedRooms.length > 0 && roomCombinationCheck.valid && (
+              <p className="text-xs text-kaktus-green">
+                Konfigurasi terpilih:{" "}
+                <span className="font-semibold">
+                  {getRoomCombinationLabel(selectedRooms.map((r) => r.slug))}
+                </span>
+              </p>
+            )}
+            {!roomCombinationCheck.valid && roomCombinationCheck.error && (
+              <div className="rounded-[12px] border border-kaktus-danger/35 bg-kaktus-danger-dark p-3 text-xs text-kaktus-danger">
+                {roomCombinationCheck.error}
+              </div>
+            )}
+            {errorMessage && step === 1 && (
+              <div className="rounded-[12px] border border-kaktus-danger/35 bg-kaktus-danger-dark p-3 text-xs text-kaktus-danger">
+                {errorMessage}
+              </div>
+            )}
             <Button
               type="button"
               className="w-full"
               onClick={handleGoToStep2}
-              disabled={selectedRoomIds.length === 0}
+              disabled={
+                selectedRoomIds.length === 0 || !roomCombinationCheck.valid
+              }
             >
               Lanjut isi data tamu
             </Button>

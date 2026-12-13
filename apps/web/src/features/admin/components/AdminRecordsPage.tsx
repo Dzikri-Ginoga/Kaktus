@@ -15,6 +15,7 @@ import {
   getAdminRoomData,
   getAdminSettings,
   getAdminShiftCountsByDate,
+  getAdminShiftResources,
   getAdminShifts,
   getAdminTransactions,
   getAdminWorkers,
@@ -274,7 +275,7 @@ export async function AdminRecordsPage({
             shiftsCount: w._count.shifts,
             reportsCount: w._count.reports,
           }))}
-          initialAllowManualToken={featureSettings.allowManualToken}
+          initialSettings={featureSettings}
         />
       </div>
     );
@@ -283,15 +284,13 @@ export async function AdminRecordsPage({
   if (section === "jadwal") {
     const [shifts, { workers, rooms }, shiftCountsByDate] = await Promise.all([
       getAdminShifts(),
-      getAdminResources(),
+      getAdminShiftResources(),
       getAdminShiftCountsByDate(),
     ]);
     const activeWorkers = workers
       .filter((w) => w.isActive)
       .map((w) => ({ id: w.id, name: w.name }));
-    const activeRooms = rooms
-      .filter((r) => r.isActive)
-      .map((r) => ({ id: r.id, name: r.name }));
+    const activeRooms = rooms.map((r) => ({ id: r.id, name: r.name }));
 
     return (
       <div className="space-y-6">
@@ -413,6 +412,11 @@ export async function AdminRecordsPage({
               </td>
               <td className="py-3">
                 <StatusBadge status={r.validationStatus} />
+                {r.validationReason && (
+                  <p className="mt-1 max-w-[200px] text-[11px] leading-snug text-kaktus-muted">
+                    {r.validationReason}
+                  </p>
+                )}
               </td>
               <td className="py-3">
                 {r.beforePhotoUrl && r.afterPhotoUrl ? (

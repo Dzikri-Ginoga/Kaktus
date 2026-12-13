@@ -4,9 +4,12 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   CalendarClock,
+  Camera,
   CheckCircle2,
   KeyRound,
   Loader2,
+  LocateFixed,
+  MapPin,
   Pencil,
   Power,
   QrCode,
@@ -46,18 +49,45 @@ type ActiveModal =
   | { type: "delete"; worker: WorkerListItem }
   | null;
 
+export type WorkerSettingsState = {
+  allowManualToken: boolean;
+  cameraOnly: boolean;
+  geofenceEnabled: boolean;
+  cafeLatitude: number | null;
+  cafeLongitude: number | null;
+  geofenceRadiusMeters: number;
+};
+
 export function WorkerManagementPanel({
   initialWorkers,
-  initialAllowManualToken,
+  initialSettings,
 }: {
   initialWorkers: WorkerListItem[];
-  initialAllowManualToken: boolean;
+  initialSettings: WorkerSettingsState;
 }) {
   const [workers, setWorkers] = useState<WorkerListItem[]>(initialWorkers);
   const [allowManualToken, setAllowManualToken] = useState(
-    initialAllowManualToken,
+    initialSettings.allowManualToken,
   );
-  const [savingFeature, setSavingFeature] = useState(false);
+  const [cameraOnly, setCameraOnly] = useState(initialSettings.cameraOnly);
+  const [geofenceEnabled, setGeofenceEnabled] = useState(
+    initialSettings.geofenceEnabled,
+  );
+  const [latInput, setLatInput] = useState(
+    initialSettings.cafeLatitude !== null
+      ? String(initialSettings.cafeLatitude)
+      : "",
+  );
+  const [lngInput, setLngInput] = useState(
+    initialSettings.cafeLongitude !== null
+      ? String(initialSettings.cafeLongitude)
+      : "",
+  );
+  const [radiusInput, setRadiusInput] = useState(
+    String(initialSettings.geofenceRadiusMeters),
+  );
+  const [savingFeature, setSavingFeature] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -138,13 +168,13 @@ export function WorkerManagementPanel({
   const handleToggleManualToken = async () => {
     const nextValue = !allowManualToken;
     setAllowManualToken(nextValue);
-    setSavingFeature(true);
+    setSavingFeature("manual");
     setFeedback(null);
 
     const res = await updateWorkerFeatureSettingAction({
       allowManualToken: nextValue,
     });
-    setSavingFeature(false);
+    setSavingFeature(null);
 
     if (!res.success) {
       setAllowManualToken(!nextValue);
@@ -158,6 +188,168 @@ export function WorkerManagementPanel({
         ? "Input manual kode ruangan diaktifkan. Worker dapat scan QR atau ketik kode."
         : "Input manual kode ruangan dinonaktifkan. Worker kini wajib menggunakan Scan QR.",
     });
+  };
+
+  const handleToggleCameraOnly = async () => {
+    const nextValue = !cameraOnly;
+    setCameraOnly(nextValue);
+    setSavingFeature("camera");
+    setFeedback(null);
+
+    const res = await updateWorkerFeatureSettingAction({
+      cameraOnly: nextValue,
+    });
+    setSavingFeature(null);
+
+    if (!res.success) {
+      setCameraOnly(!nextValue);
+      setFeedback({ ok: false, message: res.error });
+      return;
+    }
+
+    setFeedback({
+      ok: true,
+      message: nextValue
+        ? "Mode Kamera Langsung aktif. Worker tidak dapat mengunggah foto dari galeri."
+        : "Mode Kamera Langsung dimatikan. Worker dapat mengunggah foto atau pakai kamera.",
+    });
+  };
+
+  const handleToggleGeofence = async () => {
+    const nextValue = !geofenceEnabled;
+    const parsedLat = latInput.trim() ? Number(latInput.trim()) : null;
+    const parsedLng = lngInput.trim() ? Number(lngInput.trim()) : null;
+    const parsedRadius = Math.round(Number(radiusInput.trim()) || 100);
+
+    if (
+      nextValue &&
+      (parsedLat === null ||
+        parsedLng === null ||
+        !Number.isFinite(parsedLat) ||
+        !Number.isFinite(parsedLng))
+    ) {
+      setFeedback({
+        ok: false,
+        message:
+          "Isi atau ambil koordinat Lokasi Kaktus Coffee terlebih dahulu sebelum menyalakan Geofencing.",
+      });
+      return;
+    }
+
+    setGeofenceEnabled(nextValue);
+    setSavingFeature("geofence");
+    setFeedback(null);
+
+    const res = await updateWorkerFeatureSettingAction({
+      geofenceEnabled: nextValue,
+      ...(parsedLat !== null && parsedLng !== null
+        ? {
+            cafeLatitude: parsedLat,
+            cafeLongitude: parsedLng,
+            geofenceRadiusMeters: Math.min(5000, Math.max(20, parsedRadius)),
+          }
+        : {}),
+    });
+    setSavingFeature(null);
+
+    if (!res.success) {
+      setGeofenceEnabled(!nextValue);
+      setFeedback({ ok: false, message: res.error });
+      return;
+    }
+
+    setFeedback({
+      ok: true,
+      message: nextValue
+        ? `Geofencing aktif (radius ${Math.min(5000, Math.max(20, parsedRadius))} m). Monitoring dari luar area kafe akan ditolak.`
+        : "Geofencing dinonaktifkan.",
+    });
+  };
+
+  const handleSaveLocation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedLat = Number(latInput.trim());
+    const parsedLng = Number(lngInput.trim());
+    const parsedRadius = Math.round(Number(radiusInput.trim()));
+
+    if (
+      !latInput.trim() ||
+      !lngInput.trim() ||
+      !Number.isFinite(parsedLat) ||
+      !Number.isFinite(parsedLng) ||
+      parsedLat < -90 ||
+      parsedLat > 90 ||
+      parsedLng < -180 ||
+      parsedLng > 180
+    ) {
+      setFeedback({
+        ok: false,
+        message:
+          "Koordinat Latitude (-90..90) dan Longitude (-180..180) tidak valid.",
+      });
+      return;
+    }
+    if (
+      !Number.isFinite(parsedRadius) ||
+      parsedRadius < 20 ||
+      parsedRadius > 5000
+    ) {
+      setFeedback({
+        ok: false,
+        message: "Radius geofencing harus antara 20 hingga 5000 meter.",
+      });
+      return;
+    }
+
+    setSavingFeature("location");
+    setFeedback(null);
+    const res = await updateWorkerFeatureSettingAction({
+      cafeLatitude: parsedLat,
+      cafeLongitude: parsedLng,
+      geofenceRadiusMeters: parsedRadius,
+    });
+    setSavingFeature(null);
+
+    if (!res.success) {
+      setFeedback({ ok: false, message: res.error });
+      return;
+    }
+    setFeedback({
+      ok: true,
+      message: `Lokasi Kaktus Coffee (${parsedLat.toFixed(6)}, ${parsedLng.toFixed(6)}) dengan radius ${parsedRadius} m berhasil disimpan.`,
+    });
+  };
+
+  const handleDetectCurrentLocation = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setFeedback({
+        ok: false,
+        message: "Browser tidak mendukung deteksi lokasi GPS.",
+      });
+      return;
+    }
+    setLocating(true);
+    setFeedback(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatInput(pos.coords.latitude.toFixed(6));
+        setLngInput(pos.coords.longitude.toFixed(6));
+        setLocating(false);
+        setFeedback({
+          ok: true,
+          message: `Koordinat saat ini terdeteksi (akurasi ±${Math.round(pos.coords.accuracy)} m). Klik "Simpan Lokasi" untuk menerapkan.`,
+        });
+      },
+      () => {
+        setLocating(false);
+        setFeedback({
+          ok: false,
+          message:
+            "Izin lokasi ditolak atau GPS tidak tersedia. Anda tetap bisa mengisi koordinat secara manual.",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
   };
 
   const handleToggleActive = async (worker: WorkerListItem) => {
@@ -311,41 +503,204 @@ export function WorkerManagementPanel({
     <div className="space-y-6">
       {/* Pengaturan Fitur Portal Worker */}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 rounded-xl bg-kaktus-green-dark p-2.5 text-kaktus-green">
-              <QrCode className="h-5 w-5" />
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">
+            Pengaturan Fitur & Keamanan Worker
+          </CardTitle>
+          <p className="text-xs text-kaktus-muted">
+            Atur aturan validasi portal worker secara real-time tanpa ubah kode.
+          </p>
+        </CardHeader>
+        <CardContent className="divide-y divide-kaktus-border p-5 pt-0">
+          {/* Toggle 1: Input Manual Kode Ruangan */}
+          <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 rounded-xl bg-kaktus-green-dark p-2.5 text-kaktus-green">
+                <QrCode className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold">
+                  Izinkan Input Manual Kode Ruangan
+                </p>
+                <p className="mt-0.5 text-xs text-kaktus-muted">
+                  {allowManualToken
+                    ? "Aktif: Worker dapat memindai QR kamera atau mengetik kode ruangan manual."
+                    : "Nonaktif: Worker wajib menggunakan kamera Scan QR ruangan."}
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-sm font-semibold">
-                Izinkan Input Manual Kode Ruangan
-              </p>
-              <p className="mt-0.5 text-xs text-kaktus-muted">
-                {allowManualToken
-                  ? "Aktif: Worker dapat memindai QR kamera atau mengetik kode ruangan manual di /worker/scan."
-                  : "Nonaktif: Worker wajib menggunakan kamera Scan QR ruangan (input manual disembunyikan & ditolak server)."}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={allowManualToken}
-            disabled={savingFeature}
-            onClick={() => void handleToggleManualToken()}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:opacity-60 ${
-              allowManualToken
-                ? "border-kaktus-green bg-kaktus-green-solid"
-                : "border-kaktus-border bg-kaktus-surface-alt"
-            }`}
-          >
-            <span className="sr-only">Toggle input manual kode ruangan</span>
-            <span
-              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
-                allowManualToken ? "translate-x-6" : "translate-x-1"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowManualToken}
+              disabled={savingFeature !== null}
+              onClick={() => void handleToggleManualToken()}
+              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:opacity-60 ${
+                allowManualToken
+                  ? "border-kaktus-green bg-kaktus-green-solid"
+                  : "border-kaktus-border bg-kaktus-surface-alt"
               }`}
-            />
-          </button>
+            >
+              <span className="sr-only">Toggle input manual kode ruangan</span>
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  allowManualToken ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Toggle 2: Wajib Kamera Langsung (Anti-Galeri) */}
+          <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 rounded-xl bg-kaktus-green-dark p-2.5 text-kaktus-green">
+                <Camera className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold">
+                  Wajib Kamera Langsung (Anti-Galeri)
+                </p>
+                <p className="mt-0.5 text-xs text-kaktus-muted">
+                  {cameraOnly
+                    ? "Aktif: Upload foto dari galeri dinonaktifkan. Worker wajib memotret langsung dari kamera."
+                    : "Nonaktif: Worker dapat memilih foto dari file/galeri (cocok untuk testing/demo di laptop)."}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cameraOnly}
+              disabled={savingFeature !== null}
+              onClick={() => void handleToggleCameraOnly()}
+              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:opacity-60 ${
+                cameraOnly
+                  ? "border-kaktus-green bg-kaktus-green-solid"
+                  : "border-kaktus-border bg-kaktus-surface-alt"
+              }`}
+            >
+              <span className="sr-only">Toggle wajib kamera langsung</span>
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  cameraOnly ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Toggle 3: Geofencing Jarak Cafe Kaktus */}
+          <div className="space-y-4 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 rounded-xl bg-kaktus-green-dark p-2.5 text-kaktus-green">
+                  <MapPin className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold">
+                    Wajib Berada di Area Kaktus Coffee (Geofencing GPS)
+                  </p>
+                  <p className="mt-0.5 text-xs text-kaktus-muted">
+                    {geofenceEnabled
+                      ? `Aktif: Worker di luar radius ${radiusInput || 100} m dari kafe tidak dapat mengirim laporan monitoring.`
+                      : "Nonaktif: Monitoring dapat dikirim dari lokasi mana saja."}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={geofenceEnabled}
+                disabled={savingFeature !== null}
+                onClick={() => void handleToggleGeofence()}
+                className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:opacity-60 ${
+                  geofenceEnabled
+                    ? "border-kaktus-green bg-kaktus-green-solid"
+                    : "border-kaktus-border bg-kaktus-surface-alt"
+                }`}
+              >
+                <span className="sr-only">Toggle geofencing area kafe</span>
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                    geofenceEnabled ? "translate-x-6" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleSaveLocation(e)}
+              className="grid gap-3 rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3.5 sm:grid-cols-4"
+            >
+              <div className="space-y-1">
+                <Label htmlFor="cafe-lat" className="text-[11px]">
+                  Latitude Kafe
+                </Label>
+                <Input
+                  id="cafe-lat"
+                  value={latInput}
+                  onChange={(e) => setLatInput(e.target.value)}
+                  placeholder="-6.200000"
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="cafe-lng" className="text-[11px]">
+                  Longitude Kafe
+                </Label>
+                <Input
+                  id="cafe-lng"
+                  value={lngInput}
+                  onChange={(e) => setLngInput(e.target.value)}
+                  placeholder="106.816666"
+                  className="h-9 text-xs font-mono"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="cafe-radius" className="text-[11px]">
+                  Radius Maks. (meter)
+                </Label>
+                <Input
+                  id="cafe-radius"
+                  type="number"
+                  min={20}
+                  max={5000}
+                  value={radiusInput}
+                  onChange={(e) => setRadiusInput(e.target.value)}
+                  className="h-9 text-xs"
+                />
+              </div>
+              <div className="flex items-end gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-9 px-2.5 text-xs"
+                  onClick={handleDetectCurrentLocation}
+                  disabled={locating}
+                  title="Gunakan koordinat lokasi saya sekarang"
+                >
+                  {locating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <LocateFixed className="h-3.5 w-3.5" />
+                  )}
+                  Lokasi Saya
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  className="h-9 flex-1 text-xs"
+                  disabled={savingFeature !== null}
+                >
+                  {savingFeature === "location" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    "Simpan"
+                  )}
+                </Button>
+              </div>
+            </form>
+          </div>
         </CardContent>
       </Card>
 

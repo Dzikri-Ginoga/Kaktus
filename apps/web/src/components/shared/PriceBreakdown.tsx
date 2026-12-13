@@ -4,6 +4,8 @@ import { formatRupiah } from "@/lib/money";
 interface PriceBreakdownProps {
   roomSubtotal: number;
   addonSubtotal?: number;
+  fnbSubtotal?: number;
+  serviceCharge?: number;
   discount?: number;
   total: number;
 }
@@ -11,6 +13,8 @@ interface PriceBreakdownProps {
 export function PriceBreakdown({
   roomSubtotal,
   addonSubtotal = 0,
+  fnbSubtotal = 0,
+  serviceCharge = 0,
   discount = 0,
   total,
 }: PriceBreakdownProps) {
@@ -24,6 +28,18 @@ export function PriceBreakdown({
         <div className="flex justify-between">
           <span className="text-muted-foreground">Add-on Fasilitas</span>
           <span>{formatRupiah(addonSubtotal)}</span>
+        </div>
+      )}
+      {fnbSubtotal > 0 && (
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Paket / Menu F&B</span>
+          <span>{formatRupiah(fnbSubtotal)}</span>
+        </div>
+      )}
+      {serviceCharge > 0 && (
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Service F&B</span>
+          <span>{formatRupiah(serviceCharge)}</span>
         </div>
       )}
       {discount > 0 && (

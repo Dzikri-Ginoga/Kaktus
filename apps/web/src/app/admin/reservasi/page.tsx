@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { BookingStatus } from "@prisma/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
@@ -15,16 +16,22 @@ const STATUSES = Object.values(BookingStatus);
 export default async function AdminBookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; from?: string; to?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    from?: string;
+    to?: string;
+    invoice?: string;
+  }>;
 }) {
   const params = await searchParams;
   const status = STATUSES.includes(params.status as BookingStatus)
     ? (params.status as BookingStatus)
     : undefined;
-  const [{ rooms }, bookings] = await Promise.all([
+  const [{ rooms, addons, fnbPackages }, bookings] = await Promise.all([
     getAdminResources(),
-    getAdminBookings(status, params.from, params.to),
+    getAdminBookings(status, params.from, params.to, params.invoice),
   ]);
+  const bookableRooms = rooms.filter((r) => r.isActive && r.isBookable);
 
   return (
     <div className="space-y-7">
@@ -48,18 +55,43 @@ export default async function AdminBookingsPage({
         </CardHeader>
         <CardContent>
           <ManualBookingForm
-            rooms={rooms.map(({ id, name, hourlyRate }) => ({
-              id,
-              name,
-              hourlyRate,
-            }))}
+            rooms={bookableRooms.map(
+              ({ id, slug, name, hourlyRate, capacity, maxGuestCount }) => ({
+                id,
+                slug,
+                name,
+                hourlyRate,
+                capacity: maxGuestCount ?? capacity,
+              }),
+            )}
+            addons={addons
+              .filter((a) => a.isActive)
+              .map(({ id, name, price }) => ({ id, name, price }))}
+            fnbPackages={fnbPackages.map(
+              ({ id, name, pricePerPerson, description }) => ({
+                id,
+                name,
+                pricePerPerson,
+                description,
+              }),
+            )}
           />
         </CardContent>
       </Card>
       <Card>
         <CardHeader>
           <CardTitle>Daftar reservasi</CardTitle>
+          <p className="text-xs text-kaktus-muted">
+            Diurutkan dari waktu pemesanan terbaru.
+          </p>
           <form className="mt-3 flex flex-wrap gap-2">
+            <input
+              name="invoice"
+              type="text"
+              defaultValue={params.invoice ?? ""}
+              placeholder="Cari no. invoice (INV-...)"
+              className="h-10 min-w-[210px] rounded-xl border border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-text placeholder:text-kaktus-muted"
+            />
             <select
               name="status"
               defaultValue={status ?? ""}
@@ -105,10 +137,16 @@ export default async function AdminBookingsPage({
             <tbody className="divide-y divide-kaktus-border">
               {bookings.map((booking) => {
                 const payment = booking.payments[0];
+                const isPaid = booking.paidTotal >= booking.total;
                 return (
                   <tr key={booking.id}>
                     <td className="py-3">
-                      <p className="font-semibold">{booking.code}</p>
+                      <Link
+                        href={`/admin/reservasi/${booking.id}`}
+                        className="font-semibold hover:text-kaktus-green hover:underline"
+                      >
+                        {booking.code}
+                      </Link>
                       <p className="text-xs text-kaktus-muted">
                         {payment?.invoiceNumber ?? "Belum ada invoice"}
                       </p>
@@ -134,6 +172,7 @@ export default async function AdminBookingsPage({
                         bookingId={booking.id}
                         status={booking.status}
                         invoiceNumber={payment?.invoiceNumber}
+                        isPaid={isPaid}
                       />
                     </td>
                   </tr>

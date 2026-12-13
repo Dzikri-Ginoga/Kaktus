@@ -152,6 +152,10 @@ export async function getBookingByCode(rawCode: string) {
       addons: {
         include: { addon: true },
       },
+      fnbItems: {
+        include: { fnbPackage: true },
+        orderBy: { createdAt: "asc" },
+      },
       payments: {
         orderBy: { createdAt: "desc" },
       },

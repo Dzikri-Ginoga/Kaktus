@@ -28,8 +28,11 @@ export interface BookingDetailProps {
     holdExpiresAt: Date | null;
     roomSubtotal: number;
     addonSubtotal: number;
+    fnbSubtotal?: number;
+    serviceCharge?: number;
     discount: number;
     total: number;
+    paidTotal?: number;
     rooms: Array<{
       room: { id: string; name: string; capacity: number; hourlyRate: number };
     }>;
@@ -37,6 +40,11 @@ export interface BookingDetailProps {
       unitPrice: number;
       quantity: number;
       addon: { id: string; name: string };
+    }>;
+    fnbItems?: Array<{
+      itemName: string;
+      unitPrice: number;
+      quantity: number;
     }>;
     payments: Array<{
       invoiceNumber: string;
@@ -62,6 +70,18 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
     endsAt: booking.endsAt,
     totalAmount: booking.total,
     invoiceNumber,
+    addons: booking.addons.map((a) => ({
+      name: a.addon.name,
+      quantity: a.quantity,
+    })),
+    fnbItems: booking.fnbItems?.map((item) => ({
+      name: item.itemName,
+      quantity: item.quantity,
+      unitPrice: item.unitPrice,
+    })),
+    serviceCharge: booking.serviceCharge,
+    discount: booking.discount,
+    paidTotal: booking.paidTotal,
   });
 
   const isHold = booking.status === BookingStatus.HOLD;
@@ -142,6 +162,8 @@ export function BookingDetailView({ booking }: BookingDetailProps) {
             <PriceBreakdown
               roomSubtotal={booking.roomSubtotal}
               addonSubtotal={booking.addonSubtotal}
+              fnbSubtotal={booking.fnbSubtotal ?? 0}
+              serviceCharge={booking.serviceCharge ?? 0}
               discount={booking.discount}
               total={booking.total}
             />
