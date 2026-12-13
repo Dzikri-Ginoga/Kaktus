@@ -12,8 +12,6 @@ import {
   type LoginResult,
 } from "@/features/auth/services/login-service";
 
-export type { LoginResult };
-
 export async function loginAction(input: {
   identifier: string;
   password: string;

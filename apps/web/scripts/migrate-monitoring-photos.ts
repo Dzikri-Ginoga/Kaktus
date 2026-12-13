@@ -47,7 +47,7 @@ const MANIFEST_PATH = path.resolve(
   process.cwd(),
   ".local-monitoring-photo-migration.json",
 );
-const FIELDS = ["photoUrl", "beforePhotoUrl", "afterPhotoUrl"] as const;
+const FIELDS = ["photoUrl", "afterPhotoUrl"] as const;
 type PhotoField = (typeof FIELDS)[number];
 type MigrationEntry = {
   source: string;
@@ -96,7 +96,6 @@ async function collectReferences(db: PrismaClient) {
     select: {
       id: true,
       photoUrl: true,
-      beforePhotoUrl: true,
       afterPhotoUrl: true,
     },
     orderBy: { id: "asc" },
@@ -273,7 +272,7 @@ async function checkReadiness() {
       _count: { _all: true },
     });
     const counts = await db.monitoringReport.findMany({
-      select: { photoUrl: true, beforePhotoUrl: true, afterPhotoUrl: true },
+      select: { photoUrl: true, afterPhotoUrl: true },
     });
     const refs = Object.fromEntries(
       FIELDS.map((field) => [
@@ -311,7 +310,7 @@ async function verify() {
   const db = new PrismaClient();
   try {
     const reports = await db.monitoringReport.findMany({
-      select: { photoUrl: true, beforePhotoUrl: true, afterPhotoUrl: true },
+      select: { photoUrl: true, afterPhotoUrl: true },
     });
     const summary = Object.fromEntries(
       FIELDS.map((field) => [

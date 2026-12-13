@@ -177,7 +177,6 @@ export async function createMonitoringReportCore(
             ? null
             : validationStatus.replaceAll("_", " "),
         photoUrl: beforeUrl ?? afterUrl,
-        beforePhotoUrl: beforeUrl,
         afterPhotoUrl: afterUrl,
         viaManual: input.viaManual,
         notes: input.notes || null,

@@ -480,26 +480,7 @@ export async function AdminRecordsPage({
                 )}
               </td>
               <td className="py-3">
-                {r.beforePhotoUrl && r.afterPhotoUrl ? (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <a
-                      className="text-kaktus-green underline"
-                      href={`/api/admin/evidence/${r.id}?field=beforePhotoUrl`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Sebelum
-                    </a>
-                    <a
-                      className="text-kaktus-green underline"
-                      href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Sesudah
-                    </a>
-                  </div>
-                ) : r.afterPhotoUrl ? (
+                {r.afterPhotoUrl ? (
                   <a
                     className="text-kaktus-green underline"
                     href={`/api/admin/evidence/${r.id}?field=afterPhotoUrl`}

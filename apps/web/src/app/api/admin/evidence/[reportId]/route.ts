@@ -12,19 +12,17 @@ export async function GET(
     return new Response("Forbidden", { status: 403 });
   const { reportId } = await params;
   const field = new URL(request.url).searchParams.get("field") ?? "photoUrl";
-  if (!["photoUrl", "beforePhotoUrl", "afterPhotoUrl"].includes(field))
+  if (!["photoUrl", "afterPhotoUrl"].includes(field))
     return new Response("Invalid evidence field", { status: 400 });
   const report = await db.monitoringReport.findUnique({
     where: { id: reportId },
     select: {
       photoUrl: true,
-      beforePhotoUrl: true,
       afterPhotoUrl: true,
     },
   });
   if (!report) return new Response("Not found", { status: 404 });
-  const photoReference =
-    report[field as "photoUrl" | "beforePhotoUrl" | "afterPhotoUrl"];
+  const photoReference = report[field as "photoUrl" | "afterPhotoUrl"];
   if (!photoReference) return new Response("Not found", { status: 404 });
   try {
     const file = await readMonitoringPhoto(photoReference);

@@ -9,14 +9,8 @@ import { getHoldDurationMinutes } from "@/lib/system-settings";
 import { isOverlapError } from "@/lib/prisma-errors";
 import { validateRoomCombination } from "@/lib/room-rules";
 import { validateReservationHours } from "@/lib/booking-hours";
-import { calculateBookingTotals } from "@/lib/booking-pricing";
 import { releaseExpiredHoldsForSlot } from "@/features/booking/services/hold-expiry";
-import {
-  BookingStatus,
-  FnbServiceMode,
-  PaymentStatus,
-  RedemptionStatus,
-} from "@prisma/client";
+import { BookingStatus, PaymentStatus, RedemptionStatus } from "@prisma/client";
 import {
   createBookingSchema,
   type CreateBookingInput,
@@ -29,6 +23,7 @@ export type PreviewBookingVoucherResult =
   | {
       success: true;
       voucher: {
+        id: string;
         code: string;
         tierName: string;
         value: number;
@@ -90,6 +85,7 @@ export async function previewBookingVoucherAction(
   return {
     success: true,
     voucher: {
+      id: redemption.id,
       code: redemption.code,
       tierName: redemption.tier.name,
       value: redemption.tier.value,
