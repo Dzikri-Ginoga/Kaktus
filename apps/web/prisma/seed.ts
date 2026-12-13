@@ -111,19 +111,26 @@ async function main() {
   // ---------------------------------------------------------------------------
   // 2. SEED USERS (ADMIN, WORKERS, MEMBERS - DATA DUMMY)
   // ---------------------------------------------------------------------------
-  // Password dibaca dari .env (lihat .env.example); fallback sama dengan nilai di .env.example
-  const adminHash = await hash(
-    process.env.SEED_ADMIN_PASSWORD || "AdminSecurePassword123!",
-    10,
-  );
-  const workerHash = await hash(
-    process.env.SEED_WORKER_PASSWORD || "WorkerSecurePassword123!",
-    10,
-  );
-  const memberHash = await hash(
-    process.env.SEED_MEMBER_PASSWORD || "MemberSecurePassword123!",
-    10,
-  );
+  // Password wajib disediakan via environment variables
+  if (!process.env.SEED_ADMIN_PASSWORD) {
+    throw new Error(
+      "SEED_ADMIN_PASSWORD environment variable is required. Set it before running seed.",
+    );
+  }
+  if (!process.env.SEED_WORKER_PASSWORD) {
+    throw new Error(
+      "SEED_WORKER_PASSWORD environment variable is required. Set it before running seed.",
+    );
+  }
+  if (!process.env.SEED_MEMBER_PASSWORD) {
+    throw new Error(
+      "SEED_MEMBER_PASSWORD environment variable is required. Set it before running seed.",
+    );
+  }
+
+  const adminHash = await hash(process.env.SEED_ADMIN_PASSWORD, 10);
+  const workerHash = await hash(process.env.SEED_WORKER_PASSWORD, 10);
+  const memberHash = await hash(process.env.SEED_MEMBER_PASSWORD, 10);
 
   // Admin
   const admin = await prisma.user.upsert({
