@@ -1192,3 +1192,53 @@ export async function getAdminBookingPatterns(
 }
 
 export { getAdminFnbPatterns, type FnbPatternsData } from "./fnb-patterns";
+
+import type { WorkerPerformanceSummary } from "../services/worker-performance-eda";
+import { WORKER_PERFORMANCE_SNAPSHOT_KEY } from "../services/worker-performance-cron";
+
+export interface WorkerPerformanceSnapshotView {
+  summary: WorkerPerformanceSummary | null;
+  computedAtIso: string | null;
+  lastAttemptAtIso: string | null;
+  lastStatus: "OK" | "FAILED" | "EMPTY";
+  lastError: string | null;
+}
+
+export async function getWorkerPerformanceSnapshot(): Promise<WorkerPerformanceSnapshotView> {
+  const row = await db.workerPerformanceSnapshot.findUnique({
+    where: { key: WORKER_PERFORMANCE_SNAPSHOT_KEY },
+    select: {
+      dataJson: true,
+      computedAt: true,
+      lastAttemptAt: true,
+      lastStatus: true,
+      lastError: true,
+    },
+  });
+
+  if (!row) {
+    return {
+      summary: null,
+      computedAtIso: null,
+      lastAttemptAtIso: null,
+      lastStatus: "EMPTY",
+      lastError: null,
+    };
+  }
+
+  const summary =
+    row.dataJson && typeof row.dataJson === "object"
+      ? (row.dataJson as unknown as WorkerPerformanceSummary)
+      : null;
+
+  return {
+    summary,
+    computedAtIso: row.computedAt ? row.computedAt.toISOString() : null,
+    lastAttemptAtIso: row.lastAttemptAt
+      ? row.lastAttemptAt.toISOString()
+      : null,
+    lastStatus:
+      row.lastStatus === "FAILED" ? "FAILED" : summary ? "OK" : "EMPTY",
+    lastError: row.lastError ?? null,
+  };
+}
