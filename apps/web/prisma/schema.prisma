@@ -612,3 +612,14 @@ model MonitoringStatusOption {
 
   @@index([category])
 }
+
+model WorkerPerformanceSnapshot {
+  key           String    @id
+  windowDays    Int       @default(30)
+  dataJson      Json?
+  computedAt    DateTime? @db.Timestamptz(3)
+  lastAttemptAt DateTime? @db.Timestamptz(3)
+  lastStatus    String    @default("OK")
+  lastError     String?
+  updatedAt     DateTime  @updatedAt
+}
