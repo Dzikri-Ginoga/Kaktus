@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "postinstall": "prisma generate",
     "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "test:transaction-voucher": "tsx --test --test-concurrency=1 tests/*.test.ts",
     "prisma:generate": "prisma generate",
