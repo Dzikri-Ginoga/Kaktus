@@ -151,6 +151,7 @@ export function BookingWizard({
   const [notes, setNotes] = useState("");
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState<{
+    id: string;
     code: string;
     tierName: string;
     value: number;
@@ -510,7 +511,7 @@ export function BookingWizard({
       guestPhone,
       guestEmail,
       notes,
-      voucherCode: appliedVoucher?.code,
+      redemptionId: appliedVoucher?.id,
     });
 
     if (!res.success) {

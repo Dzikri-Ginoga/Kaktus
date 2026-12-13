@@ -72,6 +72,19 @@ async function releaseExpiredIds(tx: Prisma.TransactionClient, ids: string[]) {
       note: `Batas waktu penahanan slot (${holdMinutes} menit) telah berakhir`,
     })),
   });
+  await tx.$executeRaw`
+    UPDATE "VoucherRedemption"
+    SET "usedAt" = NULL, status = 'ACTIVE'::"RedemptionStatus"
+    WHERE id IN (
+      SELECT "redemptionId" FROM "Booking"
+      WHERE id IN (${Prisma.join(ids)})
+        AND "redemptionId" IS NOT NULL
+    )
+  `;
+  await tx.booking.updateMany({
+    where: { id: { in: ids }, redemptionId: { not: null } },
+    data: { redemptionId: null },
+  });
 }
 
 export async function expireDueHolds(limit = 500): Promise<number> {

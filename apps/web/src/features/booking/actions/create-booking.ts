@@ -97,8 +97,10 @@ export async function previewBookingVoucherAction(
   };
 }
 
-export async function createBookingAction(
+export async function createBookingCore(
   input: CreateBookingInput,
+  userId: string | null,
+  client: typeof db = db,
 ): Promise<CreateBookingResult> {
   const parsed = createBookingSchema.safeParse(input);
   if (!parsed.success) {
@@ -116,8 +118,6 @@ export async function createBookingAction(
   if (!hoursCheck.valid) {
     return { success: false, error: hoursCheck.error };
   }
-  const session = await auth();
-  const userId = session?.user?.id ?? null;
 
   const startHourPadded = String(data.startHour).padStart(2, "0");
   const startsAt = new Date(`${data.date}T${startHourPadded}:00:00+07:00`);
@@ -133,7 +133,7 @@ export async function createBookingAction(
   }
 
   try {
-    const result = await db.$transaction(async (tx) => {
+    const result = await client.$transaction(async (tx) => {
       const now = new Date();
 
       // 1. Validasi & ambil package jika ada (termasuk konfigurasi ruangan dinamis)
@@ -238,7 +238,62 @@ export async function createBookingAction(
         );
       }
 
-      // 5. Ambil add-on dengan quantity support
+      // 5. Validasi dan konsumsi voucher jika ada (atomik)
+      let discount = 0;
+      let redemptionId: string | null = null;
+      if (data.redemptionId) {
+        if (!userId) {
+          throw new Error("Login diperlukan untuk menggunakan voucher.");
+        }
+
+        const updateResult = await tx.$executeRaw`
+          UPDATE "VoucherRedemption"
+          SET "usedAt" = NOW(), status = 'USED'::"RedemptionStatus"
+          WHERE id = ${data.redemptionId}
+            AND "userId" = ${userId}
+            AND status = 'ACTIVE'::"RedemptionStatus"
+            AND "usedAt" IS NULL
+            AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
+        `;
+
+        if (updateResult === 0) {
+          const redemption = await tx.voucherRedemption.findUnique({
+            where: { id: data.redemptionId },
+            include: { tier: true },
+          });
+
+          if (!redemption) {
+            throw new Error("Voucher tidak ditemukan.");
+          }
+          if (redemption.userId !== userId) {
+            throw new Error("Voucher ini bukan milik Anda.");
+          }
+          if (redemption.usedAt) {
+            throw new Error("Voucher sudah digunakan.");
+          }
+          if (redemption.expiresAt && redemption.expiresAt <= now) {
+            throw new Error("Voucher sudah kedaluwarsa.");
+          }
+          if (!redemption.tier.isActive) {
+            throw new Error("Tier voucher tidak aktif.");
+          }
+          throw new Error("Voucher tidak dapat digunakan.");
+        }
+
+        const redemption = await tx.voucherRedemption.findUnique({
+          where: { id: data.redemptionId },
+          include: { tier: true },
+        });
+
+        if (!redemption?.tier.isActive) {
+          throw new Error("Tier voucher tidak aktif.");
+        }
+
+        discount = redemption.tier.value;
+        redemptionId = redemption.id;
+      }
+
+      // 6. Ambil add-on dengan quantity support
       const addonMap = new Map<string, number>();
       data.addons.forEach((addon) => {
         addonMap.set(addon.addonId, addon.quantity);
@@ -254,8 +309,7 @@ export async function createBookingAction(
             })
           : [];
 
-      // 6. Hitung total biaya di server (Integer Rupiah)
-      // Service charge 5%/10% hanya berlaku untuk subtotal F&B (bukan sewa ruangan/add-on)
+      // 7. Hitung total biaya di server (Integer Rupiah)
       const hourlyTotal = rooms.reduce((sum, r) => sum + r.hourlyRate, 0);
       const roomSubtotal = hourlyTotal * data.durationHours;
       const addonSubtotal = addons.reduce(
@@ -263,95 +317,32 @@ export async function createBookingAction(
         0,
       );
 
-      const baseTotals = calculateBookingTotals({
-        roomSubtotal,
-        addonSubtotal,
-        fnbItems: [],
-        fnbServiceMode: FnbServiceMode.NONE,
-        discount: 0,
-      });
-      const subtotalBeforeDiscount = baseTotals.subtotalBeforeDiscount;
+      const baseSubtotal = roomSubtotal + addonSubtotal;
+      const discountedSubtotal = Math.max(0, baseSubtotal - discount);
 
-      // 7b. Validasi & pakai voucher milik member (jika dimasukkan)
-      let appliedRedemptionId: string | null = null;
-      let discount = 0;
-      const voucherCode = data.voucherCode?.trim().toUpperCase() || "";
-      if (voucherCode) {
-        if (!userId) {
-          throw new Error(
-            "Silakan login sebagai member untuk menggunakan kode voucher.",
-          );
-        }
-
-        const lockedVoucher = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM "VoucherRedemption"
-          WHERE code = ${voucherCode}
-          FOR UPDATE
-        `;
-        if (lockedVoucher.length === 0) {
-          throw new Error("Kode voucher tidak ditemukan pada akun Anda.");
-        }
-
-        const redemption = await tx.voucherRedemption.findUnique({
-          where: { id: lockedVoucher[0].id },
-          include: {
-            tier: { select: { value: true } },
-            booking: { select: { id: true } },
-          },
-        });
-
-        if (!redemption || redemption.userId !== userId) {
-          throw new Error("Kode voucher tidak ditemukan pada akun Anda.");
-        }
-        if (
-          redemption.status !== RedemptionStatus.ACTIVE ||
-          redemption.booking
-        ) {
-          throw new Error("Voucher ini sudah digunakan atau tidak aktif.");
-        }
-        if (
-          redemption.expiresAt &&
-          redemption.expiresAt.getTime() <= now.getTime()
-        ) {
-          await tx.voucherRedemption.update({
-            where: { id: redemption.id },
-            data: { status: RedemptionStatus.EXPIRED },
-          });
-          throw new Error("Masa berlaku voucher ini sudah berakhir.");
-        }
-        if (redemption.tier.value <= 0) {
-          throw new Error(
-            "Voucher ini berupa promo khusus non-diskon. Tunjukkan kode voucher langsung ke kasir atau admin via WhatsApp untuk klaim manfaatnya.",
-          );
-        }
-
-        discount = Math.min(redemption.tier.value, subtotalBeforeDiscount);
-        appliedRedemptionId = redemption.id;
-
-        await tx.voucherRedemption.update({
-          where: { id: redemption.id },
-          data: {
-            status: RedemptionStatus.USED,
-            usedAt: now,
-          },
-        });
+      // 8. Hitung service charge setelah diskon
+      let serviceChargeAmount = 0;
+      if (pkg && pkg.serviceChargePercent > 0) {
+        serviceChargeAmount = Math.round(
+          discountedSubtotal * (pkg.serviceChargePercent / 100),
+        );
       }
 
-      const total = Math.max(0, subtotalBeforeDiscount - discount);
+      const total = discountedSubtotal + serviceChargeAmount;
 
-      // 8. Generate kode unik & invoice
+      // 9. Generate kode unik & invoice
       const code = generateBookingCode(5);
       const invoiceNumber = generateInvoiceNumber(now);
       const holdMinutes = await getHoldDurationMinutes(tx);
       const holdExpiresAt = calculateHoldExpiresAt(now, holdMinutes);
 
-      // 9. Simpan Booking + BookingRoom + BookingAddon + Payment + Event
+      // 10. Simpan Booking + BookingRoom + BookingAddon + Payment + Event
       const booking = await tx.booking.create({
         data: {
           code,
           userId,
           packageId: pkg?.id ?? null,
-          redemptionId: appliedRedemptionId,
+          redemptionId,
           guestName: data.guestName,
           guestPhone: data.guestPhone,
           guestEmail: data.guestEmail || null,
@@ -403,8 +394,6 @@ export async function createBookingAction(
       return booking.code;
     });
 
-    revalidatePath("/reservasi");
-    revalidatePath("/profil");
     return { success: true, code: result };
   } catch (err) {
     if (isOverlapError(err)) {
@@ -420,4 +409,16 @@ export async function createBookingAction(
         : "Terjadi kesalahan saat membuat reservasi.";
     return { success: false, error: message };
   }
+}
+
+export async function createBookingAction(
+  input: CreateBookingInput,
+): Promise<CreateBookingResult> {
+  const session = await auth();
+  const userId = session?.user?.id ?? null;
+  const res = await createBookingCore(input, userId, db);
+  if (res.success) {
+    revalidatePath("/reservasi");
+  }
+  return res;
 }

@@ -49,13 +49,7 @@ export const createBookingSchema = z
       .optional()
       .or(z.literal("")),
     notes: z.string().trim().max(500).optional(),
-    voucherCode: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .max(40, "Kode voucher terlalu panjang")
-      .optional()
-      .or(z.literal("")),
+    redemptionId: z.string().min(1).optional(),
   })
   .refine((d) => d.startHour + d.durationHours <= RESERVATION_CLOSE_HOUR, {
     message: "Reservasi ruangan maksimal selesai pukul 21.00 WIB.",
