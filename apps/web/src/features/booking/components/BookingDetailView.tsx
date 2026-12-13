@@ -265,7 +265,7 @@ export function BookingDetailView({
             href={waLink}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[12px] bg-kaktus-green-solid px-5 py-3 text-sm font-semibold text-kaktus-green-ink transition-colors hover:bg-[#1a8748] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-[12px] bg-kaktus-green-solid px-5 py-3 text-sm font-semibold text-kaktus-green-ink transition-colors hover:bg-kaktus-green-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <MessageCircle className="h-4 w-4" />
             Lanjut ke WhatsApp

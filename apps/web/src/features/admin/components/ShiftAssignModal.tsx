@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, Loader2 } from "lucide-react";
+import { X, Loader2, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { createWorkerShiftAction } from "@/features/admin/actions/admin-actions";
@@ -179,8 +179,9 @@ export function ShiftAssignModal({
           )}
 
           {success && (
-            <p className="rounded-lg border border-kaktus-green/30 bg-kaktus-green-dark p-3 text-xs text-kaktus-green">
-              ✓ Shift berhasil ditambahkan
+            <p className="flex items-center gap-1.5 rounded-lg border border-kaktus-green/30 bg-kaktus-green-dark p-3 text-xs text-kaktus-green">
+              <Check className="h-3.5 w-3.5 shrink-0" />
+              Shift berhasil ditambahkan
             </p>
           )}
 

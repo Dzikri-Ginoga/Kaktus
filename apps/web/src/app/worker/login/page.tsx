@@ -40,10 +40,7 @@ export default function WorkerLoginPage() {
     <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col justify-center px-6 py-10">
       <div className="mb-8">
         <KaktusLogo compact />
-        <p className="mt-4 text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-          Kaktus Staff
-        </p>
-        <h1 className="mt-2 font-serif text-3xl font-semibold">Masuk worker</h1>
+        <h1 className="mt-4 font-serif text-3xl font-semibold">Masuk worker</h1>
         <p className="mt-2 text-xs leading-relaxed text-kaktus-muted">
           Gunakan akun staff untuk mengakses jadwal, scan ruangan, dan checklist
           monitoring.

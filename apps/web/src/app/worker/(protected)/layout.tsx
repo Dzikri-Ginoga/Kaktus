@@ -34,7 +34,7 @@ export default async function WorkerProtectedLayout({
 
   return (
     <div className="flex min-h-screen flex-col pb-20 md:pb-0">
-      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-kaktus-border bg-kaktus-bg/95 px-5 py-3.5 backdrop-blur md:px-8 xl:px-12">
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-kaktus-border bg-kaktus-bg/95 px-5 py-3 backdrop-blur md:px-8 xl:px-12">
         <Link
           href="/worker"
           aria-label="Kaktus Coffee Place Worker"

@@ -12,8 +12,9 @@ import {
 import { auth } from "@/lib/auth";
 import { AppHeader } from "@/components/shared/AppHeader";
 import { MenuItemArtwork } from "@/components/shared/MenuItemArtwork";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { formatRupiah } from "@/lib/money";
 import { getHomeData } from "@/features/history/queries/customer-queries";
 
@@ -25,6 +26,16 @@ function getInitials(name: string): string {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
+}
+
+function safeEncodeUri(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  try {
+    return encodeURI(decodeURI(trimmed));
+  } catch {
+    return encodeURI(trimmed);
+  }
 }
 
 export default async function CustomerHomePage() {
@@ -40,100 +51,106 @@ export default async function CustomerHomePage() {
   );
 
   return (
-    <div className="relative isolate min-h-screen">
+    <div className="relative isolate min-h-[100dvh]">
       <AppHeader
-        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightLabel={session?.user?.name ?? "Masuk"}
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
-      <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 pb-8 pt-5 md:max-w-[760px] md:space-y-5 md:px-6 md:pb-8 md:pt-4 xl:max-w-[1200px] xl:px-8">
-        <section className="flex flex-col gap-4 md:gap-4 xl:grid xl:grid-cols-2 xl:items-stretch xl:gap-8">
-          <div className="flex flex-col gap-3 md:gap-2.5">
-            <h1 className="font-serif text-[28px] font-semibold leading-[1.15] text-kaktus-text md:text-[32px] xl:text-[38px]">
+      <div className="mx-auto w-full max-w-[1200px] space-y-8 px-6 pb-8 pt-5 md:space-y-10 md:px-8 md:pb-12 md:pt-8">
+        <section className="grid gap-6 lg:grid-cols-2 lg:items-center lg:gap-10">
+          <div className="flex flex-col gap-4">
+            <h1 className="font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-kaktus-text lg:text-5xl">
               Ruang untuk ide
               <br />
-              yang tumbuh.
+              yang tumbuh
             </h1>
-            <p className="text-[10px] font-semibold uppercase tracking-[1px] text-kaktus-green md:text-xs">
-              KOPI · RELAKSASI · RUANG KOLABORASI
-            </p>
-
-            <div className="relative h-[196px] w-full overflow-hidden rounded-[16px] border border-kaktus-border bg-gradient-to-br from-[#16291d] via-[#131d16] to-[#0d0d0d] md:mt-0 md:h-[240px] xl:h-[300px]">
-              <Image
-                src={heroRoomImage}
-                alt="Ruang Meeting Kaktus Coffee"
-                fill
-                sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 680px"
-                priority
-                className="object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
-              <div className="absolute bottom-4 left-4 space-y-1 md:bottom-5 md:left-5">
-                <span className="inline-flex items-center gap-1 rounded-full bg-kaktus-green-solid px-2.5 py-1 text-[10px] font-semibold text-kaktus-green-ink md:text-xs">
-                  <Star className="h-3 w-3 fill-current" />
-                  Rekomendasi Ruangan
-                </span>
-                <p className="font-serif text-base font-semibold text-white md:text-xl xl:text-2xl">
-                  Saguaro · Parodia · Opuntia · GKR
-                </p>
-              </div>
-            </div>
-
-            <p className="text-sm leading-relaxed text-kaktus-muted">
+            <p className="max-w-[48ch] text-sm leading-relaxed text-kaktus-muted md:text-base">
               Nikmati suasana hijau untuk bekerja, berdiskusi, dan berbagi
-              cerita.
+              cerita bersama kopi pilihan di Yogyakarta.
             </p>
-            <Link href="/reservasi" className="block md:mt-1">
-              <Button className="h-12 w-full gap-2 text-sm">
-                <CalendarDays className="h-4 w-4" />
+            <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
+              <Link
+                href="/reservasi"
+                className={cn(
+                  buttonVariants({ variant: "primary" }),
+                  "h-12 w-full gap-2 px-6 text-sm sm:w-auto",
+                )}
+              >
+                <CalendarDays className="h-4 w-4" aria-hidden="true" />
                 Reservasi Ruangan
-              </Button>
-            </Link>
+              </Link>
+              <Link
+                href="/menu"
+                className={cn(
+                  buttonVariants({ variant: "secondary" }),
+                  "h-12 w-full gap-2 px-6 text-sm sm:w-auto",
+                )}
+              >
+                Lihat Menu
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
 
-          <Card className="h-fit border-kaktus-border bg-kaktus-surface/70 md:mt-1">
-            <CardContent className="space-y-3 p-4 md:p-5 xl:p-6">
+          <div className="relative h-[220px] w-full overflow-hidden rounded-[20px] border border-kaktus-border bg-kaktus-surface-alt sm:h-[280px] lg:h-[360px]">
+            <Image
+              src={heroRoomImage}
+              alt="Ruang Meeting Kaktus Coffee"
+              fill
+              sizes="(max-width: 1023px) 100vw, 560px"
+              priority
+              className="object-cover"
+            />
+          </div>
+        </section>
+
+        <section>
+          <Card className="border-kaktus-border bg-kaktus-surface/70">
+            <CardContent className="space-y-4 p-4 md:p-6">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="font-serif text-lg font-semibold text-kaktus-text md:text-xl">
+                <h2 className="font-serif text-xl font-semibold text-kaktus-text md:text-2xl">
                   Temukan ruangmu
                 </h2>
-                <span className="shrink-0 text-xs font-semibold text-kaktus-green">
+                <span className="shrink-0 text-xs font-medium text-kaktus-muted md:text-sm">
                   12–50 orang
                 </span>
               </div>
-              <p className="text-xs leading-relaxed text-kaktus-muted md:text-sm">
+              <p className="max-w-[68ch] text-xs leading-relaxed text-kaktus-muted md:text-sm">
                 Ruangan mulai {formatRupiah(minRoomRate)} / jam. Gabungkan
                 Saguaro, Parodia, dan Opuntia untuk kapasitas lebih besar, atau
                 pilih Grand Kaktus Room.
               </p>
 
               {categoriesWithImages.length > 0 && (
-                <div className="grid grid-cols-3 gap-2 md:gap-2.5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 md:gap-4">
                   {categoriesWithImages.slice(0, 3).map((cat) => {
-                    const cover = cat.imageUrl ?? cat.images[0];
+                    const cover =
+                      safeEncodeUri(cat.imageUrl) ??
+                      safeEncodeUri(cat.images[0]);
                     const shortTitle = cat.name.replace(" Configuration", "");
                     return (
                       <Link
                         key={cat.id}
                         href="/reservasi"
-                        className="overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt transition-colors hover:border-kaktus-green/60"
+                        className="group overflow-hidden rounded-[12px] border border-kaktus-border bg-kaktus-surface-alt transition-colors hover:border-kaktus-green/60 hover:bg-kaktus-surface-hover/80"
                       >
-                        <div className="relative h-24 w-full md:h-28 xl:h-32">
+                        <div className="relative h-32 w-full overflow-hidden md:h-40">
                           {cover && (
                             <Image
-                              src={encodeURI(cover)}
+                              src={cover}
                               alt={shortTitle}
                               fill
-                              sizes="(max-width: 767px) 45vw, (max-width: 1023px) 22vw, 180px"
+                              sizes="(max-width: 639px) 100vw, 33vw"
                               className="object-cover"
                             />
                           )}
                         </div>
-                        <div className="space-y-0.5 p-2 md:p-2.5">
-                          <p className="truncate font-serif text-xs font-semibold text-kaktus-text md:text-sm">
+                        <div className="space-y-0.5 p-3">
+                          <p className="truncate font-sans text-sm font-medium text-kaktus-text">
                             {shortTitle}
                           </p>
-                          <p className="text-[10px] text-kaktus-muted md:text-xs">
+                          <p className="text-xs text-kaktus-muted">
                             Kapasitas {cat.totalCapacity} orang
                           </p>
                         </div>
@@ -144,7 +161,7 @@ export default async function CustomerHomePage() {
               )}
               <Link
                 href="/reservasi"
-                className="inline-flex w-full items-center justify-center gap-1 pt-1 text-xs font-semibold text-kaktus-green hover:underline"
+                className="inline-flex w-full items-center justify-center gap-1 pt-1 text-xs font-semibold text-kaktus-green hover:underline md:text-sm"
               >
                 Lihat semua ruangan <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -166,7 +183,7 @@ export default async function CustomerHomePage() {
                   Lihat menu <ArrowRight className="inline h-3.5 w-3.5" />
                 </Link>
               </div>
-              <p className="text-xs text-kaktus-green">
+              <p className="text-xs text-kaktus-muted">
                 Pemesanan langsung di kasir
               </p>
               <div className="space-y-2 pt-1">
@@ -174,10 +191,10 @@ export default async function CustomerHomePage() {
                   <Link
                     key={item.id}
                     href={`/menu/${item.id}`}
-                    className="flex min-w-0 items-center justify-between gap-3 rounded-xl py-1.5 text-xs transition-opacity hover:opacity-80 md:gap-4 md:py-2 md:text-sm"
+                    className="-mx-2 flex min-w-0 items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-xs transition-colors hover:bg-kaktus-surface-hover/80 md:gap-4 md:py-2 md:text-sm"
                   >
                     <span className="flex min-w-0 items-center gap-3">
-                      <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-kaktus-border bg-kaktus-green-dark md:h-14 md:w-14">
+                      <span className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-kaktus-border bg-kaktus-surface-hover md:h-14 md:w-14">
                         <MenuItemArtwork
                           id={item.id}
                           name={item.name}
@@ -186,11 +203,11 @@ export default async function CustomerHomePage() {
                           sizes="56px"
                         />
                       </span>
-                      <span className="truncate font-serif font-semibold text-kaktus-muted">
+                      <span className="truncate font-sans font-medium text-kaktus-muted">
                         {item.name}
                       </span>
                     </span>
-                    <span className="shrink-0 font-bold text-kaktus-text">
+                    <span className="shrink-0 font-semibold tabular-nums text-kaktus-text">
                       {formatRupiah(item.price)}
                     </span>
                   </Link>
@@ -207,13 +224,13 @@ export default async function CustomerHomePage() {
                 </h2>
                 <div className="space-y-3 text-xs text-kaktus-muted md:text-sm">
                   <p className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-green" />
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-muted" />
                     Jl. Gondang Raya No.4-5, RT.08/RW.63, Kentungan,
                     Condongcatur, Kec. Depok, Kabupaten Sleman, Daerah Istimewa
                     Yogyakarta 55283
                   </p>
                   <p className="flex items-start gap-2">
-                    <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-green" />
+                    <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-kaktus-muted" />
                     <span>
                       Kafe buka setiap hari 08.00–23.00 WIB
                       <br />
@@ -267,11 +284,11 @@ export default async function CustomerHomePage() {
                   >
                     <CardContent className="space-y-2.5 p-4 md:p-5">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-kaktus-green-dark text-xs font-semibold text-kaktus-green">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-kaktus-surface-hover text-xs font-semibold text-kaktus-text">
                           {getInitials(author)}
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-kaktus-green md:text-sm">
+                          <p className="truncate text-xs font-semibold text-kaktus-text md:text-sm">
                             {author}
                           </p>
                           <div className="flex items-center gap-0.5 text-kaktus-amber">
@@ -288,7 +305,7 @@ export default async function CustomerHomePage() {
                         {rev.comment}
                       </p>
                       {rev.menuName && (
-                        <p className="text-[10px] text-kaktus-muted">
+                        <p className="text-xs text-kaktus-muted">
                           {rev.menuName}
                         </p>
                       )}

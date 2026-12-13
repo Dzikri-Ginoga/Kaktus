@@ -61,20 +61,20 @@ export function AdminSidebar() {
     href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[228px] shrink-0 overflow-y-auto border-r border-kaktus-border bg-kaktus-bg p-5 lg:flex lg:flex-col lg:gap-5">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] shrink-0 overflow-y-auto border-r border-kaktus-border bg-kaktus-bg p-5 lg:flex lg:flex-col lg:gap-5">
       <div>
         <Link href="/admin" className="inline-flex">
           <KaktusLogo compact />
         </Link>
-        <p className="mt-2.5 text-[11px] font-medium tracking-[1px] text-kaktus-muted uppercase">
-          ADMIN OPERASIONAL
+        <p className="mt-2.5 text-xs font-medium text-kaktus-muted">
+          Admin operasional
         </p>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-4" aria-label="Menu admin">
+      <nav className="flex flex-1 flex-col gap-6" aria-label="Menu admin">
         {NAV_GROUPS.map((group) => (
-          <div key={group.title} className="space-y-1">
-            <p className="px-3 text-[10px] font-semibold uppercase tracking-[1.2px] text-kaktus-muted/80">
+          <div key={group.title} className="space-y-2">
+            <p className="px-3 text-xs font-medium text-kaktus-muted/80">
               {group.title}
             </p>
             <div className="flex flex-col gap-0.5">
@@ -157,11 +157,11 @@ export function AdminMobileNav() {
       {drawerOpen && (
         <nav
           aria-label="Menu navigasi admin"
-          className="mt-3 max-h-[70vh] space-y-4 overflow-y-auto rounded-xl border border-kaktus-border bg-kaktus-surface p-3"
+          className="mt-3 max-h-[70vh] space-y-6 overflow-y-auto rounded-xl border border-kaktus-border bg-kaktus-surface p-3"
         >
           {NAV_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-1.5">
-              <p className="px-2 text-[10px] font-semibold uppercase tracking-[1.2px] text-kaktus-muted">
+            <div key={group.title} className="space-y-2">
+              <p className="px-2 text-xs font-medium text-kaktus-muted">
                 {group.title}
               </p>
               <div className="grid grid-cols-2 gap-1.5">

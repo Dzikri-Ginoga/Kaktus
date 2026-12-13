@@ -523,7 +523,7 @@ export function BookingWizard({
   };
 
   return (
-    <div className="px-6 pb-8 pt-4 space-y-5">
+    <div className="mx-auto w-full max-w-[1200px] space-y-5 px-6 pb-8 pt-4 md:px-8">
       {step === 2 && (
         <BackButton
           label="Kembali"
@@ -539,12 +539,12 @@ export function BookingWizard({
         <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
           {step === 1 ? "Reservasi ruangan" : "Data tamu"}
         </h1>
-        <p className="text-[11px] font-medium tracking-wide text-kaktus-green flex items-center gap-3">
-          <span className={step === 1 ? "font-bold" : "opacity-60"}>
+        <p className="text-xs font-medium tracking-wide text-kaktus-green flex items-center gap-3">
+          <span className={step === 1 ? "font-semibold" : "opacity-60"}>
             01 Pilih ruang
           </span>
           <span className="text-kaktus-muted">·</span>
-          <span className={step === 2 ? "font-bold" : "opacity-60"}>
+          <span className={step === 2 ? "font-semibold" : "opacity-60"}>
             02 Data tamu
           </span>
           <span className="text-kaktus-muted">·</span>
@@ -567,7 +567,7 @@ export function BookingWizard({
                 <h2 className="font-serif text-[17px] font-semibold text-kaktus-text">
                   Tanggal &amp; waktu
                 </h2>
-                <span className="text-[11px] text-kaktus-muted">
+                <span className="text-xs text-kaktus-muted">
                   {formatLongDate(selectedDate)}
                 </span>
               </div>
@@ -603,7 +603,7 @@ export function BookingWizard({
                       className={cn(
                         "h-10 rounded-[12px] text-xs font-semibold transition-colors",
                         durationHours === dur
-                          ? "bg-[#0e6b3b] text-kaktus-text"
+                          ? "bg-kaktus-green-active text-kaktus-text"
                           : "bg-kaktus-surface border border-kaktus-border text-kaktus-muted hover:text-kaktus-text",
                       )}
                     >
@@ -617,7 +617,7 @@ export function BookingWizard({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <Label className="block">Slot waktu (WIB)</Label>
-                  <span className="text-[11px] text-kaktus-muted">
+                  <span className="text-xs tabular-nums text-kaktus-muted">
                     08.00–21.00 WIB
                   </span>
                 </div>
@@ -631,21 +631,23 @@ export function BookingWizard({
                         type="button"
                         onClick={() => setStartHour(hour)}
                         className={cn(
-                          "flex flex-col items-center justify-center rounded-[14px] py-3 px-3 text-xs font-semibold transition-all text-center",
+                          "flex flex-col items-center justify-center rounded-[14px] py-3 px-3 text-xs font-semibold transition-colors text-center",
                           isSelected
-                            ? "bg-[#0e6b3b] text-kaktus-text shadow-[0_0_12px_rgba(21,128,61,0.16)]"
+                            ? "bg-kaktus-green-active text-kaktus-text"
                             : isBusy
                               ? "bg-kaktus-amber-dark/40 border border-kaktus-amber/40 text-kaktus-amber hover:bg-kaktus-amber-dark/60"
                               : "bg-kaktus-surface border border-kaktus-border text-kaktus-text hover:bg-kaktus-surface-hover",
                         )}
                       >
-                        <span>{formatHourRange(hour, durationHours)}</span>
+                        <span className="tabular-nums">
+                          {formatHourRange(hour, durationHours)}
+                        </span>
                         {isBusy && (
                           <span
                             className={cn(
-                              "mt-0.5 text-[10px] font-medium",
+                              "mt-0.5 text-xs font-medium",
                               isSelected
-                                ? "text-amber-200"
+                                ? "text-kaktus-amber"
                                 : "text-kaktus-amber",
                             )}
                           >
@@ -695,7 +697,7 @@ export function BookingWizard({
                           </span>
                           {addon.name}
                         </span>
-                        <span className="font-bold text-kaktus-text">
+                        <span className="font-semibold tabular-nums text-kaktus-text">
                           {formatRupiah(addon.price)}
                         </span>
                       </button>
@@ -726,7 +728,7 @@ export function BookingWizard({
                   <button
                     type="button"
                     onClick={() => setSlotRefreshNonce((n) => n + 1)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-kaktus-danger/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-kaktus-danger/10"
+                    className="inline-flex items-center gap-1 rounded-lg border border-kaktus-danger/40 px-2.5 py-1 text-xs font-semibold hover:bg-kaktus-danger/10"
                   >
                     <RefreshCw className="h-3 w-3" />
                     Coba lagi
@@ -736,7 +738,7 @@ export function BookingWizard({
 
               {roomConfigurations.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-medium text-kaktus-muted">
+                  <p className="text-xs font-medium text-kaktus-muted">
                     Pilih cepat kategori ruangan
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -753,11 +755,11 @@ export function BookingWizard({
                           disabled={hasConflict}
                           onClick={() => selectConfiguration(cfg)}
                           className={cn(
-                            "rounded-full border px-3 py-1 text-[11px] font-medium transition-colors",
+                            "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                             hasConflict
                               ? "border-kaktus-border/40 bg-kaktus-surface-alt text-kaktus-muted/50 cursor-not-allowed"
                               : isActive
-                                ? "border-kaktus-green bg-[#0e6b3b] text-kaktus-text"
+                                ? "border-kaktus-green bg-kaktus-green-active text-kaktus-text"
                                 : "border-kaktus-border bg-kaktus-surface text-kaktus-muted hover:text-kaktus-text",
                           )}
                         >
@@ -783,11 +785,11 @@ export function BookingWizard({
                       disabled={isBooked}
                       onClick={() => toggleRoom(room.id)}
                       className={cn(
-                        "w-full text-left rounded-[16px] border p-3.5 transition-all flex items-center gap-3",
+                        "w-full text-left rounded-[16px] border p-3.5 transition-colors flex items-center gap-3",
                         isBooked
                           ? "border-kaktus-border/60 bg-kaktus-surface-alt opacity-65 cursor-not-allowed"
                           : isSelected
-                            ? "border-kaktus-green/60 bg-[#132219]"
+                            ? "border-kaktus-green/60 bg-kaktus-green-tint"
                             : "border-kaktus-border bg-kaktus-surface hover:bg-kaktus-surface-hover",
                       )}
                     >
@@ -811,7 +813,7 @@ export function BookingWizard({
                           <span className="font-serif text-[15px] font-semibold text-kaktus-text flex items-center gap-2 min-w-0">
                             <span
                               className={cn(
-                                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border text-[10px]",
+                                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border text-xs",
                                 isSelected
                                   ? "border-kaktus-green bg-kaktus-green text-kaktus-green-ink"
                                   : "border-kaktus-muted/50",
@@ -831,12 +833,12 @@ export function BookingWizard({
                           </p>
                         ) : (
                           <div className="flex items-center justify-between text-xs gap-2">
-                            <span className="font-bold text-kaktus-muted">
+                            <span className="font-semibold tabular-nums text-kaktus-muted">
                               {formatRupiah(room.hourlyRate)} / jam
                             </span>
                             <div className="flex items-center gap-2 shrink-0">
                               {room.images.length > 0 && (
-                                <span className="text-[11px] text-kaktus-muted">
+                                <span className="text-xs text-kaktus-muted">
                                   {room.images.length} foto
                                 </span>
                               )}
@@ -856,8 +858,9 @@ export function BookingWizard({
 
               {selectedRooms.length > 1 && (
                 <div className="rounded-[12px] bg-kaktus-green-dark/60 border border-kaktus-green/30 p-3 text-xs text-kaktus-green space-y-0.5">
-                  <p className="font-semibold">
-                    ☑ Gabungkan {selectedRooms.map((r) => r.name).join(" & ")} ·
+                  <p className="flex items-center gap-1.5 font-semibold">
+                    <Check className="h-3.5 w-3.5 shrink-0" />
+                    Gabungkan {selectedRooms.map((r) => r.name).join(" & ")} ·
                     kapasitas {totalCapacity} orang
                   </p>
                   <p className="opacity-85">
@@ -940,7 +943,10 @@ export function BookingWizard({
         </div>
       ) : (
         /* STEP 2: DATA TAMU */
-        <form onSubmit={handleSubmitBooking} className="space-y-5">
+        <form
+          onSubmit={handleSubmitBooking}
+          className="max-w-[720px] space-y-5"
+        >
           {/* Ringkasan Ruangan Terpilih */}
           <Card>
             <CardContent className="p-4 flex items-center gap-3">
@@ -1083,7 +1089,7 @@ export function BookingWizard({
                 {appliedVoucher && (
                   <p className="text-xs text-kaktus-green">
                     Voucher {appliedVoucher.tierName} ({appliedVoucher.code})
-                    diterapkan — hemat {formatRupiah(voucherDiscount)}.
+                    diterapkan - hemat {formatRupiah(voucherDiscount)}.
                   </p>
                 )}
                 {voucherError && (

@@ -158,7 +158,7 @@ export function PosForm({ menuItems }: { menuItems: MenuItem[] }) {
                 key={item.id}
                 className={`flex items-center justify-between gap-3 rounded-xl border p-3 transition-colors ${
                   qty > 0
-                    ? "border-kaktus-green/50 bg-[#132219]"
+                    ? "border-kaktus-green/50 bg-kaktus-green-tint"
                     : "border-kaktus-border bg-kaktus-surface-alt"
                 }`}
               >

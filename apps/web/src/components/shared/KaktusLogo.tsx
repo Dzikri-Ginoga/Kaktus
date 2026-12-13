@@ -13,10 +13,7 @@ export function KaktusLogo({
     <span
       role="img"
       aria-label="Kaktus Coffee Place"
-      className={cn(
-        "inline-flex items-center gap-2.5 text-[#064b37]",
-        className,
-      )}
+      className={cn("inline-flex items-center gap-2.5", className)}
     >
       <span
         className={cn(

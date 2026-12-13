@@ -27,7 +27,7 @@ export function ShiftCard({
           {formatJakartaTime(shift.endsAt)}
         </p>
         {shift.notes && (
-          <p className="text-xs text-kaktus-muted italic">{shift.notes}</p>
+          <p className="text-xs text-kaktus-muted">{shift.notes}</p>
         )}
       </CardContent>
     </Card>

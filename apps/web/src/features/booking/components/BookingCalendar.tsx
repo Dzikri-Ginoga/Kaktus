@@ -99,7 +99,7 @@ export function BookingCalendar({
             <button
               type="button"
               onClick={handleGoToday}
-              className="rounded-lg border border-kaktus-border bg-kaktus-bg px-2.5 py-1 text-[11px] font-medium text-kaktus-green hover:bg-kaktus-surface-hover transition-colors"
+              className="rounded-lg border border-kaktus-border bg-kaktus-bg px-2.5 py-1 text-xs font-medium text-kaktus-green hover:bg-kaktus-surface-hover transition-colors"
             >
               Hari ini
             </button>
@@ -129,7 +129,7 @@ export function BookingCalendar({
         {WEEKDAY_LABELS.map((label) => (
           <span
             key={label}
-            className="py-1 text-[11px] font-medium text-kaktus-muted"
+            className="py-1 text-xs font-medium text-kaktus-muted"
           >
             {label}
           </span>
@@ -157,7 +157,7 @@ export function BookingCalendar({
               aria-label={`Pilih tanggal ${cell.dateStr}`}
               aria-pressed={isSelected}
               className={cn(
-                "relative flex h-10 flex-col items-center justify-center rounded-[12px] text-xs transition-all",
+                "relative flex h-10 flex-col items-center justify-center rounded-[12px] text-xs tabular-nums transition-colors",
                 isPast && "text-kaktus-muted/40 cursor-not-allowed opacity-45",
                 !isPast &&
                   !isSelected &&
@@ -166,17 +166,14 @@ export function BookingCalendar({
                   !isSelected &&
                   "ring-1 ring-kaktus-green/70 font-semibold text-kaktus-green",
                 isSelected &&
-                  "bg-[#0e6b3b] text-kaktus-text font-semibold shadow-[0_0_12px_rgba(21,128,61,0.25)]",
+                  "bg-kaktus-green-active text-kaktus-text font-semibold",
               )}
             >
               <span>{cell.dayNum}</span>
               {bookingCount > 0 && !isPast && (
                 <span
                   title={`${bookingCount} slot ruangan terisi`}
-                  className={cn(
-                    "mt-0.5 h-1.5 w-1.5 rounded-full",
-                    isSelected ? "bg-amber-300" : "bg-kaktus-amber",
-                  )}
+                  className="mt-0.5 h-1.5 w-1.5 rounded-full bg-kaktus-amber"
                 />
               )}
             </button>
@@ -185,9 +182,9 @@ export function BookingCalendar({
       </div>
 
       {/* Legenda */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-kaktus-border/60 pt-2.5 text-[11px] text-kaktus-muted">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-kaktus-border/60 pt-2.5 text-xs text-kaktus-muted">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-[#0e6b3b]" />
+          <span className="h-2.5 w-2.5 rounded-sm bg-kaktus-green-active" />
           Dipilih
         </span>
         <span className="inline-flex items-center gap-1.5">

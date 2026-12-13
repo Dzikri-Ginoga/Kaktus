@@ -337,7 +337,7 @@ export function ManualBookingForm({
                 onClick={() => toggleRoom(room.id)}
                 className={`rounded-xl border px-3 py-2 text-xs transition-colors ${
                   active
-                    ? "border-kaktus-green bg-[#132219] text-kaktus-green font-semibold"
+                    ? "border-kaktus-green bg-kaktus-green-tint text-kaktus-green font-semibold"
                     : "border-kaktus-border bg-kaktus-surface-alt text-kaktus-text hover:bg-kaktus-surface-hover"
                 }`}
               >
@@ -657,7 +657,7 @@ export function ManualBookingForm({
         {useManualTotal && (
           <div className="space-y-2 border-t border-kaktus-border pt-2.5">
             {manualItemsChanged && (
-              <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-amber-200">
+              <p className="rounded-sm border border-kaktus-amber/40 bg-kaktus-amber-dark/60 p-2 text-kaktus-amber">
                 Item atau jadwal berubah setelah total manual diatur. Periksa
                 kembali nominal manual atau klik &ldquo;Kembali ke Hitungan
                 Otomatis&rdquo;.

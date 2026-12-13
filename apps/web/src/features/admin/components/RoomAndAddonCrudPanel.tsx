@@ -209,7 +209,7 @@ export function RoomAndAddonCrudPanel({
         <div
           className={`rounded-xl border p-3 text-xs ${
             feedback.type === "ok"
-              ? "border-kaktus-green/40 bg-[#132219] text-kaktus-green"
+              ? "border-kaktus-green/40 bg-kaktus-green-tint text-kaktus-green"
               : "border-kaktus-danger/40 bg-kaktus-danger-dark text-kaktus-danger"
           }`}
         >

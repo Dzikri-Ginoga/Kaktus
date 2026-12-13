@@ -27,9 +27,9 @@ export default async function BookingDetailPage({ params }: PageProps) {
     ]);
 
   return (
-    <div className="min-h-screen bg-kaktus-bg">
+    <div className="min-h-[100dvh]">
       <AppHeader
-        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightLabel={session?.user?.name ?? "Masuk"}
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
@@ -41,7 +41,7 @@ export default async function BookingDetailPage({ params }: PageProps) {
           isLoggedIn={Boolean(session?.user?.id)}
         />
       ) : (
-        <div className="px-6 py-12 text-center space-y-4">
+        <div className="mx-auto w-full max-w-[640px] px-6 py-12 text-center space-y-4">
           <h1 className="font-serif text-2xl font-semibold text-kaktus-text">
             Reservasi Tidak Ditemukan
           </h1>

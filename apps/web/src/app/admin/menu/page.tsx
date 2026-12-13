@@ -62,10 +62,7 @@ export default async function AdminMenuPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[2px] text-kaktus-green">
-            Katalog
-          </p>
-          <h1 className="mt-2 font-serif text-3xl font-semibold">
+          <h1 className="font-serif text-3xl font-semibold">
             Menu & Paket F&B
           </h1>
           <p className="mt-1 text-sm text-kaktus-muted">
@@ -76,7 +73,7 @@ export default async function AdminMenuPage({
           <input
             name="q"
             defaultValue={query}
-            placeholder="Cari nama/kategori menu..."
+            placeholder="Cari menu atau kategori"
             className="h-10 rounded-xl border border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-text"
           />
           <button className="h-10 rounded-xl bg-kaktus-surface-hover px-4 text-xs font-semibold">

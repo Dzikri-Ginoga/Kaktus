@@ -30,18 +30,18 @@ export default async function MenuDetailPage({ params }: PageProps) {
   const { item, reviews } = result;
 
   return (
-    <div className="min-h-screen bg-kaktus-bg">
+    <div className="min-h-[100dvh]">
       <AppHeader
-        rightLabel={session?.user?.name ?? "Login / Register"}
+        rightLabel={session?.user?.name ?? "Masuk"}
         rightHref={session?.user ? "/profil" : "/login"}
       />
 
-      <div className="mx-auto w-full max-w-[1280px] px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-6 md:pb-10 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0 xl:px-12 xl:gap-8">
+      <div className="mx-auto w-full max-w-[1200px] px-6 pt-4 pb-8 space-y-5 md:px-8 md:pt-6 md:pb-10 md:grid md:grid-cols-2 md:items-start md:gap-6 md:space-y-0 xl:gap-8">
         <div className="md:col-span-2">
           <BackButton label="Kembali ke Menu" />
         </div>
 
-        <div className="relative h-[220px] overflow-hidden rounded-[16px] border border-kaktus-border bg-kaktus-surface-alt md:h-[360px] xl:h-[440px]">
+        <div className="relative flex h-[220px] items-center justify-center overflow-hidden rounded-[16px] border border-kaktus-border bg-kaktus-surface-alt md:h-[360px] xl:h-[440px]">
           <MenuItemArtwork
             id={item.id}
             name={item.name}
@@ -56,7 +56,7 @@ export default async function MenuDetailPage({ params }: PageProps) {
           <h1 className="font-serif text-[26px] font-semibold leading-tight text-kaktus-text">
             {item.name}
           </h1>
-          <p className="text-lg font-bold text-kaktus-green">
+          <p className="text-lg font-semibold tabular-nums text-kaktus-green">
             {formatRupiah(item.price)}
           </p>
           {item.description && (

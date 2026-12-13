@@ -82,7 +82,7 @@ export function MenuCatalogClient({
             <h1 className="font-serif text-[28px] font-semibold leading-tight text-kaktus-text">
               Menu Kaktus
             </h1>
-            <p className="text-xs text-kaktus-green">
+            <p className="text-xs text-kaktus-muted">
               Pemesanan langsung di kasir
             </p>
           </div>
@@ -92,7 +92,7 @@ export function MenuCatalogClient({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kopi, matcha, makanan..."
+              placeholder="Cari menu"
               aria-label="Cari menu"
               className="h-10 pl-9 pr-9 text-xs"
             />
@@ -111,7 +111,7 @@ export function MenuCatalogClient({
 
         {/* Filter Kategori */}
         {categories.length > 0 && !isSearching && (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="-mx-6 flex flex-nowrap items-center gap-2 overflow-x-auto px-6 pb-1 pt-1 md:mx-0 md:flex-wrap md:px-0">
             {categories.map((category) => {
               const isActive = selectedCategory === category;
               return (
@@ -119,9 +119,9 @@ export function MenuCatalogClient({
                   key={category}
                   type="button"
                   onClick={() => setSelectedCategory(category)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     isActive
-                      ? "bg-[#0e6b3b] text-kaktus-text font-semibold"
+                      ? "bg-kaktus-green-active text-kaktus-text font-semibold"
                       : "bg-kaktus-surface border border-kaktus-border text-kaktus-muted hover:text-kaktus-text hover:bg-kaktus-surface-hover"
                   }`}
                 >
@@ -132,9 +132,9 @@ export function MenuCatalogClient({
             <button
               type="button"
               onClick={() => setSelectedCategory("all")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                 selectedCategory === "all"
-                  ? "bg-[#0e6b3b] text-kaktus-text font-semibold"
+                  ? "bg-kaktus-green-active text-kaktus-text font-semibold"
                   : "bg-kaktus-surface border border-kaktus-border text-kaktus-muted hover:text-kaktus-text hover:bg-kaktus-surface-hover"
               }`}
             >
@@ -183,7 +183,7 @@ export function MenuCatalogClient({
                     <Card className="hover:bg-kaktus-surface-hover transition-colors">
                       <CardContent className="p-4 flex items-center justify-between gap-3">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div className="relative h-14 w-14 overflow-hidden rounded-[12px] bg-kaktus-green-dark flex items-center justify-center shrink-0">
+                          <div className="relative h-14 w-14 overflow-hidden rounded-[12px] bg-kaktus-surface-hover flex items-center justify-center shrink-0">
                             <MenuItemArtwork
                               id={item.id}
                               name={item.name}
@@ -203,7 +203,7 @@ export function MenuCatalogClient({
                             )}
                           </div>
                         </div>
-                        <span className="text-xs font-bold text-kaktus-text shrink-0">
+                        <span className="text-xs font-semibold tabular-nums text-kaktus-text shrink-0">
                           {formatRupiah(item.price)}
                         </span>
                       </CardContent>

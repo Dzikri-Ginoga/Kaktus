@@ -19,31 +19,41 @@ export default async function WorkerHomePage() {
     <div className="space-y-5">
       <div>
         <h1 className="font-serif text-2xl font-semibold">
-          Halo, {worker?.name ?? "Worker"}
+          {worker?.name ?? "Worker"}
         </h1>
         <p className="mt-1 text-xs text-kaktus-muted">
           Jadwal dan checklist operasional.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Link href="/worker/jadwal">
-          <Card className="h-full">
+        <Link
+          href="/worker/jadwal"
+          className="group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-kaktus-bg"
+        >
+          <Card className="h-full transition-colors group-hover:bg-kaktus-surface-hover">
             <CardContent className="flex items-center gap-3 p-4">
-              <CalendarDays className="h-5 w-5 text-kaktus-green" />
+              <CalendarDays className="h-5 w-5 text-kaktus-muted" />
               <div>
-                <p className="text-lg font-semibold">{upcoming.length}</p>
-                <p className="text-[11px] text-kaktus-muted">Shift mendatang</p>
+                <p className="text-lg font-semibold tabular-nums">
+                  {upcoming.length}
+                </p>
+                <p className="text-xs text-kaktus-muted">Shift mendatang</p>
               </div>
             </CardContent>
           </Card>
         </Link>
-        <Link href="/worker/monitoring">
-          <Card className="h-full">
+        <Link
+          href="/worker/monitoring"
+          className="group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-kaktus-bg"
+        >
+          <Card className="h-full transition-colors group-hover:bg-kaktus-surface-hover">
             <CardContent className="flex items-center gap-3 p-4">
-              <ClipboardCheck className="h-5 w-5 text-kaktus-green" />
+              <ClipboardCheck className="h-5 w-5 text-kaktus-muted" />
               <div>
-                <p className="text-lg font-semibold">{reports.length}</p>
-                <p className="text-[11px] text-kaktus-muted">Laporan terbaru</p>
+                <p className="text-lg font-semibold tabular-nums">
+                  {reports.length}
+                </p>
+                <p className="text-xs text-kaktus-muted">Laporan terbaru</p>
               </div>
             </CardContent>
           </Card>
@@ -51,7 +61,7 @@ export default async function WorkerHomePage() {
       </div>
       <Link
         href="/worker/scan"
-        className="flex h-14 items-center justify-between rounded-xl bg-kaktus-green-solid px-4 font-semibold text-kaktus-green-ink"
+        className="flex h-14 items-center justify-between rounded-xl bg-kaktus-green-solid px-4 font-semibold text-kaktus-green-ink transition-colors hover:bg-kaktus-green-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-kaktus-bg"
       >
         <span className="flex items-center gap-2">
           <ScanLine className="h-5 w-5" />
@@ -67,7 +77,7 @@ export default async function WorkerHomePage() {
           {upcoming.slice(0, 3).map((shift) => (
             <div
               key={shift.id}
-              className="rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3"
+              className="rounded-sm border border-kaktus-border bg-kaktus-surface-alt p-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -78,7 +88,7 @@ export default async function WorkerHomePage() {
                     {shift.shiftName} · {formatJakartaDate(shift.startsAt)}
                   </p>
                 </div>
-                <span className="text-[11px] text-kaktus-green">
+                <span className="font-mono text-xs tabular-nums text-kaktus-green">
                   {formatJakartaTime(shift.startsAt)}
                 </span>
               </div>
@@ -106,7 +116,7 @@ export default async function WorkerHomePage() {
             >
               <div>
                 <p className="text-sm">{report.room?.name ?? "Ruangan"}</p>
-                <p className="text-[11px] text-kaktus-muted">
+                <p className="text-xs tabular-nums text-kaktus-muted">
                   {formatJakartaDate(report.createdAt)} ·{" "}
                   {formatJakartaTime(report.createdAt)}
                 </p>

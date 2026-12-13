@@ -27,8 +27,8 @@ import type { FnbPatternsData } from "@/features/admin/queries/admin-queries";
 const PAYMENT_COLORS: Record<string, string> = {
   QRIS: "#1f9d55",
   CASH: "#79db8d",
-  DEBIT: "#3b82f6",
-  TRANSFER: "#f9a825",
+  DEBIT: "#6ed7c6",
+  TRANSFER: "#e9bd68",
   LAINNYA: "#737373",
 };
 
@@ -106,7 +106,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
                 <p className="text-xs text-kaktus-muted">
                   Rata-rata Transaksi / Hari
                 </p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {data.avgTransactionsPerDay}
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -120,7 +120,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
                 <p className="text-xs text-kaktus-muted">
                   Median &amp; Rata-rata Belanja
                 </p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {formatRupiah(data.medianOrderValue)}
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -131,7 +131,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
             <Card>
               <CardContent className="p-5">
                 <p className="text-xs text-kaktus-muted">Member vs Tamu</p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {data.memberSharePct}% Member
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -143,7 +143,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
             <Card>
               <CardContent className="p-5">
                 <p className="text-xs text-kaktus-muted">Jam Sibuk Kasir</p>
-                <p className="mt-2 font-serif text-2xl font-semibold text-kaktus-text">
+                <p className="mt-2 font-sans text-2xl font-semibold tabular-nums text-kaktus-text">
                   {data.peakHourLabel}
                 </p>
                 <p className="mt-1 text-xs text-kaktus-muted">
@@ -400,7 +400,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
               </CardHeader>
               <CardContent className="grid gap-6 md:grid-cols-2">
                 <div className="space-y-2.5">
-                  <p className="text-xs font-medium uppercase tracking-wide text-kaktus-muted">
+                  <p className="text-xs font-medium text-kaktus-muted">
                     Pasangan Kelompok Menu
                   </p>
                   {data.topGroupBundles.length === 0 ? (
@@ -424,7 +424,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
                           </p>
                         </div>
                         <span
-                          className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                          className={`rounded-sm px-2.5 py-1 text-xs font-medium ${
                             bundle.strength === "Kuat"
                               ? "bg-kaktus-green-dark text-kaktus-green"
                               : "bg-kaktus-surface-alt text-kaktus-muted"
@@ -438,7 +438,7 @@ export function FnbPatternsCharts({ data }: { data: FnbPatternsData }) {
                 </div>
 
                 <div className="space-y-2.5">
-                  <p className="text-xs font-medium uppercase tracking-wide text-kaktus-muted">
+                  <p className="text-xs font-medium text-kaktus-muted">
                     Pasangan Menu Spesifik Teratas
                   </p>
                   {data.topItemBundles.length === 0 ? (

@@ -42,7 +42,7 @@ export function RedeemVoucherButton({
 
     setFeedback({
       type: "success",
-      text: `${tierName} berhasil ditukar! Kode: ${res.voucherCode}`,
+      text: `${tierName} berhasil ditukar. Kode: ${res.voucherCode}`,
     });
     setIsLoading(false);
     router.refresh();
@@ -74,8 +74,8 @@ export function RedeemVoucherButton({
         <p
           className={
             feedback.type === "success"
-              ? "text-[11px] text-kaktus-green font-medium"
-              : "text-[11px] text-kaktus-danger font-medium"
+              ? "text-xs text-kaktus-green font-medium"
+              : "text-xs text-kaktus-danger font-medium"
           }
         >
           {feedback.text}

@@ -54,13 +54,13 @@ export function RoomImageGallery({
             {title}
           </p>
           {subtitle && (
-            <p className="text-[11px] text-kaktus-muted truncate">{subtitle}</p>
+            <p className="text-xs text-kaktus-muted truncate">{subtitle}</p>
           )}
         </div>
         <button
           type="button"
           onClick={() => openAt(0)}
-          className="inline-flex items-center gap-1 rounded-full bg-kaktus-green-dark px-2.5 py-1 text-[10px] font-semibold text-kaktus-green shrink-0 hover:opacity-90 transition-opacity"
+          className="inline-flex items-center gap-1 rounded-full bg-kaktus-green-dark px-2.5 py-1 text-xs font-semibold text-kaktus-green shrink-0 hover:opacity-90 transition-opacity"
         >
           <Images className="h-3 w-3" />
           {images.length} foto
@@ -80,9 +80,9 @@ export function RoomImageGallery({
             fill
             sizes="(max-width: 767px) 100vw, 50vw"
             unoptimized={!images[0].startsWith("/")}
-            className="object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+            className="object-cover"
           />
-          <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-2 py-0.5 text-[10px] font-medium text-white">
+          <span className="absolute bottom-2 right-2 rounded-md bg-black/65 px-2 py-0.5 text-xs font-medium text-white">
             Ketuk untuk perbesar
           </span>
         </button>
@@ -190,7 +190,7 @@ export function RoomImageGallery({
                     type="button"
                     onClick={() => setActiveIndex(idx)}
                     className={cn(
-                      "relative h-12 w-14 shrink-0 overflow-hidden rounded-[8px] border-2 transition-all",
+                      "relative h-12 w-14 shrink-0 overflow-hidden rounded-[8px] border-2 transition-colors",
                       idx === activeIndex
                         ? "border-kaktus-green opacity-100"
                         : "border-transparent opacity-55 hover:opacity-85",
