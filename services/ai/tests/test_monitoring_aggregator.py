@@ -39,9 +39,11 @@ def test_resolve_month_window_rejects_invalid_format(bad_month: str) -> None:
 
 
 def test_sanitize_postgres_url_strips_prisma_schema_param() -> None:
-    raw = "postgresql://analytics_ro:secret@127.0.0.1:5432/kaktus_coffee_db?schema=public&sslmode=disable"
+    raw = "postgresql://analytics_ro:secret@127.0.0.1:5432/kaktus_coffee_db?schema=public&pgbouncer=true&connection_limit=5&sslmode=disable"
     sanitized = _sanitize_postgres_url(raw)
     assert "schema=" not in sanitized
+    assert "pgbouncer=" not in sanitized
+    assert "connection_limit=" not in sanitized
     assert "sslmode=disable" in sanitized
 
 

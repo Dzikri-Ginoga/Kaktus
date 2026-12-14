@@ -60,19 +60,24 @@ def _get_timezone_name(tz_name: str | None = None) -> str:
     return (tz_name or os.getenv("APP_TIMEZONE") or DEFAULT_TIMEZONE).strip()
 
 
+_PRISMA_ONLY_QUERY_PARAMS = {"schema", "pgbouncer", "connection_limit", "pool_timeout"}
+
+
 def _sanitize_postgres_url(url: str) -> str:
-    """Hapus parameter query ?schema=... milik Prisma agar kompatibel dengan psycopg."""
+    """Hapus parameter query khusus Prisma agar kompatibel dengan psycopg & Supavisor."""
     parts = urlsplit(url)
     if not parts.query:
         return url
     filtered_params = [
-        (k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() != "schema"
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if k.lower() not in _PRISMA_ONLY_QUERY_PARAMS
     ]
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(filtered_params), parts.fragment))
 
 
 def get_analytics_database_url() -> str:
-    raw_url = (os.getenv("ANALYTICS_DATABASE_URL") or "").strip()
+    raw_url = (os.getenv("ANALYTICS_DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
     if not raw_url:
         raise RuntimeError(
             "ANALYTICS_DATABASE_URL belum dikonfigurasi. Periksa file services/ai/.env."
@@ -188,10 +193,11 @@ def _fetch_month_rows(window: MonthWindow) -> tuple[list[dict[str, Any]], list[d
     with psycopg.connect(
         db_url,
         connect_timeout=10,
-        options="-c default_transaction_read_only=on",
+        prepare_threshold=None,
         row_factory=dict_row,
     ) as conn:
         with conn.cursor() as cur:
+            cur.execute("SET TRANSACTION READ ONLY")
             cur.execute(reports_sql, params)
             reports = list(cur.fetchall())
 
