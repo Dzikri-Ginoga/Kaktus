@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py ./
+COPY main.py auth.py ./
 COPY models ./models
 COPY room_cleanliness ./room_cleanliness
 COPY monitoring_summary ./monitoring_summary
