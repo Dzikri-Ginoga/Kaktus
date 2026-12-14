@@ -332,25 +332,39 @@ export function WorkerManagementPanel({
     }
     setLocating(true);
     setFeedback(null);
+    const onSuccess = (pos: GeolocationPosition) => {
+      setLatInput(pos.coords.latitude.toFixed(6));
+      setLngInput(pos.coords.longitude.toFixed(6));
+      setLocating(false);
+      setFeedback({
+        ok: true,
+        message: `Koordinat saat ini terdeteksi (akurasi ±${Math.round(pos.coords.accuracy)} m). Klik "Simpan Lokasi" untuk menerapkan.`,
+      });
+    };
+    const onFinalError = (err: GeolocationPositionError) => {
+      const message =
+        err.code === 1
+          ? "Izin lokasi ditolak oleh browser. Izinkan akses lokasi di pengaturan situs atau isi koordinat secara manual."
+          : err.code === 2
+            ? "Sinyal lokasi tidak tersedia saat ini. Pastikan GPS/Wi-Fi aktif atau isi koordinat secara manual."
+            : "Waktu deteksi lokasi habis. Coba ulangi atau isi koordinat secara manual.";
+      setLocating(false);
+      setFeedback({ ok: false, message });
+    };
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatInput(pos.coords.latitude.toFixed(6));
-        setLngInput(pos.coords.longitude.toFixed(6));
-        setLocating(false);
-        setFeedback({
-          ok: true,
-          message: `Koordinat saat ini terdeteksi (akurasi ±${Math.round(pos.coords.accuracy)} m). Klik "Simpan Lokasi" untuk menerapkan.`,
-        });
+      onSuccess,
+      (err) => {
+        if (err.code === 2 || err.code === 3) {
+          navigator.geolocation.getCurrentPosition(onSuccess, onFinalError, {
+            enableHighAccuracy: false,
+            timeout: 12000,
+            maximumAge: 60000,
+          });
+          return;
+        }
+        onFinalError(err);
       },
-      () => {
-        setLocating(false);
-        setFeedback({
-          ok: false,
-          message:
-            "Izin lokasi ditolak atau GPS tidak tersedia. Anda tetap bisa mengisi koordinat secara manual.",
-        });
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
     );
   };
 

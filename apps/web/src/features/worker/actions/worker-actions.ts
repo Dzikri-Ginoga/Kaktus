@@ -193,7 +193,7 @@ export async function createMonitoringReportCore(
         if (deps.aiClassifier) {
           aiData = await deps.aiClassifier(photoId);
         } else {
-          const aiUrl = process.env.AI_SERVICE_URL;
+          const aiUrl = process.env.AI_SERVICE_URL?.trim();
           if (aiUrl) {
             const photo = await readMonitoringPhoto(photoId);
             const form = new FormData();
@@ -203,10 +203,14 @@ export async function createMonitoringReportCore(
                 type: photo.mimeType,
               }),
             );
+            const aiKey = process.env.AI_INTERNAL_API_KEY?.trim();
+            const headers: Record<string, string> = {};
+            if (aiKey) headers["X-Internal-Api-Key"] = aiKey;
             const response = await fetch(
               `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
               {
                 method: "POST",
+                headers,
                 body: form,
                 signal: AbortSignal.timeout(15000),
               },

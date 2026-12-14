@@ -500,27 +500,34 @@ export function BookingWizard({
       return;
     }
 
-    const res = await createBookingAction({
-      date: selectedDate,
-      startHour,
-      durationHours,
-      roomIds: selectedRoomIds,
-      guestCount: parsedGuestCount,
-      addons: selectedAddonIds.map((id) => ({ addonId: id, quantity: 1 })),
-      guestName,
-      guestPhone,
-      guestEmail,
-      notes,
-      redemptionId: appliedVoucher?.id,
-    });
+    try {
+      const res = await createBookingAction({
+        date: selectedDate,
+        startHour,
+        durationHours,
+        roomIds: selectedRoomIds,
+        guestCount: parsedGuestCount,
+        addons: selectedAddonIds.map((id) => ({ addonId: id, quantity: 1 })),
+        guestName,
+        guestPhone,
+        guestEmail,
+        notes,
+        redemptionId: appliedVoucher?.id,
+      });
 
-    if (!res.success) {
-      setErrorMessage(res.error);
+      if (!res.success) {
+        setErrorMessage(res.error);
+        setIsSubmitting(false);
+        return;
+      }
+
+      router.push(`/reservasi/${res.code}`);
+    } catch {
+      setErrorMessage(
+        "Koneksi ke server terputus saat menahan slot. Silakan coba lagi.",
+      );
       setIsSubmitting(false);
-      return;
     }
-
-    router.push(`/reservasi/${res.code}`);
   };
 
   return (

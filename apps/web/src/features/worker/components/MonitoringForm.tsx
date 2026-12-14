@@ -132,35 +132,52 @@ export function MonitoringForm({
       return;
     }
     setGpsState((prev) => ({ ...prev, loading: true, error: null }));
+    const onSuccess = (pos: GeolocationPosition) => {
+      const dist = Math.round(
+        haversineDistanceMeters(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          cafeLatitude,
+          cafeLongitude,
+        ),
+      );
+      setGpsState({
+        loading: false,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        distanceMeters: dist,
+        error: null,
+      });
+    };
+    const onFinalError = (err: GeolocationPositionError) => {
+      const message =
+        err.code === 1
+          ? "Izin lokasi ditolak oleh browser. Izinkan akses lokasi di pengaturan situs lalu coba lagi."
+          : err.code === 2
+            ? "Sinyal lokasi tidak tersedia saat ini. Pastikan GPS/Wi-Fi aktif lalu coba lagi."
+            : "Waktu deteksi lokasi habis. Coba ulangi atau pindah ke area dengan sinyal lebih baik.";
+      setGpsState({
+        loading: false,
+        lat: null,
+        lng: null,
+        distanceMeters: null,
+        error: message,
+      });
+    };
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const dist = Math.round(
-          haversineDistanceMeters(
-            pos.coords.latitude,
-            pos.coords.longitude,
-            cafeLatitude,
-            cafeLongitude,
-          ),
-        );
-        setGpsState({
-          loading: false,
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-          distanceMeters: dist,
-          error: null,
-        });
+      onSuccess,
+      (err) => {
+        if (err.code === 2 || err.code === 3) {
+          navigator.geolocation.getCurrentPosition(onSuccess, onFinalError, {
+            enableHighAccuracy: false,
+            timeout: 12000,
+            maximumAge: 60000,
+          });
+          return;
+        }
+        onFinalError(err);
       },
-      () => {
-        setGpsState({
-          loading: false,
-          lat: null,
-          lng: null,
-          distanceMeters: null,
-          error:
-            "Izin lokasi GPS ditolak atau tidak tersedia. Aktifkan GPS lalu coba lagi.",
-        });
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
     );
   }, [geofenceActive, cafeLatitude, cafeLongitude]);
 
