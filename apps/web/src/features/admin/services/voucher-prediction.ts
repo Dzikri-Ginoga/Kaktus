@@ -108,23 +108,41 @@ export function createVoucherPredictionHandler(deps: HandlerDependencies) {
       sale: SaleRecord;
       saleCount: number;
     }[] = [];
-    for (const [memberId, sale] of latestSaleByMember) {
-      const [saleCount, activeRecommendation, lastVoucher] = await Promise.all([
-        deps.store.countSales(memberId),
-        deps.store.hasActiveRecommendation(memberId),
-        deps.store.getLastVoucher(memberId),
-      ]);
-      if (
-        isEligibleForVoucherBatch({
-          saleCount,
-          hasActiveRecommendation: activeRecommendation,
-          lastVoucherAt: lastVoucher?.createdAt ?? null,
-          now,
-        })
-      ) {
-        eligible.push({ memberId, sale, saleCount });
-      } else {
-        skipped += 1;
+    const memberEntries = Array.from(latestSaleByMember.entries());
+    const ELIGIBILITY_BATCH_SIZE = 8;
+    for (let i = 0; i < memberEntries.length; i += ELIGIBILITY_BATCH_SIZE) {
+      const chunk = memberEntries.slice(i, i + ELIGIBILITY_BATCH_SIZE);
+      const checked = await Promise.all(
+        chunk.map(async ([memberId, sale]) => {
+          const [saleCount, activeRecommendation, lastVoucher] =
+            await Promise.all([
+              deps.store.countSales(memberId),
+              deps.store.hasActiveRecommendation(memberId),
+              deps.store.getLastVoucher(memberId),
+            ]);
+          return {
+            memberId,
+            sale,
+            saleCount,
+            isEligible: isEligibleForVoucherBatch({
+              saleCount,
+              hasActiveRecommendation: activeRecommendation,
+              lastVoucherAt: lastVoucher?.createdAt ?? null,
+              now,
+            }),
+          };
+        }),
+      );
+      for (const item of checked) {
+        if (item.isEligible) {
+          eligible.push({
+            memberId: item.memberId,
+            sale: item.sale,
+            saleCount: item.saleCount,
+          });
+        } else {
+          skipped += 1;
+        }
       }
     }
     const { selected, controlMembers } = selectVoucherBatch(eligible);

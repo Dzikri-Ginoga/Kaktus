@@ -2,6 +2,8 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createVoucherPredictionHandler } from "@/features/admin/services/voucher-prediction";
 
+export const maxDuration = 60;
+
 export const POST = createVoucherPredictionHandler({
   getSession: async () => auth(),
   store: {

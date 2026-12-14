@@ -101,6 +101,7 @@ export function VoucherRecommendations({
     {},
   );
   const [busy, startTransition] = useTransition();
+  const [predicting, setPredicting] = useState(false);
   const [notice, setNotice] = useState("");
   const router = useRouter();
   const filtered = useMemo(
@@ -132,23 +133,50 @@ export function VoucherRecommendations({
   const controlCount = rows.filter((row) => row.status === "CONTROL").length;
 
   async function runPrediction() {
+    if (predicting) return;
     setNotice("");
-    startTransition(async () => {
+    setPredicting(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 55000);
+    try {
+      const response = await fetch(
+        "/api/admin/voucher-recommendations/predict",
+        { method: "POST", signal: controller.signal },
+      );
+      const rawText = await response.text();
+      let result: Record<string, unknown> = {};
       try {
-        const response = await fetch(
-          "/api/admin/voucher-recommendations/predict",
-          { method: "POST" },
+        result = rawText
+          ? (JSON.parse(rawText) as Record<string, unknown>)
+          : {};
+      } catch {
+        throw new Error(
+          response.ok
+            ? "Respons server tidak valid."
+            : `Prediksi gagal (HTTP ${response.status}). Coba lagi sebentar.`,
         );
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error ?? "Prediksi gagal.");
-        setNotice(
-          `Selesai: ${result.processed} rekomendasi; ${result.control} kelompok pembanding; ${result.manualReview ?? 0} perlu tinjauan manual; ${result.skipped} transaksi dilewati; ${Number(result.unclassifiedPercent ?? 0).toFixed(1)}% item masuk lain.`,
+      }
+      if (!response.ok) {
+        throw new Error(
+          typeof result.error === "string"
+            ? result.error
+            : `Prediksi gagal (HTTP ${response.status}).`,
         );
-        router.refresh();
-      } catch (error) {
+      }
+      setNotice(
+        `Selesai: ${Number(result.processed ?? 0)} rekomendasi; ${Number(result.control ?? 0)} kelompok pembanding; ${Number(result.manualReview ?? 0)} perlu tinjauan manual; ${Number(result.skipped ?? 0)} transaksi dilewati; ${Number(result.unclassifiedPercent ?? 0).toFixed(1)}% item masuk lain.`,
+      );
+      router.refresh();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setNotice("Permintaan terlalu lama (timeout). Coba ulangi lagi.");
+      } else {
         setNotice(error instanceof Error ? error.message : "Prediksi gagal.");
       }
-    });
+    } finally {
+      window.clearTimeout(timeoutId);
+      setPredicting(false);
+    }
   }
 
   function updateRaised(row: Row, behavior: Behavior, form: HTMLFormElement) {
@@ -241,8 +269,8 @@ export function VoucherRecommendations({
             Setujui untuk langsung menerbitkan voucher aktif ke akun member.
           </p>
         </div>
-        <Button onClick={runPrediction} disabled={busy}>
-          {busy ? "Memproses…" : "Jalankan prediksi"}
+        <Button onClick={runPrediction} disabled={busy || predicting}>
+          {predicting ? "Memproses…" : "Jalankan prediksi"}
         </Button>
       </header>
       {notice && (
