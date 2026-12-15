@@ -208,3 +208,6 @@ Endpoint mengembalikan `401` jika secret salah, `503` jika `CRON_SECRET` belum d
 - [Dokumentasi Basis Data & Rule Transaksi](docs/database.md)
 - [Workflow Tim & Pembagian Tugas](docs/team-workflow.md)
 - [Laporan Audit Menyeluruh & Perbaikan Web](docs/audit-and-remediation.md)
+- [Layanan AI, Evaluasi & Perbandingan Model](services/ai/README.md)
+- [Analisis Data Science (Notebook EDA 1-4)](notebooks/README.md)
+- [Integrasi EDA di Dashboard Web](docs/eda-di-web.md)

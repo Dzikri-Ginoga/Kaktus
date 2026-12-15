@@ -82,6 +82,22 @@ curl -X POST "http://127.0.0.1:8000/room-cleanliness/predict" \
 | `MERAGUKAN` | `0.35 – 0.6499`      | Zona ragu; disarankan verifikasi manual oleh admin/staf. |
 | `MESSY`     | `>= 0.65`            | Ruangan terdeteksi berantakan; perlu pembersihan.        |
 
+### Evaluasi, Penanganan Imbalance, dan Perbandingan Model
+
+- **Dataset dan pembagian data:** Gabungan 10 arsip publik (9 arsip Roboflow Universe berlisensi CC BY 4.0 dan 1 arsip Kaggle _Messy vs Clean Room_), menghasilkan 2.751 foto dalam 2.278 grup kemiripan embedding CLIP (`cosine >= 0.90`). Pembagian data dilakukan per grup sebesar 80/10/10 (train: 1.784 clean / 417 messy; val: 223 / 52; test: 223 / 52) agar foto kembar tidak bocor ke data uji. Rincian sumber dan lisensi ada di `ml/room_classifier/DATA_CARD.md`.
+- **Penanganan class imbalance:** Rasio kelas timpang (2.231 clean vs 522 messy) ditangani dengan penerapan `class_weight` saat pelatihan serta pemantauan metrik PR-AUC dan F1-Score, bukan akurasi semata.
+- **Peningkatan kinerja (Two-Stage Fine-Tuning):** Pelatihan dua tahap pada EfficientNetV2B0 menaikkan PR-AUC validasi dari `0.9851` (Stage 1) menjadi `0.9897` (Stage 2), menurunkan LogLoss validasi dari `0.0529` menjadi `0.0465`, dan menaikkan Best F1 validasi dari `0.9720` menjadi `0.9808`.
+
+Perbandingan dua model pada test set yang sama (275 foto: 223 clean, 52 messy; notebook: `ml/room_classifier/notebooks/Image_Classification_Kaktus.ipynb`):
+
+| Model                          | Params (M) | ONNX Size (MB) | Test PR-AUC | Test ROC-AUC | Test LogLoss | F1 @ 0.50  | FP / FN @ 0.50 | CPU Mean (ms) |
+| :----------------------------- | :--------: | :------------: | :---------: | :----------: | :----------: | :--------: | :------------: | :-----------: |
+| MobileNetV2                    |    2.26    |      8.51      |   0.9961    |    0.9991    |    0.0574    |   0.9293   |     1 / 6      |     25.21     |
+| **EfficientNetV2B0 (Dipilih)** |  **5.92**  |   **22.41**    | **0.9932**  |  **0.9985**  |  **0.0432**  | **0.9811** |   **2 / 0**    |   **22.04**   |
+
+- **Alasan pemilihan model:** EfficientNetV2B0 dipilih sebagai model produksi karena menghasilkan 0 False Negative pada test set (tidak ada ruangan berantakan yang lolos sebagai rapi), F1@0.50 lebih tinggi (`0.9811` vs `0.9293`), LogLoss lebih rendah (`0.0432` vs `0.0574`), dan latensi inferensi CPU rata-rata lebih cepat (`22.04 ms`, P95 `24.37 ms`).
+- **Keterbatasan:** Dataset berasal dari foto ruang publik, bukan foto asli ruang meeting Kaktus Coffee Place, sehingga validasi ulang menggunakan foto lapangan tetap diperlukan untuk memantau domain shift.
+
 ### Environment Variables (Opsional)
 
 - `ORT_THREADS`: jumlah _thread_ CPU untuk ONNX Runtime (default: `2`).
@@ -231,6 +247,23 @@ python -m pytest transaction_voucher/tests
   "reason": "Transaksi memiliki variasi kelompok menu tinggi dengan nilai belanja di atas rata-rata."
 }
 ```
+
+### Evaluasi, Penanganan Imbalance, dan Perbandingan Model
+
+- **Dataset dan pembagian data:** Menggunakan 3.019 transaksi bersih hasil data cleaning dari 3.084 transaksi dummy seed (`notebooks/04_data_understanding_transaction_patterns.ipynb`, file `notebooks/outputs/transaction_features.csv`). Data dibagi 80/20 untuk pelatihan dan pengujian (604 transaksi uji).
+- **Penentuan segmen (clustering):** Membandingkan K-Means (`k=4`, Silhouette Score `0.2991`) dengan Agglomerative Clustering Ward (`k=4`, Silhouette Score `0.2824`) pada `ml/transaction-segmentation-model/notebooks/transaction_clustering.ipynb`. K-Means dipilih karena Silhouette Score lebih tinggi, lalu dilengkapi segmen ke-5 (Group / Meeting Order) sehingga total 5 segmen (distribusi: Cluster 0 = 658, Cluster 1 = 678, Cluster 2 = 743, Cluster 3 = 879, Cluster 4 = 61).
+- **Penanganan imbalance dan penyetelan hyperparameter:** Karena Cluster 4 hanya berjumlah 61 transaksi (12 sampel pada test set), evaluasi mengutamakan metrik F1-Macro di samping akurasi. Penyetelan hyperparameter pada Random Forest (`n_estimators=200`, `min_samples_split=10`, `max_depth=None`, Best CV F1-Macro `0.9878`) menaikkan recall Cluster 4 dari `0.92` menjadi `1.00` dan F1-score Cluster 4 dari `0.92` menjadi `0.96`.
+
+Perbandingan model klasifikasi pada test set yang sama (604 transaksi; notebook: `ml/transaction-segmentation-model/notebooks/transaction_classification_model.ipynb`):
+
+| Model                             | Accuracy | Macro Precision | Macro Recall | Macro F1 | Weighted F1 | F1 Cluster 4 (Minoritas) |
+| :-------------------------------- | :------: | :-------------: | :----------: | :------: | :---------: | :----------------------: |
+| Decision Tree                     |   0.98   |      0.97       |     0.97     |   0.97   |    0.98     |           0.92           |
+| Random Forest (Baseline)          |   0.98   |      0.97       |     0.97     |   0.97   |    0.98     |           0.92           |
+| **Tuned Random Forest (Dipilih)** | **0.99** |    **0.98**     |   **0.99**   | **0.98** |  **0.99**   |         **0.96**         |
+
+- **Alasan pemilihan model:** Tuned Random Forest dipilih karena memperoleh skor tertinggi pada seluruh metrik uji (`Accuracy 0.99`, `Macro F1 0.98`) dan menangani kelas minoritas Cluster 4 lebih baik dibanding Decision Tree maupun Random Forest baseline.
+- **Keterbatasan:** Seluruh transaksi pelatihan dan pengujian adalah data dummy seed sehingga segmen dan rekomendasi voucher belum mencerminkan perilaku belanja nyata pelanggan Kaktus Coffee Place.
 
 ---
 
