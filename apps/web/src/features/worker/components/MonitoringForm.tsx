@@ -15,7 +15,14 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import {
   createMonitoringReportAction,
   validateRoomTokenAction,
+  getActiveWorkerChainForRoomAction,
 } from "@/features/worker/actions/worker-actions";
+import {
+  MonitoringRetryAlert,
+  AttemptHistory,
+} from "@/features/worker/components/MonitoringRetryAlert";
+import { attemptLabel } from "@/features/worker/monitoring-config";
+import type { MonitoringActionResponse } from "@/types";
 import { QrScanner } from "@/features/worker/components/QrScanner";
 import { LiveCameraCapture } from "@/features/worker/components/LiveCameraCapture";
 import { haversineDistanceMeters } from "@/lib/geo";
@@ -85,6 +92,9 @@ export function MonitoringForm({
   const [roomName, setRoomName] = useState(
     initialValidation?.success ? initialValidation.room.name : "",
   );
+  const [roomId, setRoomId] = useState(
+    initialValidation?.success ? initialValidation.room.id : "",
+  );
   const [status, setStatus] = useState(
     initialValidation?.success ? initialValidation.status : "",
   );
@@ -99,6 +109,25 @@ export function MonitoringForm({
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
+  const [monitoringResponse, setMonitoringResponse] = useState<Extract<
+    MonitoringActionResponse,
+    { success: true }
+  > | null>(null);
+  const [activeChain, setActiveChain] = useState<{
+    rootId: string;
+    effectiveMax: number;
+    attempts: Array<{
+      id: string;
+      attemptNumber: number;
+      afterPhotoUrl: string | null;
+      photoUrl: string | null;
+      aiStatus: string | null;
+      aiProbMessy: number | null;
+      createdAt: Date;
+      retryReason: string | null;
+    }>;
+  } | null>(null);
+  const [parentReportId, setParentReportId] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
   const geofenceActive =
@@ -187,6 +216,15 @@ export function MonitoringForm({
     }
   }, [geofenceActive, refreshLocation]);
 
+  useEffect(() => {
+    if (!roomId) return;
+    void getActiveWorkerChainForRoomAction(roomId).then((chain) => {
+      if (!chain) return;
+      setActiveChain(chain);
+      setParentReportId(chain.rootId);
+    });
+  }, [roomId]);
+
   const withinGeofence =
     !geofenceActive ||
     (gpsState.distanceMeters !== null &&
@@ -196,6 +234,9 @@ export function MonitoringForm({
     setToken(value);
     setVia(source);
     setRoomName("");
+    setRoomId("");
+    setActiveChain(null);
+    setParentReportId(null);
     setStatus("");
     setTokenError("");
     setChecking(true);
@@ -207,7 +248,16 @@ export function MonitoringForm({
       return;
     }
     setRoomName(response.room.name);
+    setRoomId(response.room.id);
     setStatus(response.status);
+    const chain = await getActiveWorkerChainForRoomAction(response.room.id);
+    if (chain) {
+      setActiveChain(chain);
+      setParentReportId(chain.rootId);
+    } else {
+      setActiveChain(null);
+      setParentReportId(null);
+    }
   };
 
   const submit = (formData: FormData) => {
@@ -239,6 +289,7 @@ export function MonitoringForm({
     data.set("via", via);
     data.set("afterPhoto", afterPhoto);
     data.set("photoSource", cameraOnly ? "camera" : "upload");
+    if (parentReportId) data.set("parentReportId", parentReportId);
     if (gpsState.lat !== null && gpsState.lng !== null) {
       data.set("workerLat", String(gpsState.lat));
       data.set("workerLng", String(gpsState.lng));
@@ -252,21 +303,40 @@ export function MonitoringForm({
         });
         return;
       }
-      setResult({
-        ok: true,
-        text: `Laporan berhasil dikirim (${WORKER_STATUS_LABEL[response.status] ?? response.status}).`,
-      });
-      formRef.current?.reset();
-      setAfterPhoto(null);
-      setToken("");
-      setRoomName("");
-      setStatus("");
-      setTokenError("");
+      setMonitoringResponse(response);
+      if (response.chainFinalized) {
+        setResult({
+          ok: true,
+          text: `Laporan berhasil dikirim dan selesai diverifikasi (${response.status}).`,
+        });
+        formRef.current?.reset();
+        setAfterPhoto(null);
+        setToken("");
+        setRoomName("");
+        setRoomId("");
+        setActiveChain(null);
+        setParentReportId(null);
+        setStatus("");
+        setTokenError("");
+        setParentReportId(null);
+      }
     });
   };
 
   return (
     <form ref={formRef} action={submit} className="space-y-5">
+      {monitoringResponse && (
+        <>
+          <MonitoringRetryAlert
+            response={monitoringResponse}
+            onRetryClick={() => {
+              setMonitoringResponse(null);
+              setResult(null);
+            }}
+          />
+          {activeChain && <AttemptHistory attempts={activeChain.attempts} />}
+        </>
+      )}
       {geofenceActive && (
         <div
           className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-xs ${
@@ -302,6 +372,16 @@ export function MonitoringForm({
             <RefreshCw className="h-3 w-3" />
             Perbarui
           </button>
+        </div>
+      )}
+      {roomName && activeChain && (
+        <div className="rounded-xl border border-kaktus-border bg-kaktus-surface-alt p-3">
+          <p className="text-xs font-semibold text-kaktus-green">
+            {attemptLabel(
+              activeChain.attempts.length + 1,
+              activeChain.effectiveMax,
+            )}
+          </p>
         </div>
       )}
       <div className="space-y-3">

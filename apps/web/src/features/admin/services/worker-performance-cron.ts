@@ -8,6 +8,48 @@ import {
 
 export const WORKER_PERFORMANCE_SNAPSHOT_KEY = "rolling_30d";
 const WINDOW_DAYS = 30;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export function getMonthSnapshotKey(period: string): string {
+  return `month:${period}`;
+}
+
+export function getCurrentWibPeriod(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((p) => p.type === "year")?.value ?? "1970";
+  const month = parts.find((p) => p.type === "month")?.value ?? "01";
+  return `${year}-${month}`;
+}
+
+export function getWibMonthWindow(
+  period: string,
+  now: Date = new Date(),
+): {
+  start: Date;
+  end: Date;
+  effectiveEnd: Date;
+  windowDays: number;
+} {
+  if (!MONTH_PATTERN.test(period)) {
+    throw new Error(`Format periode bulan tidak valid: ${period}`);
+  }
+  const [year, month] = period.split("-").map(Number);
+  const start = new Date(Date.UTC(year, month - 1, 1) - WIB_OFFSET_MS);
+  const end = new Date(Date.UTC(year, month, 1) - WIB_OFFSET_MS);
+  const effectiveEnd =
+    now.getTime() < end.getTime() ? now : new Date(end.getTime() - 1);
+  const spanMs = Math.max(
+    24 * 60 * 60 * 1000,
+    effectiveEnd.getTime() - start.getTime(),
+  );
+  const windowDays = Math.max(1, Math.ceil(spanMs / (24 * 60 * 60 * 1000)));
+  return { start, end, effectiveEnd, windowDays };
+}
 
 export function verifyCronBearerToken(
   authHeader: string | null,
@@ -60,17 +102,21 @@ export function isDemoModeEnabled(): boolean {
   );
 }
 
-export async function refreshWorkerPerformanceSnapshot(
-  db: PrismaClient = defaultPrisma,
-  now: Date = new Date(),
+async function computeAndUpsertSnapshot(
+  db: PrismaClient,
+  params: {
+    key: string;
+    windowStart: Date;
+    effectiveEnd: Date;
+    windowDays: number;
+    now: Date;
+  },
 ): Promise<{
   ok: boolean;
   summary?: WorkerPerformanceSummary;
   error?: string;
 }> {
-  const windowStart = new Date(
-    now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000,
-  );
+  const { key, windowStart, effectiveEnd, windowDays, now } = params;
 
   try {
     const [settings, workers, shifts, reports] = await Promise.all([
@@ -92,7 +138,7 @@ export async function refreshWorkerPerformanceSnapshot(
       }),
       db.workerShift.findMany({
         where: {
-          startsAt: { gte: windowStart, lte: now },
+          startsAt: { gte: windowStart, lte: effectiveEnd },
         },
         select: {
           id: true,
@@ -105,7 +151,7 @@ export async function refreshWorkerPerformanceSnapshot(
       }),
       db.monitoringReport.findMany({
         where: {
-          createdAt: { gte: windowStart, lte: now },
+          createdAt: { gte: windowStart, lte: effectiveEnd },
         },
         select: {
           id: true,
@@ -140,17 +186,17 @@ export async function refreshWorkerPerformanceSnapshot(
           settingMap.get("monitoring_shift_grace_minutes"),
           15,
         ),
-        windowDays: WINDOW_DAYS,
+        windowDays,
         demoMode: isDemoModeEnabled(),
-        now,
+        now: effectiveEnd,
       },
     );
 
     await db.workerPerformanceSnapshot.upsert({
-      where: { key: WORKER_PERFORMANCE_SNAPSHOT_KEY },
+      where: { key },
       create: {
-        key: WORKER_PERFORMANCE_SNAPSHOT_KEY,
-        windowDays: WINDOW_DAYS,
+        key,
+        windowDays,
         dataJson: summary as unknown as object,
         computedAt: now,
         lastAttemptAt: now,
@@ -158,7 +204,7 @@ export async function refreshWorkerPerformanceSnapshot(
         lastError: null,
       },
       update: {
-        windowDays: WINDOW_DAYS,
+        windowDays,
         dataJson: summary as unknown as object,
         computedAt: now,
         lastAttemptAt: now,
@@ -177,10 +223,10 @@ export async function refreshWorkerPerformanceSnapshot(
     // Catat status gagal TANPA menimpa dataJson & computedAt terakhir yang masih valid
     try {
       await db.workerPerformanceSnapshot.upsert({
-        where: { key: WORKER_PERFORMANCE_SNAPSHOT_KEY },
+        where: { key },
         create: {
-          key: WORKER_PERFORMANCE_SNAPSHOT_KEY,
-          windowDays: WINDOW_DAYS,
+          key,
+          windowDays,
           lastAttemptAt: now,
           lastStatus: "FAILED",
           lastError: message.slice(0, 500),
@@ -197,4 +243,52 @@ export async function refreshWorkerPerformanceSnapshot(
 
     return { ok: false, error: message };
   }
+}
+
+export async function refreshWorkerPerformanceForMonth(
+  period: string,
+  db: PrismaClient = defaultPrisma,
+  now: Date = new Date(),
+): Promise<{
+  ok: boolean;
+  summary?: WorkerPerformanceSummary;
+  error?: string;
+}> {
+  const { start, effectiveEnd, windowDays } = getWibMonthWindow(period, now);
+  return computeAndUpsertSnapshot(db, {
+    key: getMonthSnapshotKey(period),
+    windowStart: start,
+    effectiveEnd,
+    windowDays,
+    now,
+  });
+}
+
+export async function refreshWorkerPerformanceSnapshot(
+  db: PrismaClient = defaultPrisma,
+  now: Date = new Date(),
+): Promise<{
+  ok: boolean;
+  summary?: WorkerPerformanceSummary;
+  error?: string;
+}> {
+  const windowStart = new Date(
+    now.getTime() - WINDOW_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const rollingResult = await computeAndUpsertSnapshot(db, {
+    key: WORKER_PERFORMANCE_SNAPSHOT_KEY,
+    windowStart,
+    effectiveEnd: now,
+    windowDays: WINDOW_DAYS,
+    now,
+  });
+
+  if (rollingResult.ok) {
+    const currentPeriod = getCurrentWibPeriod(now);
+    await refreshWorkerPerformanceForMonth(currentPeriod, db, now).catch(
+      () => undefined,
+    );
+  }
+
+  return rollingResult;
 }

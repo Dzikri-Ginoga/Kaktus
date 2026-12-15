@@ -6,6 +6,7 @@ import {
   ValidationStatus,
 } from "@prisma/client";
 import { db } from "@/lib/db";
+import { auth } from "@/lib/auth";
 import { getJakartaDayBounds } from "@/lib/time";
 import { getPointsMultiplierIdr } from "@/lib/system-settings";
 import {
@@ -456,7 +457,11 @@ const VALIDATION_STATUS_VALUES = new Set<string>([
 export async function getAdminMonitoringReports(
   month?: string,
   statusFilter?: string,
+  page: number = 1,
+  pageSize: number = 20,
 ) {
+  const safePage = Math.max(1, page);
+  const safePageSize = Math.min(100, Math.max(1, pageSize));
   const isValidMonth =
     typeof month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
 
@@ -469,7 +474,7 @@ export async function getAdminMonitoringReports(
     };
   }
 
-  const where: Prisma.MonitoringReportWhereInput = {};
+  const where: Prisma.MonitoringReportWhereInput = { parentReportId: null };
   if (createdAtFilter) {
     where.createdAt = createdAtFilter;
   }
@@ -477,23 +482,71 @@ export async function getAdminMonitoringReports(
     where.verifiedAt = null;
   } else if (statusFilter === "VERIFIED") {
     where.verifiedAt = { not: null };
+  } else if (
+    statusFilter === "IN_PROGRESS" ||
+    statusFilter === "FINALIZED_CLEAN" ||
+    statusFilter === "ESCALATED" ||
+    statusFilter === "LEGACY_CLOSED"
+  ) {
+    where.chainStatus = statusFilter;
   } else if (statusFilter && VALIDATION_STATUS_VALUES.has(statusFilter)) {
     where.validationStatus = statusFilter as ValidationStatus;
   }
 
-  return db.monitoringReport.findMany({
-    where,
-    take: 100,
-    orderBy: [
-      { createdAt: "desc" },
-      { worker: { name: "asc" } },
-      { notes: "asc" },
-      { id: "asc" },
-    ],
+  const [chains, total] = await Promise.all([
+    db.monitoringReport.findMany({
+      where,
+      skip: (safePage - 1) * safePageSize,
+      take: safePageSize,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: {
+        worker: { select: { name: true } },
+        room: { select: { name: true } },
+        verifiedBy: { select: { name: true } },
+        retryAttempts: {
+          orderBy: { attemptNumber: "asc" },
+          include: {
+            worker: { select: { name: true } },
+          },
+        },
+      },
+    }),
+    db.monitoringReport.count({ where }),
+  ]);
+
+  return {
+    chains,
+    total,
+    page: safePage,
+    pageSize: safePageSize,
+    totalPages: Math.ceil(total / safePageSize),
+  };
+}
+
+export async function getMonitoringChainDetails(chainId: string) {
+  const session = await auth();
+  if (!session?.user?.id || session.user.role !== Role.ADMIN) {
+    throw new Error("Akses admin diperlukan.");
+  }
+
+  const requested = await db.monitoringReport.findUnique({
+    where: { id: chainId },
+    select: { id: true, parentReportId: true },
+  });
+  if (!requested) return null;
+  const rootId = requested.parentReportId ?? requested.id;
+  return db.monitoringReport.findUnique({
+    where: { id: rootId },
     include: {
-      worker: { select: { name: true } },
-      room: { select: { name: true } },
-      verifiedBy: { select: { name: true } },
+      worker: { select: { id: true, name: true } },
+      room: { select: { id: true, name: true } },
+      retryAttempts: {
+        orderBy: { attemptNumber: "asc" },
+        include: {
+          worker: { select: { id: true, name: true } },
+          room: { select: { id: true, name: true } },
+        },
+      },
     },
   });
 }
@@ -1194,7 +1247,12 @@ export async function getAdminBookingPatterns(
 export { getAdminFnbPatterns, type FnbPatternsData } from "./fnb-patterns";
 
 import type { WorkerPerformanceSummary } from "../services/worker-performance-eda";
-import { WORKER_PERFORMANCE_SNAPSHOT_KEY } from "../services/worker-performance-cron";
+import {
+  getCurrentWibPeriod,
+  getMonthSnapshotKey,
+  refreshWorkerPerformanceForMonth,
+  WORKER_PERFORMANCE_SNAPSHOT_KEY,
+} from "../services/worker-performance-cron";
 
 export interface WorkerPerformanceSnapshotView {
   summary: WorkerPerformanceSummary | null;
@@ -1204,9 +1262,18 @@ export interface WorkerPerformanceSnapshotView {
   lastError: string | null;
 }
 
-export async function getWorkerPerformanceSnapshot(): Promise<WorkerPerformanceSnapshotView> {
-  const row = await db.workerPerformanceSnapshot.findUnique({
-    where: { key: WORKER_PERFORMANCE_SNAPSHOT_KEY },
+export async function getWorkerPerformanceSnapshot(
+  requestedPeriod?: string,
+): Promise<WorkerPerformanceSnapshotView> {
+  const isMonthMode =
+    typeof requestedPeriod === "string" &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedPeriod);
+  const key = isMonthMode
+    ? getMonthSnapshotKey(requestedPeriod)
+    : WORKER_PERFORMANCE_SNAPSHOT_KEY;
+
+  let row = await db.workerPerformanceSnapshot.findUnique({
+    where: { key },
     select: {
       dataJson: true,
       computedAt: true,
@@ -1215,6 +1282,30 @@ export async function getWorkerPerformanceSnapshot(): Promise<WorkerPerformanceS
       lastError: true,
     },
   });
+
+  // Fallback on-demand untuk mode bulanan: jika snapshot bulan belum ada, atau bulan berjalan
+  // sudah lewat >1 jam sejak pembaruan terakhir, hitung & simpan langsung.
+  if (isMonthMode) {
+    const currentPeriod = getCurrentWibPeriod();
+    const isStaleCurrentMonth =
+      requestedPeriod === currentPeriod &&
+      (!row?.computedAt ||
+        Date.now() - row.computedAt.getTime() > 60 * 60 * 1000);
+
+    if (!row || !row.dataJson || isStaleCurrentMonth) {
+      await refreshWorkerPerformanceForMonth(requestedPeriod);
+      row = await db.workerPerformanceSnapshot.findUnique({
+        where: { key },
+        select: {
+          dataJson: true,
+          computedAt: true,
+          lastAttemptAt: true,
+          lastStatus: true,
+          lastError: true,
+        },
+      });
+    }
+  }
 
   if (!row) {
     return {

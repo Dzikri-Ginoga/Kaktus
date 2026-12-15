@@ -92,6 +92,19 @@ enum ValidationStatus {
   MERAGUKAN
 }
 
+enum ChainStatus {
+  IN_PROGRESS
+  FINALIZED_CLEAN
+  ESCALATED
+  LEGACY_CLOSED
+}
+
+enum MonitoringChainEventType {
+  FORCE_FINALIZED
+  REOPENED
+  ESCALATED
+}
+
 // Hasil klasifikasi kerapian ruangan dari layanan CV (/room-cleanliness/predict).
 // Sama persis dengan 3 zona output: CLEAN, MERAGUKAN (zona abu-abu), MESSY.
 enum CleanlinessStatus {
@@ -137,6 +150,8 @@ model User {
   shifts                         WorkerShift[]
   reports                        MonitoringReport[]
   verifiedReports                MonitoringReport[]      @relation("VerifiedReports")
+  adminOverriddenReports         MonitoringReport[]      @relation("AdminOverrides")
+  chainEvents                    MonitoringChainEvent[]
 
   @@index([role, isActive])
 }
@@ -581,18 +596,56 @@ model MonitoringReport {
   aiProbMessy Float? // prob_messy 0.0-1.0, untuk ringkasan LLM dan audit zona MERAGUKAN
   aiModelName String? // mis. kaktus_efficientnetv2b0
 
+  // Retry chain fields: tracking multiple cleaning attempts for same room/task
+  attemptNumber      Int         @default(1)
+  parentReportId     String?
+  chainStatus        ChainStatus @default(IN_PROGRESS)
+  finalizedAt        DateTime?   @db.Timestamptz(3)
+  retryReason        String?
+  escalationReason   String?
+  adminOverrideBy    String?
+  adminOverrideAt    DateTime?   @db.Timestamptz(3)
+  adminOverrideReason String?
+  // AI gagal tidak menghitung attempt: report pending sampai AI berhasil.
+  aiProcessed        Boolean     @default(false)
+  aiFailureCount     Int         @default(0)
+  // Admin dapat membuka percobaan tambahan: batas efektif = MAX_ATTEMPTS + extraAttempts (hanya di root)
+  extraAttempts      Int         @default(0)
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  worker     User         @relation(fields: [workerId], references: [id])
-  shift      WorkerShift? @relation(fields: [shiftId], references: [id])
-  room       Room?        @relation(fields: [roomId], references: [id])
-  verifiedBy User?        @relation("VerifiedReports", fields: [verifiedById], references: [id])
+  worker         User              @relation(fields: [workerId], references: [id])
+  shift          WorkerShift?      @relation(fields: [shiftId], references: [id])
+  room           Room?             @relation(fields: [roomId], references: [id])
+  verifiedBy     User?             @relation("VerifiedReports", fields: [verifiedById], references: [id])
+  adminOverrider User?             @relation("AdminOverrides", fields: [adminOverrideBy], references: [id])
+  parentReport   MonitoringReport? @relation("RetryChain", fields: [parentReportId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  retryAttempts  MonitoringReport[] @relation("RetryChain")
+  chainEvents    MonitoringChainEvent[]
 
+  @@unique([parentReportId, attemptNumber])
   @@index([workerId, createdAt])
   @@index([roomId, createdAt])
   @@index([shiftId, createdAt])
   @@index([createdAt])
   @@index([verifiedAt])
+  @@index([parentReportId])
+  @@index([chainStatus])
+}
+
+model MonitoringChainEvent {
+  id            String                      @id @default(cuid())
+  rootReportId  String
+  type          MonitoringChainEventType
+  actorId       String
+  reason        String?
+  createdAt     DateTime                    @default(now()) @db.Timestamptz(3)
+
+  rootReport    MonitoringReport             @relation(fields: [rootReportId], references: [id], onDelete: Cascade)
+  actor         User                        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([rootReportId, createdAt])
+  @@index([createdAt])
 }
 
 model ValidationConfig {

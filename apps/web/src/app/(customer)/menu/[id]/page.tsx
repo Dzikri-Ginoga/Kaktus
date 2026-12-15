@@ -52,7 +52,7 @@ export default async function MenuDetailPage({ params }: PageProps) {
         </div>
 
         <div className="space-y-2">
-          <Badge variant="success">{item.category}</Badge>
+          <Badge variant="success">{item.category.replaceAll("_", " ")}</Badge>
           <h1 className="font-serif text-[26px] font-semibold leading-tight text-kaktus-text">
             {item.name}
           </h1>

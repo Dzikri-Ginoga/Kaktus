@@ -59,8 +59,10 @@ function formatWibDateTime(iso: string | null): string {
 
 export function WorkerPerformanceDashboard({
   snapshot,
+  periodLabel,
 }: {
   snapshot: WorkerPerformanceSnapshotView;
+  periodLabel?: string;
 }) {
   const { summary, computedAtIso, lastAttemptAtIso, lastStatus, lastError } =
     snapshot;
@@ -77,7 +79,8 @@ export function WorkerPerformanceDashboard({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-kaktus-border bg-kaktus-surface px-4 py-3 text-xs">
         <div className="flex flex-wrap items-center gap-2 text-kaktus-muted">
           <span className="font-medium text-kaktus-text">
-            Periode: {summary?.windowDays ?? 30} hari terakhir
+            Periode:{" "}
+            {periodLabel ?? `${summary?.windowDays ?? 30} hari terakhir`}
           </span>
           <span aria-hidden="true">•</span>
           <span>Terakhir diperbarui: {formatWibDateTime(computedAtIso)}</span>

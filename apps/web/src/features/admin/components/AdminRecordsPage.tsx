@@ -28,6 +28,7 @@ import {
   getAdminWorkers,
   getWorkerFeatureSettings,
 } from "@/features/admin/queries/admin-queries";
+import { getCurrentWibPeriod } from "@/features/admin/services/worker-performance-cron";
 import {
   ReviewModerationAction,
   MonitoringVerifyAction,
@@ -368,10 +369,11 @@ export async function AdminRecordsPage({
   }
 
   if (section === "monitoring") {
-    const reports = await getAdminMonitoringReports(
+    const result = await getAdminMonitoringReports(
       monitoringMonth,
       monitoringStatus,
     );
+    const reports = result.chains;
     const monitoringFilters = [
       { value: undefined, label: "Semua" },
       { value: "UNVERIFIED", label: "Belum Diverifikasi" },
@@ -381,6 +383,10 @@ export async function AdminRecordsPage({
       { value: "BUKAN_PETUGAS", label: "Bukan Petugas" },
       { value: "TANPA_JADWAL", label: "Tanpa Jadwal" },
       { value: "MERAGUKAN", label: "Meragukan" },
+      { value: "IN_PROGRESS", label: "Sedang Diproses" },
+      { value: "FINALIZED_CLEAN", label: "Selesai Bersih" },
+      { value: "ESCALATED", label: "Eskalasi" },
+      { value: "LEGACY_CLOSED", label: "Data Lama" },
     ] as const;
 
     const buildMonitoringHref = (statusValue?: string) => {
@@ -396,7 +402,7 @@ export async function AdminRecordsPage({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <PageHeading
             title="Laporan monitoring"
-            subtitle={`Verifikasi checklist fasilitas dan kebersihan worker · ${reports.length} laporan${monitoringMonth ? ` pada ${monitoringMonth}` : " terbaru"}.`}
+            subtitle={`Verifikasi checklist fasilitas dan kebersihan worker · Menampilkan ${reports.length} dari ${result.total} laporan${monitoringMonth ? ` pada ${monitoringMonth}` : ""}.`}
           />
           <MonitoringMonthPicker
             month={monitoringMonth}
@@ -428,6 +434,7 @@ export async function AdminRecordsPage({
             "Kondisi",
             "Analisis AI",
             "Validasi",
+            "Status Chain",
             "Bukti",
             "Aksi",
           ]}
@@ -478,6 +485,24 @@ export async function AdminRecordsPage({
                     {r.validationReason}
                   </p>
                 )}
+              </td>
+              <td className="py-3 text-xs">
+                <span
+                  className={`inline-block px-2 py-1 rounded text-white font-semibold ${
+                    r.chainStatus === "FINALIZED_CLEAN"
+                      ? "bg-green-600"
+                      : r.chainStatus === "ESCALATED"
+                        ? "bg-red-600"
+                        : r.chainStatus === "LEGACY_CLOSED"
+                          ? "bg-gray-600"
+                          : "bg-blue-600"
+                  }`}
+                >
+                  {r.chainStatus === "IN_PROGRESS" && "Diproses"}
+                  {r.chainStatus === "FINALIZED_CLEAN" && "Bersih"}
+                  {r.chainStatus === "ESCALATED" && "Eskalasi"}
+                  {r.chainStatus === "LEGACY_CLOSED" && "Data Lama"}
+                </span>
               </td>
               <td className="py-3">
                 {r.afterPhotoUrl ? (
@@ -682,7 +707,9 @@ export async function AdminRecordsPage({
           ? getAdminFnbPatterns(analyticsRangeDays)
           : Promise.resolve(null),
         analyticsTab === "worker"
-          ? getWorkerPerformanceSnapshot()
+          ? getWorkerPerformanceSnapshot(
+              analyticsMonth ?? getCurrentWibPeriod(),
+            )
           : Promise.resolve(null),
       ]);
 
@@ -778,7 +805,10 @@ export async function AdminRecordsPage({
           <FnbPatternsCharts data={fnbPatterns} />
         )}
         {analyticsTab === "worker" && workerPerformance && (
-          <WorkerPerformanceDashboard snapshot={workerPerformance} />
+          <WorkerPerformanceDashboard
+            snapshot={workerPerformance}
+            periodLabel={a.periodLabel}
+          />
         )}
 
         {analyticsTab === "booking" && (

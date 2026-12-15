@@ -4,6 +4,8 @@ import {
   PaymentStatus,
   PointReason,
   RedemptionStatus,
+  ChainStatus,
+  ValidationStatus,
 } from "@prisma/client";
 
 export type {
@@ -12,6 +14,8 @@ export type {
   PaymentStatus,
   PointReason,
   RedemptionStatus,
+  ChainStatus,
+  ValidationStatus,
 };
 
 export interface MoneyBreakdown {
@@ -26,3 +30,25 @@ export interface BookingSlotSelection {
   startsAt: Date;
   endsAt: Date;
 }
+
+export type MonitoringActionResponse =
+  | {
+      success: true;
+      status: ValidationStatus;
+      compliant: boolean;
+      aiProcessed: boolean;
+      reportId: string;
+      chainStatus: ChainStatus;
+      attemptNumber: number;
+      canRetry: boolean;
+      chainFinalized: boolean;
+      escalated: boolean;
+      retryReason: string | null;
+      escalationReason: string | null;
+      parentReportId: string | null;
+      remainingAttempts: number;
+    }
+  | {
+      success: false;
+      error: string;
+    };

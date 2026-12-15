@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import {
+  refreshWorkerPerformanceForMonth,
   refreshWorkerPerformanceSnapshot,
   verifyCronBearerToken,
 } from "../../../../features/admin/services/worker-performance-cron";
 
 export const dynamic = "force-dynamic";
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 async function handleCron(request: Request) {
   const auth = verifyCronBearerToken(
@@ -18,7 +20,17 @@ async function handleCron(request: Request) {
     );
   }
 
-  const result = await refreshWorkerPerformanceSnapshot();
+  const monthParam = new URL(request.url).searchParams.get("month");
+  if (monthParam && !MONTH_PATTERN.test(monthParam)) {
+    return NextResponse.json(
+      { ok: false, error: "Format month harus YYYY-MM." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const result = monthParam
+    ? await refreshWorkerPerformanceForMonth(monthParam)
+    : await refreshWorkerPerformanceSnapshot();
   if (!result.ok) {
     return NextResponse.json(
       {

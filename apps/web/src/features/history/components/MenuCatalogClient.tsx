@@ -18,6 +18,10 @@ export interface CatalogMenuItem {
   imageUrl: string | null;
 }
 
+function formatCategoryLabel(category: string): string {
+  return category.replaceAll("_", " ");
+}
+
 export function MenuCatalogClient({
   menuItems,
   initialCategory,
@@ -58,7 +62,9 @@ export function MenuCatalogClient({
         const matchDesc = (item.description ?? "")
           .toLowerCase()
           .includes(normalizedQuery);
-        const matchCat = item.category.toLowerCase().includes(normalizedQuery);
+        const matchCat = formatCategoryLabel(item.category)
+          .toLowerCase()
+          .includes(normalizedQuery);
         return matchName || matchDesc || matchCat;
       }
       if (selectedCategory === "all") return true;
@@ -125,7 +131,8 @@ export function MenuCatalogClient({
                       : "bg-kaktus-surface border border-kaktus-border text-kaktus-muted hover:text-kaktus-text hover:bg-kaktus-surface-hover"
                   }`}
                 >
-                  {category} ({categoryCounts.get(category) ?? 0})
+                  {formatCategoryLabel(category)} (
+                  {categoryCounts.get(category) ?? 0})
                 </button>
               );
             })}
@@ -164,7 +171,7 @@ export function MenuCatalogClient({
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-lg font-semibold text-kaktus-text">
-                  {category}
+                  {formatCategoryLabel(category)}
                 </h2>
                 <Badge variant="muted">{items.length} item</Badge>
               </div>

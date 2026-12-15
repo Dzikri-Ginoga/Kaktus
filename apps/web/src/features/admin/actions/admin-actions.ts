@@ -6,7 +6,9 @@ import { hash } from "bcryptjs";
 import {
   BookingEventType,
   BookingStatus,
+  ChainStatus,
   FnbServiceMode,
+  MonitoringChainEventType,
   PaymentStatus,
   PointReason,
   RedemptionStatus,
@@ -1515,6 +1517,176 @@ export async function updateWorkerFeatureSettingAction(
         error instanceof Error
           ? error.message
           : "Gagal menyimpan pengaturan fitur worker.",
+    };
+  }
+}
+
+export async function forceFinalizeMonitoringChainAction(
+  chainId: string,
+  reason: string,
+) {
+  const adminId = await requireAdmin();
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) {
+    return {
+      success: false as const,
+      error: "Alasan force finalize wajib diisi.",
+    };
+  }
+
+  try {
+    const requested = await db.monitoringReport.findUnique({
+      where: { id: chainId },
+      select: { id: true, parentReportId: true, chainStatus: true },
+    });
+    if (!requested) {
+      return {
+        success: false as const,
+        error: "Laporan monitoring tidak ditemukan.",
+      };
+    }
+    if (requested.chainStatus === ChainStatus.FINALIZED_CLEAN) {
+      return {
+        success: false as const,
+        error: "Laporan monitoring ini sudah ditandai selesai.",
+      };
+    }
+    if (requested.chainStatus === ChainStatus.LEGACY_CLOSED) {
+      return {
+        success: false as const,
+        error: "Data lama tidak dapat di-force finalize.",
+      };
+    }
+
+    const rootId = requested.parentReportId ?? requested.id;
+    await db.$transaction(async (tx) => {
+      await tx.monitoringReport.updateMany({
+        where: { OR: [{ id: rootId }, { parentReportId: rootId }] },
+        data: {
+          chainStatus: ChainStatus.FINALIZED_CLEAN,
+          finalizedAt: new Date(),
+          adminOverrideBy: adminId,
+          adminOverrideAt: new Date(),
+          adminOverrideReason: trimmedReason,
+        },
+      });
+      await tx.monitoringChainEvent.create({
+        data: {
+          rootReportId: rootId,
+          type: MonitoringChainEventType.FORCE_FINALIZED,
+          actorId: adminId,
+          reason: trimmedReason,
+        },
+      });
+    });
+
+    revalidatePath("/admin/monitoring");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error:
+        error instanceof Error ? error.message : "Gagal force finalize chain.",
+    };
+  }
+}
+
+export async function reopenMonitoringChainAction(
+  chainId: string,
+  reason: string,
+) {
+  const adminId = await requireAdmin();
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) {
+    return {
+      success: false as const,
+      error: "Alasan reopen wajib diisi.",
+    };
+  }
+
+  try {
+    const requested = await db.monitoringReport.findUnique({
+      where: { id: chainId },
+      select: { id: true, parentReportId: true, chainStatus: true },
+    });
+    if (!requested) {
+      return {
+        success: false as const,
+        error: "Laporan monitoring tidak ditemukan.",
+      };
+    }
+    if (requested.chainStatus === ChainStatus.IN_PROGRESS) {
+      return {
+        success: false as const,
+        error: "Chain sudah dalam proses. Tidak perlu reopen.",
+      };
+    }
+    if (requested.chainStatus === ChainStatus.LEGACY_CLOSED) {
+      return {
+        success: false as const,
+        error: "Data lama tidak dapat di-reopen.",
+      };
+    }
+
+    const rootId = requested.parentReportId ?? requested.id;
+    const root = await db.monitoringReport.findUnique({
+      where: { id: rootId },
+      select: {
+        attemptNumber: true,
+        extraAttempts: true,
+      },
+    });
+    if (!root) {
+      return {
+        success: false as const,
+        error: "Root report tidak ditemukan.",
+      };
+    }
+
+    const { MAX_ATTEMPTS } =
+      await import("@/features/worker/monitoring-config");
+    const { getEffectiveMaxAttempts } =
+      await import("@/features/worker/monitoring-config");
+    const effectiveMax = getEffectiveMaxAttempts(
+      MAX_ATTEMPTS,
+      root.extraAttempts,
+    );
+    const needsExtraAttempt = root.attemptNumber >= effectiveMax;
+
+    await db.$transaction(async (tx) => {
+      await tx.monitoringReport.updateMany({
+        where: { OR: [{ id: rootId }, { parentReportId: rootId }] },
+        data: {
+          chainStatus: ChainStatus.IN_PROGRESS,
+          finalizedAt: null,
+          escalationReason: null,
+          adminOverrideBy: null,
+          adminOverrideAt: null,
+          adminOverrideReason: null,
+        },
+      });
+      if (needsExtraAttempt) {
+        await tx.monitoringReport.update({
+          where: { id: rootId },
+          data: { extraAttempts: { increment: 1 } },
+        });
+      }
+      await tx.monitoringChainEvent.create({
+        data: {
+          rootReportId: rootId,
+          type: MonitoringChainEventType.REOPENED,
+          actorId: adminId,
+          reason: trimmedReason,
+        },
+      });
+    });
+
+    revalidatePath("/admin/monitoring");
+    return { success: true as const };
+  } catch (error) {
+    return {
+      success: false as const,
+      error: error instanceof Error ? error.message : "Gagal reopen chain.",
     };
   }
 }

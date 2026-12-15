@@ -2,7 +2,13 @@
 
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { CleanlinessStatus, Role, ValidationStatus } from "@prisma/client";
+import {
+  CleanlinessStatus,
+  Role,
+  ValidationStatus,
+  ChainStatus,
+  Prisma,
+} from "@prisma/client";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -17,6 +23,13 @@ import {
 } from "@/lib/supabase-storage";
 import { resolveShiftValidation } from "@/features/worker/shift-validation";
 import { validateUploadedImageFile } from "@/lib/upload-validator";
+import {
+  MAX_ATTEMPTS,
+  MAX_AI_FAILURES,
+  getEffectiveMaxAttempts,
+} from "@/features/worker/monitoring-config";
+import { decideChainOutcome } from "@/features/worker/monitoring-outcome";
+import type { MonitoringActionResponse } from "@/types";
 
 const reportSchema = z.object({
   roomToken: z.string().trim().min(8).max(200),
@@ -108,7 +121,7 @@ export async function validateRoomTokenAction(
 }
 
 export async function createMonitoringReportCore(
-  input: MonitoringReportInput,
+  input: MonitoringReportInput & { parentReportId?: string | null },
   userId: string,
   client: typeof db = db,
   deps: {
@@ -119,38 +132,29 @@ export async function createMonitoringReportCore(
       modelName: string;
     }>;
   } = {},
-) {
+): Promise<MonitoringActionResponse> {
   const beforeUrl = input.beforePhotoUrl;
   const afterUrl = input.afterPhotoUrl;
-
-  // 1. Foto WAJIB: minimal salah satu harus ada
-  if (!beforeUrl && !afterUrl) {
+  if (!beforeUrl && !afterUrl)
     return {
-      success: false as const,
+      success: false,
       error: "Bukti foto (Sebelum atau Sesudah) wajib diunggah.",
     };
-  }
 
-  // 2. Ownership foto
   const refsToVerify = [beforeUrl, afterUrl].filter(
     (x): x is string => x !== null,
   );
   for (const ref of refsToVerify) {
-    if (!isPhotoOwnedBy(ref, userId)) {
+    if (!isPhotoOwnedBy(ref, userId))
       return {
-        success: false as const,
+        success: false,
         error: "Referensi foto tidak valid atau bukan milik Anda.",
       };
-    }
   }
 
   const access = await resolveRoomAccess(client, userId, input.roomToken);
-  if (!access) {
-    return {
-      success: false as const,
-      error: "QR tidak dikenal. Periksa kode ruangan.",
-    };
-  }
+  if (!access)
+    return { success: false, error: "QR tidak dikenal. Periksa kode ruangan." };
   const { room, shift, status: validationStatus } = access;
   const compliant =
     input.cleanlinessStatus === "bersih" &&
@@ -159,133 +163,343 @@ export async function createMonitoringReportCore(
     input.acStatus === "dingin" &&
     input.plantsStatus === "segar";
 
+  let report: {
+    id: string;
+    parentReportId: string | null;
+    attemptNumber: number;
+  };
   try {
-    const report = await client.monitoringReport.create({
-      data: {
-        workerId: userId,
-        shiftId: shift?.id ?? null,
-        roomId: room.id,
-        cleanlinessStatus: input.cleanlinessStatus,
-        furnitureStatus: input.furnitureStatus,
-        outletsStatus: input.outletsStatus,
-        acStatus: input.acStatus,
-        plantsStatus: input.plantsStatus,
-        isCompliant: compliant,
-        validationStatus,
-        validationReason:
-          validationStatus === ValidationStatus.VALID
-            ? null
-            : validationStatus.replaceAll("_", " "),
-        photoUrl: beforeUrl ?? afterUrl,
-        afterPhotoUrl: afterUrl,
-        viaManual: input.viaManual,
-        notes: input.notes || null,
-      },
+    report = await client.$transaction(async (tx) => {
+      let rootId: string | null = null;
+      let attemptNumber = 1;
+      let effectiveMax = MAX_ATTEMPTS;
+      const pendingForRoom = await tx.monitoringReport.findFirst({
+        where: { workerId: userId, roomId: room.id, aiProcessed: false },
+        select: { id: true },
+      });
+      if (pendingForRoom)
+        throw new Error(
+          "Foto sudah tersimpan. Gunakan Analisis ulang untuk mengulangi pemeriksaan AI.",
+        );
+      if (input.parentReportId) {
+        const requested = await tx.monitoringReport.findUnique({
+          where: { id: input.parentReportId },
+          select: {
+            id: true,
+            parentReportId: true,
+            roomId: true,
+            workerId: true,
+            chainStatus: true,
+            extraAttempts: true,
+            aiProcessed: true,
+          },
+        });
+        if (
+          !requested ||
+          requested.roomId !== room.id ||
+          requested.workerId !== userId
+        )
+          throw new Error("Chain monitoring tidak valid untuk ruangan ini.");
+        rootId = requested.parentReportId ?? requested.id;
+        const root = await tx.monitoringReport.findUnique({
+          where: { id: rootId },
+          select: { chainStatus: true, extraAttempts: true },
+        });
+        if (!root || root.chainStatus !== ChainStatus.IN_PROGRESS)
+          throw new Error(
+            "Chain monitoring ini sudah selesai atau dieskalasi.",
+          );
+        effectiveMax = getEffectiveMaxAttempts(
+          MAX_ATTEMPTS,
+          root.extraAttempts,
+        );
+        const pending = await tx.monitoringReport.findFirst({
+          where: {
+            OR: [{ id: rootId }, { parentReportId: rootId }],
+            aiProcessed: false,
+          },
+          select: { id: true },
+        });
+        if (pending)
+          throw new Error(
+            "Foto sudah tersimpan. Gunakan Analisis ulang untuk mengulangi pemeriksaan AI.",
+          );
+        const lastAttempt = await tx.monitoringReport.aggregate({
+          where: {
+            OR: [{ id: rootId }, { parentReportId: rootId }],
+            aiProcessed: true,
+          },
+          _max: { attemptNumber: true },
+        });
+        attemptNumber = (lastAttempt._max.attemptNumber ?? 0) + 1;
+        if (attemptNumber > effectiveMax)
+          throw new Error(
+            `Batas percobaan cleaning (${effectiveMax}) sudah tercapai.`,
+          );
+      }
+      return tx.monitoringReport.create({
+        data: {
+          workerId: userId,
+          shiftId: shift?.id ?? null,
+          roomId: room.id,
+          cleanlinessStatus: input.cleanlinessStatus,
+          furnitureStatus: input.furnitureStatus,
+          outletsStatus: input.outletsStatus,
+          acStatus: input.acStatus,
+          plantsStatus: input.plantsStatus,
+          isCompliant: compliant,
+          validationStatus,
+          validationReason:
+            validationStatus === ValidationStatus.VALID
+              ? null
+              : validationStatus.replaceAll("_", " "),
+          photoUrl: beforeUrl ?? afterUrl,
+          afterPhotoUrl: afterUrl,
+          viaManual: input.viaManual,
+          notes: input.notes || null,
+          parentReportId: rootId,
+          attemptNumber,
+        },
+        select: { id: true, parentReportId: true, attemptNumber: true },
+      });
     });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Laporan gagal disimpan.";
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    )
+      return {
+        success: false,
+        error:
+          "Percobaan ini sudah diproses. Muat ulang halaman sebelum mengirim ulang.",
+      };
+    return { success: false, error: message };
+  }
 
-    let aiResult: { status: CleanlinessStatus; probMessy: number } | null =
-      null;
-    const photoId = beforeUrl ?? afterUrl;
-
-    if (photoId) {
-      try {
-        let aiData;
-        if (deps.aiClassifier) {
-          aiData = await deps.aiClassifier(photoId);
-        } else {
-          const aiUrl = process.env.AI_SERVICE_URL?.trim();
-          if (aiUrl) {
-            const photo = await readMonitoringPhoto(photoId);
-            const form = new FormData();
-            form.set(
-              "file",
-              new File([new Uint8Array(photo.body)], "monitoring-photo", {
-                type: photo.mimeType,
-              }),
-            );
-            const aiKey = process.env.AI_INTERNAL_API_KEY?.trim();
-            const headers: Record<string, string> = {};
-            if (aiKey) headers["X-Internal-Api-Key"] = aiKey;
-            const response = await fetch(
-              `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
-              {
-                method: "POST",
-                headers,
-                body: form,
-                signal: AbortSignal.timeout(15000),
-              },
-            );
-            if (!response.ok)
-              throw new Error(`Prediksi AI gagal (HTTP ${response.status}).`);
-            const result: unknown = await response.json();
-            if (
-              typeof result !== "object" ||
-              result === null ||
-              !("status" in result) ||
-              !("prob_messy" in result) ||
-              !("model_name" in result) ||
-              !["CLEAN", "MERAGUKAN", "MESSY"].includes(
-                String(result.status),
-              ) ||
-              typeof result.prob_messy !== "number" ||
-              !Number.isFinite(result.prob_messy) ||
-              result.prob_messy < 0 ||
-              result.prob_messy > 1 ||
-              typeof result.model_name !== "string"
-            )
-              throw new Error("Respons AI tidak valid.");
-            aiData = {
-              status: result.status as CleanlinessStatus,
-              probMessy: result.prob_messy,
-              modelName: result.model_name,
-            };
-          }
-        }
-
-        if (aiData) {
-          aiResult = { status: aiData.status, probMessy: aiData.probMessy };
-          await client.monitoringReport.update({
-            where: { id: report.id },
-            data: {
-              aiStatus: aiData.status,
-              aiProbMessy: aiData.probMessy,
-              aiModelName: aiData.modelName,
-            },
-          });
-        }
-      } catch (error) {
-        console.error("Monitoring classification failed (non-blocking)", {
-          reportId: report.id,
-          error: error instanceof Error ? error.message : "Unknown error",
+  const photoId = beforeUrl ?? afterUrl;
+  if (!photoId)
+    return { success: false, error: "Foto tidak tersedia untuk analisis." };
+  const rootId = report.parentReportId ?? report.id;
+  const root = await client.monitoringReport.findUnique({
+    where: { id: rootId },
+    select: { extraAttempts: true },
+  });
+  const effectiveMax = getEffectiveMaxAttempts(
+    MAX_ATTEMPTS,
+    root?.extraAttempts ?? 0,
+  );
+  try {
+    const aiData = await classifyMonitoringPhoto(photoId, deps.aiClassifier);
+    const outcome = decideChainOutcome(
+      aiData.status,
+      report.attemptNumber,
+      effectiveMax,
+    );
+    await client.$transaction(async (tx) => {
+      await tx.monitoringReport.update({
+        where: { id: report.id },
+        data: {
+          aiStatus: aiData.status,
+          aiProbMessy: aiData.probMessy,
+          aiModelName: aiData.modelName,
+          aiProcessed: true,
+          retryReason: outcome.retryReason,
+        },
+      });
+      if (outcome.chainStatus !== ChainStatus.IN_PROGRESS) {
+        await tx.monitoringReport.updateMany({
+          where: {
+            OR: [{ id: rootId }, { parentReportId: rootId }],
+            chainStatus: ChainStatus.IN_PROGRESS,
+          },
+          data: {
+            chainStatus: outcome.chainStatus,
+            finalizedAt: outcome.finalized ? new Date() : null,
+            escalationReason: outcome.escalationReason,
+          },
         });
       }
-    }
-
+    });
     return {
-      success: true as const,
+      success: true,
       status: validationStatus,
       compliant,
-      aiProcessed: aiResult !== null,
+      aiProcessed: true,
+      reportId: report.id,
+      chainStatus: outcome.chainStatus,
+      attemptNumber: report.attemptNumber,
+      canRetry: outcome.canRetry,
+      chainFinalized: outcome.finalized,
+      escalated: outcome.chainStatus === ChainStatus.ESCALATED,
+      retryReason: outcome.retryReason,
+      escalationReason: outcome.escalationReason,
+      parentReportId: report.parentReportId,
+      remainingAttempts: Math.max(0, effectiveMax - report.attemptNumber),
     };
-  } catch {
-    // Cleanup orphan photos if report create fails
-    if (deps.cleanupPhotos) {
-      try {
-        await deps.cleanupPhotos(refsToVerify);
-      } catch (cleanupErr) {
-        console.error("Orphan photo cleanup failed", cleanupErr);
-      }
-    } else {
-      for (const ref of refsToVerify) {
-        try {
-          await deleteMonitoringPhoto(ref);
-        } catch {
-          // best effort
-        }
-      }
+  } catch (error) {
+    const updated = await client.monitoringReport.update({
+      where: { id: report.id },
+      data: { aiFailureCount: { increment: 1 } },
+      select: { aiFailureCount: true },
+    });
+    if (updated.aiFailureCount >= MAX_AI_FAILURES) {
+      const rootId = report.parentReportId ?? report.id;
+      await client.monitoringReport.updateMany({
+        where: {
+          OR: [{ id: rootId }, { parentReportId: rootId }],
+          chainStatus: ChainStatus.IN_PROGRESS,
+        },
+        data: {
+          chainStatus: ChainStatus.ESCALATED,
+          escalationReason: "AI_FAILURE_LIMIT",
+        },
+      });
     }
-    return { success: false as const, error: "Laporan gagal disimpan." };
+    console.error("Monitoring classification failed", {
+      reportId: report.id,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+    return {
+      success: false,
+      error:
+        updated.aiFailureCount >= MAX_AI_FAILURES
+          ? "Analisis AI berulang kali gagal. Laporan diteruskan ke admin."
+          : "Analisis AI gagal. Coba analisis ulang foto yang sama.",
+    };
   }
+}
+
+async function classifyMonitoringPhoto(
+  photoId: string,
+  aiClassifier?: (
+    photoId: string,
+  ) => Promise<{
+    status: CleanlinessStatus;
+    probMessy: number;
+    modelName: string;
+  }>,
+) {
+  if (aiClassifier) return aiClassifier(photoId);
+  const aiUrl = process.env.AI_SERVICE_URL?.trim();
+  if (!aiUrl) throw new Error("Layanan AI belum dikonfigurasi.");
+  const photo = await readMonitoringPhoto(photoId);
+  const form = new FormData();
+  form.set(
+    "file",
+    new File([new Uint8Array(photo.body)], "monitoring-photo", {
+      type: photo.mimeType,
+    }),
+  );
+  const aiKey = process.env.AI_INTERNAL_API_KEY?.trim();
+  const response = await fetch(
+    `${aiUrl.replace(/\/$/, "")}/room-cleanliness/predict`,
+    {
+      method: "POST",
+      headers: aiKey ? { "X-Internal-Api-Key": aiKey } : {},
+      body: form,
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+  if (!response.ok)
+    throw new Error(`Prediksi AI gagal (HTTP ${response.status}).`);
+  const result: unknown = await response.json();
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("status" in result) ||
+    !("prob_messy" in result) ||
+    !("model_name" in result) ||
+    !["CLEAN", "MERAGUKAN", "MESSY"].includes(String(result.status)) ||
+    typeof result.prob_messy !== "number" ||
+    !Number.isFinite(result.prob_messy) ||
+    result.prob_messy < 0 ||
+    result.prob_messy > 1 ||
+    typeof result.model_name !== "string"
+  )
+    throw new Error("Respons AI tidak valid.");
+  return {
+    status: result.status as CleanlinessStatus,
+    probMessy: result.prob_messy,
+    modelName: result.model_name,
+  };
+}
+
+export async function getActiveWorkerChainForRoomAction(roomId: string) {
+  const workerId = await requireActiveWorker();
+  if (!workerId) return null;
+  return getActiveWorkerChainForRoom(workerId, roomId);
+}
+
+export async function getActiveWorkerChainForRoom(
+  workerId: string,
+  roomId: string,
+) {
+  const room = await db.room.findUnique({
+    where: { id: roomId, isActive: true },
+    select: { id: true, name: true, qrToken: true },
+  });
+  if (!room) return null;
+
+  const access = await resolveRoomAccess(db, workerId, room.qrToken);
+  if (!access) return null;
+
+  const root = await db.monitoringReport.findFirst({
+    where: {
+      roomId,
+      parentReportId: null,
+      chainStatus: ChainStatus.IN_PROGRESS,
+    },
+    orderBy: { createdAt: "desc" },
+    include: {
+      room: { select: { id: true, name: true } },
+      retryAttempts: {
+        where: { aiProcessed: true },
+        orderBy: { attemptNumber: "asc" },
+        select: {
+          id: true,
+          attemptNumber: true,
+          afterPhotoUrl: true,
+          photoUrl: true,
+          aiStatus: true,
+          aiProbMessy: true,
+          createdAt: true,
+          retryReason: true,
+        },
+      },
+    },
+  });
+  if (!root) return null;
+  const allAttempts = [
+    {
+      id: root.id,
+      attemptNumber: root.attemptNumber,
+      afterPhotoUrl: root.afterPhotoUrl,
+      photoUrl: root.photoUrl,
+      aiStatus: root.aiStatus,
+      aiProbMessy: root.aiProbMessy,
+      createdAt: root.createdAt,
+      retryReason: root.retryReason,
+    },
+    ...root.retryAttempts,
+  ].sort((a, b) => a.attemptNumber - b.attemptNumber);
+  const lastProcessed = allAttempts.filter((a) => a.aiStatus).slice(-1)[0];
+  return {
+    rootId: root.id,
+    roomId: root.roomId,
+    roomName: root.room?.name ?? "—",
+    chainStatus: root.chainStatus,
+    extraAttempts: root.extraAttempts,
+    effectiveMax: getEffectiveMaxAttempts(MAX_ATTEMPTS, root.extraAttempts),
+    attempts: allAttempts,
+    lastAttempt: lastProcessed,
+    canRetry:
+      lastProcessed &&
+      lastProcessed.aiStatus !== CleanlinessStatus.CLEAN &&
+      lastProcessed.attemptNumber <
+        getEffectiveMaxAttempts(MAX_ATTEMPTS, root.extraAttempts),
+  };
 }
 
 export async function createMonitoringReportAction(formData: FormData) {
@@ -405,7 +619,10 @@ export async function createMonitoringReportAction(formData: FormData) {
         .digest("hex")
         .slice(0, 16);
       const duplicateReport = await db.monitoringReport.findFirst({
-        where: { afterPhotoUrl: { contains: `sha-${photoHash}-` } },
+        where: {
+          afterPhotoUrl: { contains: `sha-${photoHash}-` },
+          aiProcessed: true,
+        },
         select: { id: true },
       });
       if (duplicateReport) {
@@ -450,12 +667,17 @@ export async function createMonitoringReportAction(formData: FormData) {
     };
   }
 
+  const requestedParent = formData.get("parentReportId");
   const result = await createMonitoringReportCore(
     {
       ...parsed.data,
       beforePhotoUrl: beforePhotoId,
       afterPhotoUrl: afterPhotoId,
       viaManual: formData.get("via") === "manual",
+      parentReportId:
+        typeof requestedParent === "string" && requestedParent
+          ? requestedParent
+          : null,
     },
     workerId,
     db,
@@ -469,4 +691,118 @@ export async function createMonitoringReportAction(formData: FormData) {
   }
 
   return result;
+}
+
+export async function retryMonitoringAnalysisAction(
+  reportId: string,
+): Promise<MonitoringActionResponse> {
+  const workerId = await requireActiveWorker();
+  if (!workerId) return { success: false, error: "Akses worker diperlukan." };
+
+  const report = await db.monitoringReport.findUnique({
+    where: { id: reportId },
+    select: {
+      id: true,
+      workerId: true,
+      afterPhotoUrl: true,
+      roomId: true,
+      parentReportId: true,
+      attemptNumber: true,
+      aiFailureCount: true,
+    },
+  });
+  if (!report || report.workerId !== workerId)
+    return {
+      success: false,
+      error: "Laporan tidak ditemukan atau bukan milik Anda.",
+    };
+  if (!report.afterPhotoUrl)
+    return {
+      success: false,
+      error: "Foto tidak ditemukan. Silakan upload foto baru.",
+    };
+
+  try {
+    const aiData = await classifyMonitoringPhoto(report.afterPhotoUrl);
+    const outcome = decideChainOutcome(
+      aiData.status,
+      report.attemptNumber,
+      MAX_ATTEMPTS,
+    );
+    const rootId = report.parentReportId ?? report.id;
+    await db.$transaction(async (tx) => {
+      await tx.monitoringReport.update({
+        where: { id: report.id },
+        data: {
+          aiStatus: aiData.status,
+          aiProbMessy: aiData.probMessy,
+          aiModelName: aiData.modelName,
+          aiProcessed: true,
+          aiFailureCount: 0,
+          retryReason: outcome.retryReason,
+        },
+      });
+      if (outcome.chainStatus !== ChainStatus.IN_PROGRESS) {
+        await tx.monitoringReport.updateMany({
+          where: {
+            OR: [{ id: rootId }, { parentReportId: rootId }],
+            chainStatus: ChainStatus.IN_PROGRESS,
+          },
+          data: {
+            chainStatus: outcome.chainStatus,
+            finalizedAt: outcome.finalized ? new Date() : null,
+            escalationReason: outcome.escalationReason,
+          },
+        });
+      }
+    });
+    revalidatePath("/worker/monitoring");
+    revalidatePath("/admin/monitoring");
+    return {
+      success: true,
+      status: ValidationStatus.VALID,
+      compliant: false,
+      aiProcessed: true,
+      reportId: report.id,
+      chainStatus: outcome.chainStatus,
+      attemptNumber: report.attemptNumber,
+      canRetry: outcome.canRetry,
+      chainFinalized: outcome.finalized,
+      escalated: outcome.chainStatus === ChainStatus.ESCALATED,
+      retryReason: outcome.retryReason,
+      escalationReason: outcome.escalationReason,
+      parentReportId: report.parentReportId,
+      remainingAttempts: Math.max(0, MAX_ATTEMPTS - report.attemptNumber),
+    };
+  } catch (error) {
+    const updated = await db.monitoringReport.update({
+      where: { id: report.id },
+      data: { aiFailureCount: { increment: 1 } },
+      select: { aiFailureCount: true },
+    });
+    if (updated.aiFailureCount >= MAX_AI_FAILURES) {
+      const rootId = report.parentReportId ?? report.id;
+      await db.monitoringReport.updateMany({
+        where: {
+          OR: [{ id: rootId }, { parentReportId: rootId }],
+          chainStatus: ChainStatus.IN_PROGRESS,
+        },
+        data: {
+          chainStatus: ChainStatus.ESCALATED,
+          escalationReason: "AI_FAILURE_LIMIT",
+        },
+      });
+    }
+    console.error("Retry monitoring analysis failed", {
+      reportId,
+      error: error instanceof Error ? error.message : "Unknown error",
+    });
+    return {
+      success: false,
+      error:
+        updated.aiFailureCount >= MAX_AI_FAILURES
+          ? "Analisis AI berulang kali gagal. Laporan diteruskan ke admin."
+          : "Analisis AI gagal. Coba lagi.",
+    };
+  }
 }

@@ -1310,6 +1310,7 @@ async function main() {
   await prisma.workerShift.deleteMany({
     where: { notes: { startsWith: "[DEMO]" } },
   });
+  await prisma.workerPerformanceSnapshot.deleteMany({});
   await prisma.review.deleteMany({
     where: {
       OR: [
@@ -2295,7 +2296,121 @@ async function main() {
     });
   }
   console.log(
-    `🧹 Seeded ${shifts.length} worker shifts and ${reportSeeds.length} patrol reports`,
+    `🧹 Seeded ${shifts.length} recent worker shifts and ${reportSeeds.length} recent patrol reports`,
+  );
+
+  // 7h. Data historis 3 bulan ke belakang (dayOffset -88 s.d. -4) untuk analitik multi-bulan
+  const patrolRooms = [
+    "saguaro",
+    "parodia",
+    "opuntia",
+    "gkr",
+    "main-building",
+    "outdoor-blkg",
+  ];
+  let histShiftCount = 0;
+  const histReportsData: Prisma.MonitoringReportCreateManyInput[] = [];
+
+  for (let dayOffset = -88; dayOffset <= -4; dayOffset += 1) {
+    const dayShiftTemplates = [
+      {
+        workerIdx: Math.abs(dayOffset) % workers.length,
+        roomSlug: patrolRooms[Math.abs(dayOffset) % patrolRooms.length],
+        shiftName: "Shift 1",
+        startHour: 8,
+        endHour: 15,
+      },
+      {
+        workerIdx: (Math.abs(dayOffset) + 1) % workers.length,
+        roomSlug: patrolRooms[(Math.abs(dayOffset) + 2) % patrolRooms.length],
+        shiftName: "Shift 2",
+        startHour: 15,
+        endHour: 22,
+      },
+    ];
+
+    for (const tpl of dayShiftTemplates) {
+      const worker = must(workers[tpl.workerIdx], `worker ${tpl.workerIdx}`);
+      const room = must(roomBySlug.get(tpl.roomSlug), `room ${tpl.roomSlug}`);
+      const isExcused =
+        Math.abs(dayOffset) % 29 === 0 && tpl.shiftName === "Shift 2";
+      const shift = await prisma.workerShift.create({
+        data: {
+          workerId: worker.id,
+          roomId: room.id,
+          shiftName: tpl.shiftName,
+          dayOfWeek: isoDow(dayOffset),
+          startsAt: wib(dayOffset, tpl.startHour),
+          endsAt: wib(dayOffset, tpl.endHour),
+          notes: isExcused
+            ? `[DEMO] Patroli ${room.name} (izin)`
+            : `[DEMO] Patroli ${room.name}`,
+        },
+      });
+      histShiftCount += 1;
+
+      if (isExcused) continue;
+
+      for (let h = tpl.startHour; h < tpl.endHour; h += 1) {
+        const seedVal = Math.abs(dayOffset * 31 + h * 17 + tpl.workerIdx * 7);
+        // ~15% slot terlewat untuk variasi grafik jam terlewat
+        if (seedVal % 7 === 0) continue;
+
+        let minuteOffset = 0;
+        if (seedVal % 11 === 0)
+          minuteOffset = 18; // late
+        else if (seedVal % 13 === 0)
+          minuteOffset = -15; // early
+        else minuteOffset = (seedVal % 7) - 3; // on-time (-3..+3 menit)
+
+        const createdAt = addMinutes(wib(dayOffset, h), minuteOffset);
+        const isMessy = seedVal % 19 === 0;
+        const isMeragukan = !isMessy && seedVal % 9 === 0;
+
+        histReportsData.push({
+          workerId: worker.id,
+          shiftId: shift.id,
+          roomId: room.id,
+          cleanlinessStatus: isMessy ? "perlu_dibersihkan" : "bersih",
+          furnitureStatus: isMessy ? "perlu_dirapikan" : "rapi",
+          outletsStatus: "normal",
+          acStatus: "dingin",
+          plantsStatus: "segar",
+          isCompliant: !isMessy,
+          validationStatus: isMeragukan
+            ? ValidationStatus.MERAGUKAN
+            : ValidationStatus.VALID,
+          validationScore: isMeragukan ? 0.58 : 0.94,
+          validationReason: isMeragukan
+            ? "Foto perlu tinjauan ulang"
+            : "Foto sesuai area dan jam shift",
+          photoUrl: isMessy
+            ? `/demo/patrol/${tpl.roomSlug}-messy.jpg`
+            : isMeragukan
+              ? `/demo/patrol/${tpl.roomSlug}-meragukan.jpg`
+              : `/demo/patrol/${tpl.roomSlug}-clean.jpg`,
+          notes: `[DEMO] Patroli historis ${room.name}`,
+          aiStatus: isMessy
+            ? CleanlinessStatus.MESSY
+            : isMeragukan
+              ? CleanlinessStatus.MERAGUKAN
+              : CleanlinessStatus.CLEAN,
+          aiProbMessy: isMessy ? 0.81 : isMeragukan ? 0.48 : 0.06,
+          aiModelName: "kaktus_efficientnetv2b0",
+          verifiedById: admin.id,
+          adminNotes: "Terverifikasi (data historis demo).",
+          verifiedAt: addMinutes(createdAt, 60),
+          createdAt,
+        });
+      }
+    }
+  }
+
+  if (histReportsData.length > 0) {
+    await prisma.monitoringReport.createMany({ data: histReportsData });
+  }
+  console.log(
+    `📆 Seeded ${histShiftCount} historical shifts and ${histReportsData.length} historical patrol reports (~3 months)`,
   );
 
   // ---------------------------------------------------------------------------
