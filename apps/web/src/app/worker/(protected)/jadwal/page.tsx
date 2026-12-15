@@ -1,12 +1,13 @@
-import { auth } from "@/lib/auth";
+import { Role } from "@prisma/client";
+import { requirePageRole } from "@/lib/auth-guards";
 import { getWorkerData } from "@/features/worker/queries/worker-queries";
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
 
 export default async function WorkerSchedulePage() {
-  const session = await auth();
-  const { shifts, reports } = await getWorkerData(session!.user.id);
+  const session = await requirePageRole([Role.WORKER], "/worker/login");
+  const { shifts, reports } = await getWorkerData(session.user.id);
   return (
     <div className="space-y-5">
       <header>

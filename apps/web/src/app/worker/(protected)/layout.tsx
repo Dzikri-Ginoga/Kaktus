@@ -1,9 +1,7 @@
 import React from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
-import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { requirePageRole } from "@/lib/auth-guards";
 import { KaktusLogo } from "@/components/shared/KaktusLogo";
 import { SignOutButton } from "@/components/shared/SignOutButton";
 import {
@@ -11,26 +9,14 @@ import {
   WorkerNavMobile,
 } from "@/features/worker/components/WorkerNav";
 
+export const dynamic = "force-dynamic";
+
 export default async function WorkerProtectedLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
-  if (!session?.user?.id) redirect("/worker/login");
-  if (session.user.role !== Role.WORKER)
-    redirect(session.user.role === Role.ADMIN ? "/admin" : "/");
-  const activeWorker = await db.user.findUnique({
-    where: { id: session.user.id },
-    select: { isActive: true, role: true },
-  });
-  if (
-    !activeWorker ||
-    !activeWorker.isActive ||
-    activeWorker.role !== Role.WORKER
-  ) {
-    redirect("/worker/login");
-  }
+  await requirePageRole([Role.WORKER], "/worker/login");
 
   return (
     <div className="flex min-h-screen flex-col pb-20 md:pb-0">

@@ -1,69 +1,66 @@
 "use server";
 
-import { AuthError } from "next-auth";
-import { signIn, signOut, auth } from "@/lib/auth";
+import { AuthError, CredentialsSignin } from "next-auth";
 import { Role } from "@prisma/client";
-import { getClientIp } from "@/lib/client-ip";
-import { checkRateLimit } from "@/lib/rate-limit";
-import { normalizePhoneForRateLimit } from "@/lib/phone";
+import { auth, signIn, signOut } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { getPhoneLookupCandidates } from "@/lib/phone";
 import {
-  authenticateWithRole,
-  GENERIC_LOGIN_ERROR,
-  type LoginResult,
-} from "@/features/auth/services/login-service";
+  resolvePostLoginRedirect,
+  sanitizeCallbackUrl,
+} from "@/lib/auth.config";
+import { GENERIC_LOGIN_ERROR } from "@/features/auth/services/login-service";
+
+export type LoginActionResult =
+  | { success: true; role: Role; redirectTo: string }
+  | { success: false; error: string };
+
+const ALLOWED_LOGOUT_TARGETS = new Set(["/", "/login", "/worker/login"]);
+
+function resolveSafeLogoutTarget(raw?: string | null): string {
+  if (!raw) return "/";
+  const trimmed = raw.trim();
+  if (ALLOWED_LOGOUT_TARGETS.has(trimmed)) {
+    return trimmed;
+  }
+  return sanitizeCallbackUrl(trimmed) ?? "/";
+}
 
 export async function loginAction(input: {
   identifier: string;
   password: string;
   expectedRole?: Role;
-}): Promise<LoginResult> {
-  const clientIp = await getClientIp();
-
-  const rateLimitIp = await checkRateLimit(clientIp, {
-    action: "login:ip",
-    windowMs: 15 * 60 * 1000,
-    maxAttempts: 20,
-  });
-  if (!rateLimitIp.allowed) {
-    return {
-      success: false,
-      error:
-        "Terlalu banyak percobaan login dari IP ini. Silakan coba lagi nanti.",
-    };
-  }
-
+  callbackUrl?: string | null;
+}): Promise<LoginActionResult> {
   const identifier = input.identifier.trim();
-  const rateLimitIdentity = await checkRateLimit(
-    identifier.includes("@")
-      ? identifier.toLowerCase()
-      : normalizePhoneForRateLimit(identifier),
-    {
-      action: "login:identity",
-      windowMs: 15 * 60 * 1000,
-      maxAttempts: 5,
-    },
-  );
-  if (!rateLimitIdentity.allowed) {
-    return {
-      success: false,
-      error: "Terlalu banyak percobaan login. Silakan coba lagi nanti.",
-    };
+  if (!identifier || input.password.length < 6) {
+    return { success: false, error: GENERIC_LOGIN_ERROR };
   }
 
   try {
-    return await authenticateWithRole({
+    await signIn("credentials", {
       identifier,
       password: input.password,
-      expectedRole: input.expectedRole,
-      signInFn: async (identifier, password) => {
-        await signIn("credentials", {
-          identifier,
-          password,
-          redirect: false,
-        });
-      },
+      expectedRole: input.expectedRole ?? "",
+      redirect: false,
     });
   } catch (error) {
+    if (error instanceof CredentialsSignin) {
+      if (error.code === "rate_limited_ip") {
+        return {
+          success: false,
+          error:
+            "Terlalu banyak percobaan login dari IP ini. Silakan coba lagi nanti.",
+        };
+      }
+      if (error.code === "rate_limited") {
+        return {
+          success: false,
+          error: "Terlalu banyak percobaan login. Silakan coba lagi nanti.",
+        };
+      }
+      return { success: false, error: GENERIC_LOGIN_ERROR };
+    }
     if (error instanceof AuthError) {
       return {
         success: false,
@@ -75,6 +72,31 @@ export async function loginAction(input: {
     }
     throw error;
   }
+
+  const isEmail = identifier.includes("@");
+  const user = await db.user.findFirst({
+    where: {
+      OR: isEmail
+        ? [
+            {
+              email: {
+                equals: identifier.toLowerCase(),
+                mode: "insensitive",
+              },
+            },
+          ]
+        : [{ phone: { in: getPhoneLookupCandidates(identifier) } }],
+      isActive: true,
+    },
+    select: { role: true },
+  });
+
+  if (!user) {
+    return { success: false, error: GENERIC_LOGIN_ERROR };
+  }
+
+  const redirectTo = resolvePostLoginRedirect(user.role, input.callbackUrl);
+  return { success: true, role: user.role, redirectTo };
 }
 
 export async function getAuthenticatedRole(): Promise<Role | null> {
@@ -82,6 +104,6 @@ export async function getAuthenticatedRole(): Promise<Role | null> {
   return session?.user?.role ?? null;
 }
 
-export async function logoutAction() {
-  await signOut({ redirectTo: "/" });
+export async function logoutAction(redirectTo?: string) {
+  await signOut({ redirectTo: resolveSafeLogoutTarget(redirectTo) });
 }

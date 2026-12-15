@@ -1,12 +1,12 @@
 import { Role } from "@prisma/client";
-import { auth } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
 import { generateQrPng } from "@/lib/qr-generator";
 
 export async function GET(request: Request) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role !== Role.ADMIN) {
-    return new Response("Forbidden", { status: 403 });
+  const guard = await requireApiRole([Role.ADMIN]);
+  if (!guard.ok) {
+    return guard.response;
   }
 
   const url = new URL(request.url);

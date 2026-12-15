@@ -50,12 +50,24 @@ export default async function CustomerHomePage() {
     (c) => c.images.length > 0 || Boolean(c.imageUrl),
   );
 
+  const headerRightHref =
+    session?.user?.role === "ADMIN"
+      ? "/admin"
+      : session?.user?.role === "WORKER"
+        ? "/worker"
+        : session?.user
+          ? "/profil"
+          : "/login";
+  const headerRightLabel =
+    session?.user?.role === "ADMIN"
+      ? "Portal Admin"
+      : session?.user?.role === "WORKER"
+        ? "Portal Worker"
+        : (session?.user?.name ?? "Masuk");
+
   return (
     <div className="relative isolate min-h-[100dvh]">
-      <AppHeader
-        rightLabel={session?.user?.name ?? "Masuk"}
-        rightHref={session?.user ? "/profil" : "/login"}
-      />
+      <AppHeader rightLabel={headerRightLabel} rightHref={headerRightHref} />
 
       <div className="mx-auto w-full max-w-[1200px] space-y-8 px-6 pb-8 pt-5 md:space-y-10 md:px-8 md:pb-12 md:pt-8">
         <section className="grid gap-6 lg:grid-cols-2 lg:items-center lg:gap-10">

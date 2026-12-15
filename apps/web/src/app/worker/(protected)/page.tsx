@@ -5,15 +5,16 @@ import {
   ClipboardCheck,
   ScanLine,
 } from "lucide-react";
+import { Role } from "@prisma/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { auth } from "@/lib/auth";
+import { requirePageRole } from "@/lib/auth-guards";
 import { getWorkerData } from "@/features/worker/queries/worker-queries";
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 
 export default async function WorkerHomePage() {
-  const session = await auth();
-  const { worker, shifts, reports } = await getWorkerData(session!.user.id);
+  const session = await requirePageRole([Role.WORKER], "/worker/login");
+  const { worker, shifts, reports } = await getWorkerData(session.user.id);
   const upcoming = shifts.filter((shift) => shift.endsAt >= new Date());
   return (
     <div className="space-y-5">

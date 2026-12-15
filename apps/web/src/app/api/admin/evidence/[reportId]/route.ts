@@ -1,5 +1,5 @@
 import { Role } from "@prisma/client";
-import { auth } from "@/lib/auth";
+import { requireApiRole } from "@/lib/auth-guards";
 import { db } from "@/lib/db";
 import { readMonitoringPhoto } from "@/lib/supabase-storage";
 
@@ -7,9 +7,8 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ reportId: string }> },
 ) {
-  const session = await auth();
-  if (!session?.user?.id || session.user.role !== Role.ADMIN)
-    return new Response("Forbidden", { status: 403 });
+  const guard = await requireApiRole([Role.ADMIN]);
+  if (!guard.ok) return guard.response;
   const { reportId } = await params;
   const field = new URL(request.url).searchParams.get("field") ?? "photoUrl";
   if (!["photoUrl", "afterPhotoUrl"].includes(field))

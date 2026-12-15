@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import { signOut } from "next-auth/react";
+import React, { useTransition } from "react";
 import { LogOut } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { logoutAction } from "@/features/auth/actions/auth-actions";
 
 interface SignOutButtonProps {
   callbackUrl: string;
@@ -16,17 +16,18 @@ export function SignOutButton({
   label = "Keluar",
   className,
 }: SignOutButtonProps) {
-  const [loading, setLoading] = useState(false);
+  const [isPending, startTransition] = useTransition();
 
-  const handleSignOut = async () => {
-    setLoading(true);
-    await signOut({ callbackUrl });
+  const handleSignOut = () => {
+    startTransition(async () => {
+      await logoutAction(callbackUrl);
+    });
   };
 
   return (
     <button
       type="button"
-      disabled={loading}
+      disabled={isPending}
       onClick={handleSignOut}
       className={cn(
         "inline-flex items-center justify-center gap-2 rounded-[10px] border border-kaktus-border px-3 py-2 text-xs font-medium text-kaktus-muted transition-colors hover:border-kaktus-danger/40 hover:bg-kaktus-danger-dark/40 hover:text-kaktus-danger disabled:opacity-50",
@@ -34,7 +35,7 @@ export function SignOutButton({
       )}
     >
       <LogOut className="h-3.5 w-3.5" />
-      <span>{loading ? "Keluar..." : label}</span>
+      <span>{isPending ? "Keluar..." : label}</span>
     </button>
   );
 }

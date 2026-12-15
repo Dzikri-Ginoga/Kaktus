@@ -148,6 +148,21 @@ export default async function ProfilPage() {
                 </span>
               </span>
             </div>
+
+            {(user.role === Role.ADMIN || user.role === Role.WORKER) && (
+              <div className="pt-3 border-t border-kaktus-border/60">
+                <Link
+                  href={user.role === Role.ADMIN ? "/admin" : "/worker"}
+                  className="block"
+                >
+                  <Button variant="secondary" className="w-full">
+                    {user.role === Role.ADMIN
+                      ? "Kembali ke Portal Admin"
+                      : "Kembali ke Portal Worker"}
+                  </Button>
+                </Link>
+              </div>
+            )}
           </CardContent>
         </Card>
 

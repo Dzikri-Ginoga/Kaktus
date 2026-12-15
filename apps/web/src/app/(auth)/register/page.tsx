@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { BackButton } from "@/components/shared/BackButton";
 import { PasswordInput } from "@/components/shared/PasswordInput";
@@ -12,7 +11,6 @@ import { registerAction } from "@/features/auth/actions/register";
 import { loginAction } from "@/features/auth/actions/auth-actions";
 
 export default function RegisterPage() {
-  const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -40,8 +38,7 @@ export default function RegisterPage() {
       setIsLoading(false);
       return;
     }
-    router.push("/profil");
-    router.refresh();
+    window.location.assign(loginRes.redirectTo);
   };
 
   return (

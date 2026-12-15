@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Role } from "@prisma/client";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,6 @@ import { Input, Label } from "@/components/ui/input";
 import { loginAction } from "@/features/auth/actions/auth-actions";
 
 export default function WorkerLoginPage() {
-  const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,18 +20,26 @@ export default function WorkerLoginPage() {
     event.preventDefault();
     setError(null);
     setLoading(true);
-    const result = await loginAction({
-      identifier,
-      password,
-      expectedRole: Role.WORKER,
-    });
-    if (!result.success) {
-      setError(result.error);
+    try {
+      const callbackUrl = new URLSearchParams(window.location.search).get(
+        "callbackUrl",
+      );
+      const result = await loginAction({
+        identifier,
+        password,
+        expectedRole: Role.WORKER,
+        callbackUrl,
+      });
+      if (!result.success) {
+        setError(result.error);
+        setLoading(false);
+        return;
+      }
+      window.location.assign(result.redirectTo);
+    } catch {
+      setError("Gagal masuk. Silakan coba lagi.");
       setLoading(false);
-      return;
     }
-    router.push("/worker");
-    router.refresh();
   };
 
   return (
@@ -83,12 +89,12 @@ export default function WorkerLoginPage() {
         </Button>
       </form>
       <p className="mt-6 text-center text-xs text-kaktus-muted">
-        Bukan staff?{" "}
+        Bukan akun worker?{" "}
         <Link
           href="/login"
           className="font-semibold text-kaktus-green hover:underline"
         >
-          Login pelanggan
+          Login Admin / Member
         </Link>
       </p>
     </div>

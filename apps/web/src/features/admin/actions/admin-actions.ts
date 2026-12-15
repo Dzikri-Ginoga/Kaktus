@@ -1288,7 +1288,7 @@ export async function resetWorkerPasswordAction(input: {
     const passwordHash = await hash(parsed.data.newPassword, 10);
     await db.user.update({
       where: { id: parsed.data.workerId },
-      data: { passwordHash },
+      data: { passwordHash, sessionVersion: { increment: 1 } },
     });
 
     return { success: true as const };
@@ -1332,7 +1332,10 @@ export async function toggleWorkerActiveAction(input: {
 
     await db.user.update({
       where: { id: parsed.data.workerId },
-      data: { isActive: parsed.data.isActive },
+      data: {
+        isActive: parsed.data.isActive,
+        ...(parsed.data.isActive ? {} : { sessionVersion: { increment: 1 } }),
+      },
     });
 
     revalidatePath("/admin/worker");
