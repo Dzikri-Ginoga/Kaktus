@@ -1,23 +1,42 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertTriangle, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  Camera,
+  RefreshCw,
+  CheckCircle2,
+  XCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { retryMonitoringAnalysisAction } from "@/features/worker/actions/worker-actions";
+import {
+  discardPendingMonitoringReportAction,
+  retryMonitoringAnalysisAction,
+} from "@/features/worker/actions/worker-actions";
 import { formatJakartaDate, formatJakartaTime } from "@/lib/time";
 import { attemptLabel } from "@/features/worker/monitoring-config";
 import type { MonitoringActionResponse } from "@/types";
 
+type SuccessMonitoringResponse = Extract<
+  MonitoringActionResponse,
+  { success: true }
+>;
+
 type RetryAlertProps = {
-  response: Extract<MonitoringActionResponse, { success: true }>;
+  response: SuccessMonitoringResponse;
   onRetryClick: () => void;
+  onRetryResult?: (result: SuccessMonitoringResponse) => void;
+  onDiscardSuccess?: () => void;
 };
 
 export function MonitoringRetryAlert({
   response,
   onRetryClick,
+  onRetryResult,
+  onDiscardSuccess,
 }: RetryAlertProps) {
   const [retrying, startRetry] = useTransition();
+  const [discarding, startDiscard] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   if (response.chainFinalized) {
@@ -74,40 +93,82 @@ export function MonitoringRetryAlert({
           <div className="space-y-2 flex-1">
             <p className="font-semibold text-sm">Analisis AI gagal</p>
             <p className="text-xs text-kaktus-muted">
-              Foto sudah tersimpan, tetapi analisis AI tidak berhasil. Coba
-              analisis ulang tanpa upload foto baru.
+              Foto sudah tersimpan, tetapi analisis AI belum berhasil. Anda
+              dapat mencoba analisis ulang foto yang sama atau membatalkan dan
+              mengirim foto baru.
             </p>
             {error && <p className="text-xs text-kaktus-danger">{error}</p>}
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={retrying}
-              onClick={() => {
-                setError(null);
-                startRetry(async () => {
-                  const result = await retryMonitoringAnalysisAction(
-                    response.reportId,
-                  );
-                  if (!result.success) {
-                    setError(result.error);
-                  } else {
-                    window.location.reload();
-                  }
-                });
-              }}
-            >
-              {retrying ? (
-                <>
-                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                  Menganalisis...
-                </>
-              ) : (
-                <>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Analisis ulang
-                </>
-              )}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={retrying || discarding}
+                onClick={() => {
+                  setError(null);
+                  startRetry(async () => {
+                    try {
+                      const result = await retryMonitoringAnalysisAction(
+                        response.reportId,
+                      );
+                      if (!result.success) {
+                        setError(result.error);
+                      } else if (onRetryResult) {
+                        onRetryResult(result);
+                      } else {
+                        window.location.reload();
+                      }
+                    } catch {
+                      setError(
+                        "Koneksi ke server terputus saat menganalisis ulang. Coba lagi.",
+                      );
+                    }
+                  });
+                }}
+              >
+                {retrying ? (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                    Menganalisis...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Analisis ulang
+                  </>
+                )}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={retrying || discarding}
+                onClick={() => {
+                  setError(null);
+                  startDiscard(async () => {
+                    try {
+                      const result = await discardPendingMonitoringReportAction(
+                        response.reportId,
+                      );
+                      if (!result.success) {
+                        setError(result.error);
+                      } else if (onDiscardSuccess) {
+                        onDiscardSuccess();
+                      } else {
+                        window.location.reload();
+                      }
+                    } catch {
+                      setError(
+                        "Gagal membatalkan laporan pending. Coba muat ulang halaman.",
+                      );
+                    }
+                  });
+                }}
+              >
+                <Camera className="h-3.5 w-3.5" />
+                {discarding ? "Membatalkan..." : "Ganti foto baru"}
+              </Button>
+            </div>
           </div>
         </div>
       </div>

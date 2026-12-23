@@ -26,6 +26,7 @@ import type { MonitoringActionResponse } from "@/types";
 import { QrScanner } from "@/features/worker/components/QrScanner";
 import { LiveCameraCapture } from "@/features/worker/components/LiveCameraCapture";
 import { haversineDistanceMeters } from "@/lib/geo";
+import { compressImageForUpload } from "@/lib/image-compress";
 import {
   WORKER_STATUS_LABEL,
   workerStatusClass,
@@ -105,6 +106,7 @@ export function MonitoringForm({
   );
   const [checking, setChecking] = useState(false);
   const [afterPhoto, setAfterPhoto] = useState<File | null>(null);
+  const [compressingPhoto, setCompressingPhoto] = useState(false);
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null,
@@ -216,14 +218,42 @@ export function MonitoringForm({
     }
   }, [geofenceActive, refreshLocation]);
 
+  const syncRoomChain = useCallback(async (targetRoomId: string) => {
+    const chain = await getActiveWorkerChainForRoomAction(targetRoomId);
+    if (!chain) {
+      setActiveChain(null);
+      setParentReportId(null);
+      return;
+    }
+    setActiveChain(chain);
+    setParentReportId(chain.attempts.length > 0 ? chain.rootId : null);
+    if (chain.pendingReport) {
+      setMonitoringResponse({
+        success: true,
+        status: chain.pendingReport.validationStatus,
+        compliant: chain.pendingReport.isCompliant,
+        aiProcessed: false,
+        reportId: chain.pendingReport.id,
+        chainStatus: chain.chainStatus,
+        attemptNumber: chain.pendingReport.attemptNumber,
+        canRetry: false,
+        chainFinalized: false,
+        escalated: false,
+        retryReason: null,
+        escalationReason: null,
+        parentReportId: chain.pendingReport.parentReportId,
+        remainingAttempts: Math.max(
+          0,
+          chain.effectiveMax - chain.pendingReport.attemptNumber,
+        ),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     if (!roomId) return;
-    void getActiveWorkerChainForRoomAction(roomId).then((chain) => {
-      if (!chain) return;
-      setActiveChain(chain);
-      setParentReportId(chain.rootId);
-    });
-  }, [roomId]);
+    void syncRoomChain(roomId);
+  }, [roomId, syncRoomChain]);
 
   const withinGeofence =
     !geofenceActive ||
@@ -250,13 +280,31 @@ export function MonitoringForm({
     setRoomName(response.room.name);
     setRoomId(response.room.id);
     setStatus(response.status);
-    const chain = await getActiveWorkerChainForRoomAction(response.room.id);
-    if (chain) {
-      setActiveChain(chain);
-      setParentReportId(chain.rootId);
-    } else {
-      setActiveChain(null);
-      setParentReportId(null);
+    setMonitoringResponse(null);
+    await syncRoomChain(response.room.id);
+  };
+
+  const handleFileSelected = async (selectedFile: File | null) => {
+    if (!selectedFile) {
+      setAfterPhoto(null);
+      return;
+    }
+    setResult(null);
+    setCompressingPhoto(true);
+    try {
+      const prepared = await compressImageForUpload(selectedFile);
+      setAfterPhoto(prepared);
+    } catch (error) {
+      setAfterPhoto(null);
+      setResult({
+        ok: false,
+        text:
+          error instanceof Error
+            ? error.message
+            : "Gagal memproses foto. Coba pilih foto lain.",
+      });
+    } finally {
+      setCompressingPhoto(false);
     }
   };
 
@@ -295,30 +343,38 @@ export function MonitoringForm({
       data.set("workerLng", String(gpsState.lng));
     }
     startTransition(async () => {
-      const response = await createMonitoringReportAction(data);
-      if (!response.success) {
+      try {
+        const response = await createMonitoringReportAction(data);
+        if (!response.success) {
+          setResult({
+            ok: false,
+            text: response.error ?? "Gagal mengirim laporan.",
+          });
+          return;
+        }
+        setMonitoringResponse(response);
+        if (response.chainFinalized) {
+          setResult({
+            ok: true,
+            text: `Laporan berhasil dikirim dan selesai diverifikasi (${response.status}).`,
+          });
+          formRef.current?.reset();
+          setAfterPhoto(null);
+          setToken("");
+          setRoomName("");
+          setRoomId("");
+          setActiveChain(null);
+          setParentReportId(null);
+          setStatus("");
+          setTokenError("");
+        } else if (roomId) {
+          await syncRoomChain(roomId);
+        }
+      } catch {
         setResult({
           ok: false,
-          text: response.error ?? "Gagal mengirim laporan.",
+          text: "Gagal mengirim foto ke server (koneksi terputus atau ukuran foto terlalu besar). Coba ulangi.",
         });
-        return;
-      }
-      setMonitoringResponse(response);
-      if (response.chainFinalized) {
-        setResult({
-          ok: true,
-          text: `Laporan berhasil dikirim dan selesai diverifikasi (${response.status}).`,
-        });
-        formRef.current?.reset();
-        setAfterPhoto(null);
-        setToken("");
-        setRoomName("");
-        setRoomId("");
-        setActiveChain(null);
-        setParentReportId(null);
-        setStatus("");
-        setTokenError("");
-        setParentReportId(null);
       }
     });
   };
@@ -332,6 +388,34 @@ export function MonitoringForm({
             onRetryClick={() => {
               setMonitoringResponse(null);
               setResult(null);
+            }}
+            onRetryResult={(res) => {
+              setMonitoringResponse(res);
+              if (res.chainFinalized) {
+                setResult({
+                  ok: true,
+                  text: `Laporan berhasil dikirim dan selesai diverifikasi (${res.status}).`,
+                });
+                formRef.current?.reset();
+                setAfterPhoto(null);
+                setToken("");
+                setRoomName("");
+                setRoomId("");
+                setActiveChain(null);
+                setParentReportId(null);
+                setStatus("");
+                setTokenError("");
+              } else if (roomId) {
+                void syncRoomChain(roomId);
+              }
+            }}
+            onDiscardSuccess={() => {
+              setMonitoringResponse(null);
+              setResult(null);
+              setAfterPhoto(null);
+              if (roomId) {
+                void syncRoomChain(roomId);
+              }
             }}
           />
           {activeChain && <AttemptHistory attempts={activeChain.attempts} />}
@@ -458,18 +542,28 @@ export function MonitoringForm({
         ) : (
           <>
             <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-kaktus-border bg-kaktus-surface-alt px-3 text-xs text-kaktus-muted hover:text-kaktus-text">
-              <Upload className="h-4 w-4 shrink-0" />
+              {compressingPhoto ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4 shrink-0" />
+              )}
               <span className="truncate">
-                {afterPhoto
-                  ? `Terpilih: ${afterPhoto.name}`
-                  : "Unggah foto kondisi akhir ruangan"}
+                {compressingPhoto
+                  ? "Memproses & mengompresi foto..."
+                  : afterPhoto
+                    ? `Terpilih: ${afterPhoto.name} (${Math.max(1, Math.round(afterPhoto.size / 1024))} KB)`
+                    : "Unggah foto kondisi akhir ruangan"}
               </span>
               <Input
                 className="hidden"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/*"
                 capture="environment"
-                onChange={(e) => setAfterPhoto(e.target.files?.[0] ?? null)}
+                disabled={compressingPhoto}
+                onChange={(e) => {
+                  const selected = e.target.files?.[0] ?? null;
+                  void handleFileSelected(selected);
+                }}
               />
             </label>
             <p className="text-[11px] text-kaktus-muted">
@@ -499,7 +593,17 @@ export function MonitoringForm({
       <Button
         type="submit"
         className="w-full"
-        disabled={pending || !roomName || (geofenceActive && !withinGeofence)}
+        disabled={
+          pending ||
+          compressingPhoto ||
+          !roomName ||
+          (geofenceActive && !withinGeofence) ||
+          Boolean(
+            monitoringResponse &&
+            !monitoringResponse.aiProcessed &&
+            !monitoringResponse.escalated,
+          )
+        }
       >
         {pending ? (
           "Menyimpan laporan..."

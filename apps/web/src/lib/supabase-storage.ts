@@ -57,6 +57,33 @@ export async function uploadMonitoringPhoto(file: File, workerId: string) {
   return uploadMonitoringPhotoBuffer(bytes, file.type, workerId);
 }
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
+export function inferImageMimeType(
+  objectKey: string,
+  rawType?: string | null,
+): string {
+  const normalized = rawType?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (normalized === "image/jpg") return "image/jpeg";
+  if (ALLOWED_IMAGE_MIME_TYPES.has(normalized)) return normalized;
+
+  const lowerKey = objectKey.toLowerCase();
+  if (lowerKey.endsWith(".jpg") || lowerKey.endsWith(".jpeg")) {
+    return "image/jpeg";
+  }
+  if (lowerKey.endsWith(".png")) {
+    return "image/png";
+  }
+  if (lowerKey.endsWith(".webp")) {
+    return "image/webp";
+  }
+  return normalized || "image/jpeg";
+}
+
 export async function readMonitoringPhoto(reference: string) {
   const objectKey = getSupabaseObjectKey(reference);
   if (!objectKey) return readDrivePhoto(reference);
@@ -66,7 +93,7 @@ export async function readMonitoringPhoto(reference: string) {
     .download(objectKey);
   if (error) throw new Error(`Baca foto Supabase gagal: ${error.message}`);
   return {
-    mimeType: data.type || "application/octet-stream",
+    mimeType: inferImageMimeType(objectKey, data.type),
     body: Buffer.from(await data.arrayBuffer()),
   };
 }

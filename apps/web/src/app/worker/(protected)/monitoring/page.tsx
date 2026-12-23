@@ -2,6 +2,8 @@ import { MonitoringForm } from "@/features/worker/components/MonitoringForm";
 import { validateRoomTokenAction } from "@/features/worker/actions/worker-actions";
 import { getWorkerFeatureSettings } from "@/features/admin/queries/admin-queries";
 
+export const maxDuration = 60;
+
 export default async function WorkerMonitoringPage({
   searchParams,
 }: {
